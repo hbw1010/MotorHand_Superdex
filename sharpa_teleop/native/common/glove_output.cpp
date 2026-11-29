@@ -254,6 +254,7 @@ void CommonGloveOutputWorker<N, G>::close() {
     if (d.failure) std::rethrow_exception(d.failure);
 }
 template class CommonGloveOutputWorker<20, 12>;
+template class CommonGloveOutputWorker<20, 16>;
 template class CommonGloveOutputWorker<22, 12>;
 template class CommonGloveOutputWorker<22, 16>;
 } // namespace motorhand::native

@@ -441,14 +441,17 @@ struct EncosDriverT<G>::Impl {
     void run_gateway() {
         try {
             std::uint64_t seen_generation = ~0ULL;
+            std::array<::TimedHandSnapshot, GatewayClient::kSlotCount> snaps{};
+            std::array<std::pair<lqs::JointKey, ::MotorCommand>, G> batch{};
             std::unique_lock<std::mutex> lock(mutex);
             while (running.load()) {
                 lock.unlock();
-                auto snaps = gateway->GetTimedSnapshots();
+                const std::size_t snap_count = gateway->CopyTimedSnapshots(snaps.data(), snaps.size());
                 lock.lock();
-                for (const auto& [key, timed] : snaps) {
+                for (std::size_t idx = 0; idx < snap_count; ++idx) {
+                    const auto& timed = snaps[idx];
                     const auto& snap = timed.state;
-                    if (snap.id < 1 || snap.id > static_cast<uint16_t>(kDof) || key.bus != gateway_bus(snap.id)) continue;
+                    if (snap.id < 1 || snap.id > static_cast<uint16_t>(kDof) || snap.bus != gateway_bus(snap.id)) continue;
                     int i = snap.id - 1;
                     if (!snap.samples) continue;
                     if (!timed.position_received_us || timed.position_received_us > now_ns() / 1000)
@@ -463,20 +466,20 @@ struct EncosDriverT<G>::Impl {
                     } else fb.current = std::numeric_limits<double>::quiet_NaN();
                     feedback[i] = fb;
                 }
+                const auto batch_now = now_ns();
                 for (int id = 1; id <= kDof; ++id) {
                     auto& cmd = commands[id - 1];
-                    bool active = cmd.enabled && now_ns() < cmd.deadline && (!output_latched || cmd.stop);
+                    bool active = cmd.enabled && batch_now < cmd.deadline && (!output_latched || cmd.stop);
                     auto bytes = active ? cmd.data : servo(feedback[id - 1].angle, 0, 0);
                     ::MotorCommand c;
                     if (!to_sdk(bytes, c)) throw std::runtime_error("Encos gateway: command not representable by SDK");
-                    if (c.is_mit_mode)
-                        gateway->SetMitCommand(gateway_bus(id), id, c.target_angle, c.mit_kp, c.mit_kd, c.mit_vel, c.mit_tor);
-                    else gateway->SetServoCommand(gateway_bus(id), id, c.target_angle, c.servo_spd, c.servo_cur);
+                    batch[id - 1] = {{gateway_bus(id), static_cast<uint16_t>(id)}, c};
                     if (active && cmd.generation && submitted_generation[id - 1] != cmd.generation) {
                         submitted_generation[id - 1] = cmd.generation;
-                        submitted_ns[id - 1] = now_ns();
+                        submitted_ns[id - 1] = batch_now;
                     }
                 }
+                gateway->SetCommandBatch(batch);
                 command_changed.notify_all();
                 seen_generation = generation;
                 command_changed.wait_for(lock, std::chrono::milliseconds(1),
@@ -605,6 +608,31 @@ void EncosDriverT<G>::connect() {
             catch (const std::exception&) {
                 if (Clock::now() >= end) throw;
                 std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            }
+        }
+        // G4 网关上电时，电机 3:1 多圈计数可能相对上次标零跳变 k×120°；启动首帧自动按合法行程中心无损还原。
+        if (d.driver_kind == 2 && d.calibrated) {
+            constexpr double unwrap_period_deg = 120.0;
+            std::lock_guard<std::mutex> lock(d.mutex);
+            std::string adjusted;
+            for (int i = 0; i < Impl::kDof; ++i) {
+                auto& m = d.motors[i];
+                const auto& f = d.feedback[i];
+                if (!std::isfinite(f.angle)) continue;
+                const double raw_center = 0.5 * (m.min + m.max);
+                const int k = static_cast<int>(std::llround((f.angle - raw_center) / unwrap_period_deg));
+                if (k != 0) {
+                    const double shift = k * unwrap_period_deg;
+                    m.zero += shift;
+                    m.min += shift;
+                    m.max += shift;
+                    if (!adjusted.empty()) adjusted += ", ";
+                    adjusted += "J" + std::to_string(i + 1) + "(" + (k > 0 ? "+" : "") +
+                                std::to_string(k * 120) + "deg)";
+                }
+            }
+            if (!adjusted.empty()) {
+                std::clog << "上电零位 120° 自动解卷绕: " << adjusted << std::endl;
             }
         }
         std::clog << (d.driver_kind == 2

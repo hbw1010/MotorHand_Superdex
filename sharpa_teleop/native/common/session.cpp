@@ -172,7 +172,10 @@ struct ControlSession<N, G>::Impl {
         if (!finite(target)) throw std::invalid_argument("non-finite 机械手 target");
         for (std::size_t i = 0; i < N; ++i)
             if (target[i] < lower[i] || target[i] > upper[i])
-                throw std::invalid_argument("机械手 target exceeds joint limits");
+                throw std::invalid_argument(
+                    "机械手 target exceeds joint limits (axis " + std::to_string(i) +
+                    " target=" + std::to_string(target[i]) +
+                    " range=[" + std::to_string(lower[i]) + ", " + std::to_string(upper[i]) + "])");
     }
     JointArray<N> submit_position(const JointArray<N>& target, std::uint64_t until) {
         require_deadline(until);
@@ -568,6 +571,7 @@ const HandDescriptor<N>& ControlSession<N, G>::descriptor() const {
     return impl_->hand->descriptor();
 }
 template class ControlSession<20, 12>;
+template class ControlSession<20, 16>;
 template class ControlSession<22, 12>;
 template class ControlSession<22, 16>;
 } // namespace motorhand::native

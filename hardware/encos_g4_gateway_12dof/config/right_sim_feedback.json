@@ -129,6 +129,7 @@
   ],
   "disabled_motor_ids": [],
   "preserve_zero_on_reconnect": true,
+  "zero_unwrap_period_deg": 120.0,
   "stall_homing": {
     "enabled": true,
     "torque_nm": [

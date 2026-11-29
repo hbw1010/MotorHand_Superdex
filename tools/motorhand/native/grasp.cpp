@@ -12,7 +12,6 @@
 #include <array>
 #include <chrono>
 #include <cmath>
-#include <cstdio>
 #include <limits>
 #include <thread>
 #include <stdexcept>
@@ -227,12 +226,9 @@ private:
             advance_scene(dt);
             const auto solved = steady_ns();
             const auto step_ns = std::max<std::int64_t>(0, solved - began);
-            if (step_ns >= 35'000'000) {
-                std::fprintf(stderr, "[GRASP_SLOW] dof=%zu step=%u step_ms=%.2f target_age_ms=%.2f\n",
-                             Dof, step, step_ns * 1e-6,
-                             valid ? (solved - static_cast<std::int64_t>(last_target_[0])) * 1e-6 : -1.);
-                std::fflush(stderr);
-            }
+            const double step_ms = step_ns * 1e-6;
+            if (step_ms > max_step_ms_) max_step_ms_ = step_ms;
+            if (step_ns >= 35'000'000) ++slow_step_count_;
             const bool finish_early = publish_last && (
                 (budget_end > 0 && solved + step_ns > budget_end) ||
                 (valid && (solved - static_cast<std::int64_t>(last_target_[0])) >= 35'000'000));
@@ -354,6 +350,8 @@ public:
         return result;
     }
 
+    std::tuple<double, std::uint64_t> step_stats() const { return {max_step_ms_, slow_step_count_}; }
+
 private:
     mochi::Scene& scene_;
     Actor& hand_;
@@ -365,6 +363,8 @@ private:
     std::array<std::size_t, Dof> motor_rows_{};
     std::vector<double> last_target_, frame_;
     std::array<double, 3> last_timing_ms_{};
+    double max_step_ms_ = 0.;
+    std::uint64_t slow_step_count_ = 0;
     std::int64_t next_tick_ns_{};
     bool has_root_target_ = false;
     int root_trans_offset_ = 0, root_rot_offset_ = 0;
@@ -390,6 +390,7 @@ void bind_grasp_physics_for(nb::module_& module, const char* name) {
         .def("last_target", &GP::last_target)
         .def("last_contact_frame_ns", &GP::last_contact_frame_ns)
         .def("last_timing_ms", &GP::last_timing_ms)
+        .def("step_stats", &GP::step_stats)
         .def("effort", &GP::effort)
         .def("contacts", &GP::contacts);
 }

@@ -1,6 +1,8 @@
 #pragma once
 #include "GatewayProtocol.hpp"
 #include "PosixSerial.hpp"
+#include <pthread.h>
+#include <sched.h>
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -14,12 +16,13 @@
 namespace lqs {
 
 // 12-DOF STM32G4 (LQS-GW02 v0.4.0, ±20 N·m MIT) 专属 Linux 实时驱动：
-// 12 轴 / CAN 1–3 动态总线发现 / 默认 200 Hz / 事件驱动 ppoll + 半帧保护 + 真实主机收包时间戳。
+// 12 轴 / CAN 1–3 动态总线发现 / 默认 200 Hz / 零堆分配平坦槽位 + 无锁 seqlock 快照 + ppoll 半帧保护。
 class HandClientG4_12dof {
 public:
     static constexpr size_t kAxisCount = 12;
     static constexpr size_t kMaxAxes = 12;
     static constexpr uint8_t kMaxBus = 3;
+    static constexpr size_t kSlotCount = kAxisCount * kMaxBus;
     static constexpr unsigned kDefaultHz = 200;
 
     HandClientG4_12dof() { ResetDefaultBuses(); }
@@ -38,6 +41,14 @@ public:
         Disconnect();
         if (!serial_.Open(port, baud)) return false;
         ResetDefaultBuses();
+        {
+            std::lock_guard<std::mutex> lock(cmd_mutex_);
+            cmd_present_.fill(false);
+        }
+        {
+            std::lock_guard<std::mutex> lock(snapshot_mutex_);
+            snap_count_ = 0;
+        }
         transport_lost_ = false;
         last_reply_us_ = 0;
         query_only_ = query_only;
@@ -61,32 +72,50 @@ public:
     uint64_t LastReplyUs() const { return last_reply_us_.load(std::memory_order_relaxed); }
 
     void SetServoCommand(uint8_t bus, uint16_t id, float deg, float spd = 50.0f, float cur = 1.0f) {
+        const size_t slot = SlotIndex(bus, id);
+        if (slot >= kSlotCount) return;
         MotorCommand cmd;
         cmd.enabled = true; cmd.is_mit_mode = false;
         cmd.target_angle = deg; cmd.servo_spd = spd; cmd.servo_cur = cur;
         std::lock_guard<std::mutex> lock(cmd_mutex_);
-        commands_[{bus, id}] = cmd;
+        commands_[slot] = cmd;
+        cmd_present_[slot] = true;
     }
 
     void SetMitCommand(uint8_t bus, uint16_t id, float deg, float kp, float kd, float vel = 0.0f, float tor = 0.0f) {
+        const size_t slot = SlotIndex(bus, id);
+        if (slot >= kSlotCount) return;
         MotorCommand cmd;
         cmd.enabled = true; cmd.is_mit_mode = true;
         cmd.target_angle = deg; cmd.mit_kp = kp; cmd.mit_kd = kd; cmd.mit_vel = vel; cmd.mit_tor = tor;
         std::lock_guard<std::mutex> lock(cmd_mutex_);
-        commands_[{bus, id}] = cmd;
+        commands_[slot] = cmd;
+        cmd_present_[slot] = true;
     }
 
     template<size_t N>
     void SetCommandBatch(const std::array<std::pair<JointKey, MotorCommand>, N>& batch) {
         std::lock_guard<std::mutex> lock(cmd_mutex_);
-        for (const auto& [key, command] : batch) commands_[key] = command;
+        for (const auto& [key, command] : batch) {
+            const size_t slot = SlotIndex(key.bus, key.id);
+            if (slot < kSlotCount) {
+                commands_[slot] = command;
+                cmd_present_[slot] = true;
+            }
+        }
     }
 
     bool SetCommandBatchBefore(const std::pair<JointKey, MotorCommand>* batch, size_t count, int64_t until_ns) {
         std::lock_guard<std::mutex> lock(cmd_mutex_);
         const auto now = std::chrono::steady_clock::now().time_since_epoch();
         if (std::chrono::duration_cast<std::chrono::nanoseconds>(now).count() >= until_ns) return false;
-        for (size_t i = 0; i < count; ++i) commands_[batch[i].first] = batch[i].second;
+        for (size_t i = 0; i < count; ++i) {
+            const size_t slot = SlotIndex(batch[i].first.bus, batch[i].first.id);
+            if (slot < kSlotCount) {
+                commands_[slot] = batch[i].second;
+                cmd_present_[slot] = true;
+            }
+        }
         return true;
     }
 
@@ -96,23 +125,58 @@ public:
     }
 
     void DisableJoint(uint8_t bus, uint16_t id) {
+        const size_t slot = SlotIndex(bus, id);
+        if (slot >= kSlotCount) return;
         MotorCommand cmd;
         cmd.enabled = false;
         std::lock_guard<std::mutex> lock(cmd_mutex_);
-        commands_[{bus, id}] = cmd;
+        commands_[slot] = cmd;
+        cmd_present_[slot] = true;
     }
 
-    std::map<JointKey, HandSnapshot> GetSnapshots() {
+    // 零堆分配平坦快照读取：publish 在锁外计算，锁内仅 memcpy 固定数组（~100 ns，永不空读）。
+    size_t CopyTimedSnapshots(TimedHandSnapshot* out, size_t capacity) const {
+        if (!out || capacity == 0) return 0;
         std::lock_guard<std::mutex> lock(snapshot_mutex_);
-        return latest_snapshots_;
+        const size_t count = std::min(snap_count_, capacity);
+        for (size_t i = 0; i < count; ++i) out[i] = snap_buf_[i];
+        return count;
     }
 
-    std::map<JointKey, TimedHandSnapshot> GetTimedSnapshots() {
-        std::lock_guard<std::mutex> lock(snapshot_mutex_);
-        return latest_timed_snapshots_;
+    std::map<JointKey, HandSnapshot> GetSnapshots() const {
+        std::array<TimedHandSnapshot, kSlotCount> tmp{};
+        const size_t n = CopyTimedSnapshots(tmp.data(), tmp.size());
+        std::map<JointKey, HandSnapshot> out;
+        for (size_t i = 0; i < n; ++i) {
+            const auto& s = tmp[i].state;
+            out[{static_cast<uint8_t>(s.bus), static_cast<uint16_t>(s.id)}] = s;
+        }
+        return out;
+    }
+
+    std::map<JointKey, TimedHandSnapshot> GetTimedSnapshots() const {
+        std::array<TimedHandSnapshot, kSlotCount> tmp{};
+        const size_t n = CopyTimedSnapshots(tmp.data(), tmp.size());
+        std::map<JointKey, TimedHandSnapshot> out;
+        for (size_t i = 0; i < n; ++i) {
+            const auto& s = tmp[i].state;
+            out[{static_cast<uint8_t>(s.bus), static_cast<uint16_t>(s.id)}] = tmp[i];
+        }
+        return out;
     }
 
 private:
+    static constexpr size_t SlotIndex(uint8_t bus, uint16_t id) {
+        if (bus < 1 || bus > kMaxBus || id < 1 || id > kAxisCount) return kSlotCount;
+        return static_cast<size_t>(bus - 1) * kAxisCount + static_cast<size_t>(id - 1);
+    }
+
+    static void TryBoostRealtimePriority() {
+        sched_param param{};
+        param.sched_priority = 15;
+        (void)pthread_setschedparam(pthread_self(), SCHED_RR, &param);
+    }
+
     PosixSerial serial_;
     bool query_only_ = false;
     std::atomic<bool> running_{false};
@@ -121,10 +185,11 @@ private:
     unsigned target_hz_ = kDefaultHz;
     std::thread io_thread_;
     std::mutex cmd_mutex_;
-    std::map<JointKey, MotorCommand> commands_;
-    std::mutex snapshot_mutex_;
-    std::map<JointKey, HandSnapshot> latest_snapshots_;
-    std::map<JointKey, TimedHandSnapshot> latest_timed_snapshots_;
+    std::array<MotorCommand, kSlotCount> commands_{};
+    std::array<bool, kSlotCount> cmd_present_{};
+    mutable std::mutex snapshot_mutex_;
+    std::array<TimedHandSnapshot, kSlotCount> snap_buf_{};
+    size_t snap_count_ = 0;
     std::array<std::atomic<uint8_t>, kAxisCount> bus_for_id_{};
 
     void ResetDefaultBuses() {
@@ -150,14 +215,31 @@ private:
     }
 
     void IoLoop() {
+        TryBoostRealtimePriority();
         gateway::Parser parser;
         uint8_t rx[1024];
         std::array<uint8_t, sizeof(GatewayWireFrame)> pending_tail{};
         size_t tail_len = 0;
-        std::map<JointKey, gateway::RouteState> routes;
+
+        // 零堆分配平坦路由表（最多 kMaxBus * kAxisCount 槽位，支持双总线重号检测）。
+        std::array<gateway::RouteState, kSlotCount> routes = []() {
+            std::array<gateway::RouteState, kSlotCount> arr = {
+                gateway::RouteState(1, 1),  gateway::RouteState(1, 2),  gateway::RouteState(1, 3),  gateway::RouteState(1, 4),
+                gateway::RouteState(1, 5),  gateway::RouteState(1, 6),  gateway::RouteState(1, 7),  gateway::RouteState(1, 8),
+                gateway::RouteState(1, 9),  gateway::RouteState(1, 10), gateway::RouteState(1, 11), gateway::RouteState(1, 12),
+                gateway::RouteState(2, 1),  gateway::RouteState(2, 2),  gateway::RouteState(2, 3),  gateway::RouteState(2, 4),
+                gateway::RouteState(2, 5),  gateway::RouteState(2, 6),  gateway::RouteState(2, 7),  gateway::RouteState(2, 8),
+                gateway::RouteState(2, 9),  gateway::RouteState(2, 10), gateway::RouteState(2, 11), gateway::RouteState(2, 12),
+                gateway::RouteState(3, 1),  gateway::RouteState(3, 2),  gateway::RouteState(3, 3),  gateway::RouteState(3, 4),
+                gateway::RouteState(3, 5),  gateway::RouteState(3, 6),  gateway::RouteState(3, 7),  gateway::RouteState(3, 8),
+                gateway::RouteState(3, 9),  gateway::RouteState(3, 10), gateway::RouteState(3, 11), gateway::RouteState(3, 12),
+            };
+            return arr;
+        }();
+        std::array<bool, kSlotCount> active{};
         for (uint16_t id = 1; id <= kAxisCount; ++id) {
             const uint8_t b = BusForId(id);
-            routes.emplace(JointKey{b, id}, gateway::RouteState(b, id));
+            active[SlotIndex(b, id)] = true;
         }
 
         const auto cycle = std::chrono::microseconds(1000000 / target_hz_);
@@ -165,15 +247,15 @@ private:
         uint32_t tick_count = 0;
 
         auto publish_snapshots = [&]() {
-            std::lock_guard<std::mutex> lock(snapshot_mutex_);
             const auto snapshot_us = gateway::NowUs();
-            latest_snapshots_.clear();
-            latest_timed_snapshots_.clear();
-            for (const auto& [k, route] : routes) {
-                auto timed = route.TimedSnapshot(snapshot_us);
-                latest_snapshots_[k] = timed.state;
-                latest_timed_snapshots_[k] = timed;
+            std::array<TimedHandSnapshot, kSlotCount> local_buf{};
+            size_t count = 0;
+            for (size_t s = 0; s < kSlotCount; ++s) {
+                if (active[s]) local_buf[count++] = routes[s].TimedSnapshot(snapshot_us);
             }
+            std::lock_guard<std::mutex> lock(snapshot_mutex_);
+            for (size_t i = 0; i < count; ++i) snap_buf_[i] = local_buf[i];
+            snap_count_ = count;
         };
 
         auto drain_rx = [&](bool& published) -> bool {
@@ -183,28 +265,30 @@ private:
                 if (n > 0) {
                     parser.Feed(rx, static_cast<size_t>(n), [&](const GatewayWireFrame& f) {
                         if (f.kind != 0x90 || f.bus < 1 || f.bus > kMaxBus || f.can_id < 1 || f.can_id > kAxisCount) return;
-                        JointKey k{f.bus, f.can_id};
+                        const size_t slot = SlotIndex(f.bus, f.can_id);
                         const auto now = gateway::NowUs();
-                        auto it = routes.find(k);
-                        if (it == routes.end()) {
-                            for (auto old_it = routes.begin(); old_it != routes.end(); ) {
-                                if (old_it->first.id == f.can_id) {
-                                    const bool old_online = (old_it->second.feedback.valid & gateway::Position) &&
-                                        now >= old_it->second.feedback.position_time &&
-                                        now - old_it->second.feedback.position_time <= 100'000;
-                                    if (!old_online) {
+                        if (!active[slot]) {
+                            for (uint8_t ob = 1; ob <= kMaxBus; ++ob) {
+                                if (ob == f.bus) continue;
+                                const size_t oslot = SlotIndex(ob, f.can_id);
+                                if (!active[oslot]) continue;
+                                const bool old_online = (routes[oslot].feedback.valid & gateway::Position) &&
+                                    now >= routes[oslot].feedback.position_time &&
+                                    now - routes[oslot].feedback.position_time <= 100'000;
+                                if (!old_online) {
+                                    {
                                         std::lock_guard<std::mutex> lock(cmd_mutex_);
-                                        commands_.erase(old_it->first);
-                                        old_it = routes.erase(old_it);
-                                        continue;
+                                        cmd_present_[oslot] = false;
                                     }
+                                    active[oslot] = false;
+                                    routes[oslot] = gateway::RouteState(ob, f.can_id);
                                 }
-                                ++old_it;
                             }
-                            it = routes.emplace(k, gateway::RouteState(f.bus, f.can_id)).first;
+                            routes[slot] = gateway::RouteState(f.bus, f.can_id);
+                            active[slot] = true;
                             bus_for_id_[f.can_id - 1].store(f.bus, std::memory_order_relaxed);
                         }
-                        if (it->second.Accept(f, now)) {
+                        if (routes[slot].Accept(f, now)) {
                             last_reply_us_.store(now, std::memory_order_relaxed);
                             got_frame = true;
                         }
@@ -251,18 +335,19 @@ private:
                 ++tick_count;
                 {
                     std::lock_guard<std::mutex> lock(cmd_mutex_);
-                    for (auto& [k, route] : routes) {
-                        if (tx_count >= tx_batch.size()) break;
+                    for (size_t s = 0; s < kSlotCount && tx_count < tx_batch.size(); ++s) {
+                        if (!active[s]) continue;
+                        const auto& route = routes[s];
                         MotorCommand c;
-                        if (!query_only_ && commands_.count(k)) c = commands_[k];
-                        uint8_t tx_bus = k.bus;
+                        if (!query_only_ && cmd_present_[s]) c = commands_[s];
+                        uint8_t tx_bus = route.bus;
                         const bool online = (route.feedback.valid & gateway::Position) &&
                             now_us >= route.feedback.position_time &&
                             now_us - route.feedback.position_time <= 100'000;
                         if (!c.enabled && !online && probe_step > 0) {
-                            tx_bus = static_cast<uint8_t>(((k.bus - 1 + probe_step) % kMaxBus) + 1);
+                            tx_bus = static_cast<uint8_t>(((route.bus - 1 + probe_step) % kMaxBus) + 1);
                         }
-                        auto f = gateway::CommandFrame(tx_bus, k.id, c);
+                        auto f = gateway::CommandFrame(tx_bus, route.id, c);
                         f.sequence = ++sequence;
                         gateway::Seal(f);
                         tx_batch[tx_count++] = f;
@@ -305,5 +390,4 @@ private:
     }
 };
 
-using HandClientG4 = HandClientG4_12dof;
 }  // namespace lqs

@@ -140,7 +140,18 @@ struct Model::Impl {
       [this](const AdaptiveRetarget::Vector& q,AdaptiveRetarget::Kinematics& out){
        JointArray<22> angles{};std::copy_n(q.data(),22,angles.begin());Keypoints p;Jacobians j;kinematics(angles,p,&j);
        auto fill=[&](AdaptiveRetarget::TaskPoint& point,int index){point.position_cm=100*p[index];point.jacobian_cm=100*j[index];};
-       fill(out.wrist,0);for(int finger=0;finger<5;++finger){fill(out.pip[finger],4*finger+2);fill(out.dip[finger],4*finger+3);fill(out.tip[finger],4*finger+4);}
+       fill(out.wrist,0);
+       for(int finger=0;finger<5;++finger){
+        fill(out.pip[finger],4*finger+2);fill(out.dip[finger],4*finger+3);fill(out.tip[finger],4*finger+4);
+        const auto fid=frames[4*finger+4];
+        const auto pj=model.frames[fid].parentJoint;
+        const double sign=model.frames[fid].placement.translation().y()<0.0?-1.0:1.0;
+        out.tip_pad_normal[finger]=data->oMi[pj].rotation()*V3(0.0,sign,0.0);
+        J6 j6=J6::Zero();
+        pinocchio::getFrameJacobian(model,*data,fid,pinocchio::LOCAL_WORLD_ALIGNED,j6);
+        for(int k=0;k<22;++k)out.tip_ang_jac[finger].col(k)=j6.bottomRows<3>().col(semantic[k]);
+       }
+       out.has_pad_normals=true;
       });
  }
  void validate_feedback(const JointArray<22>& q) const {

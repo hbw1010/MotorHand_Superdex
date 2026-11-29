@@ -5,7 +5,7 @@ import time
 from types import SimpleNamespace
 
 from .feedback import CONFIG
-from .hand_profiles import AVAILABLE_HAND_MODELS, get_hand_profile
+from .hand_profiles import AVAILABLE_HAND_MODELS, get_hand_profile, get_hand_runtime
 from ve33_web_control import measure_frame_gaps
 
 
@@ -67,7 +67,9 @@ def observe_native(sample, axes, *, config=None):
                 requested=sample["requested"], active=ctrl.active, output_error=ctrl.output_error,
                 feedback_rearm_required=ctrl.rearm_required,
                 feedback_message=message, feedback_interruptions=ctrl.interruption_count,
-                last_feedback_interruption=ctrl.last_interruption or None, feedback_handoffs=ctrl.handoff_count,
+                last_feedback_interruption=ctrl.last_interruption or None,
+                last_feedback_trip_detail=getattr(ctrl, "last_trip_detail", "") or None,
+                feedback_handoffs=ctrl.handoff_count,
                 last_feedback_handoff_ms=ctrl.last_handoff_gap_ms if ctrl.handoff_count else None,
                 pose_error=sample["pose_error"] or None, wrist_ms=None,
                 contact_ms=(now - source) / 1e6 if source else None, contact_frame_ns=int(frame[1]) if fresh else None,
@@ -76,9 +78,14 @@ def observe_native(sample, axes, *, config=None):
                 command_deadline_ns=ctrl.submitted_until if ctrl.valid_sent and ctrl.active else None,
                 motor_ms=(now - sample["stamp"]) / 1e6 if sample["stamp"] else None,
                 applied_ms=(now - frame[0]) / 1e6 if fresh else None, max_angle_error_rad=measure_frame_gaps(rows),
-                control_cycle_ms=sample["cycle_ms"], control_missed_ticks=sample["missed_ticks"],
+                control_cycle_ms=sample["cycle_ms"],
+                control_max_cycle_ms=sample.get("max_cycle_ms"),
+                control_max_cycle_phase=sample.get("max_cycle_phase") or None,
+                control_missed_ticks=sample["missed_ticks"],
                 transport_online=sample["transport_online"], reconnect_count=sample["reconnect_count"],
-                requires_new_zero=sample["requires_new_zero"])
+                requires_new_zero=sample["requires_new_zero"],
+                zero_unwrap_period_deg=float(cfg.get("zero_unwrap_period_deg", 120.0)),
+                zero_unwrap_steps=list(sample.get("zero_unwrap_steps", ())))
 
 
 def run_native_control(loop, control, axes, zero_path, wrist_state, renderer, recorder,
@@ -87,6 +94,7 @@ def run_native_control(loop, control, axes, zero_path, wrist_state, renderer, re
                        hand_model="12dof"):
     zero = dict.fromkeys(axes, 0.) if demo else load_zero(zero_path, axes)
     spec = get_hand_profile(hand_model)
+    live_feedback_cfg = get_hand_runtime(spec.model_id).load_feedback_config()
 
     def start(values, *, fresh_zero=False):
         loop.start([values[mid] for mid in axes] if values else [], fresh_zero=fresh_zero)
@@ -127,6 +135,7 @@ def run_native_control(loop, control, axes, zero_path, wrist_state, renderer, re
                 status.update(requested=False, active=False, feedback_message=f"正在切换手部型号至 {next_model}…")
                 control.publish(status)
                 renderer, fixed_wrist, new_loop, axes, zero_path, spec = on_switch_hand_model(renderer, next_model)
+                live_feedback_cfg = get_hand_runtime(spec.model_id).load_feedback_config()
                 loop = new_loop
                 seq = 0
                 waiting_for_zero = False
@@ -234,7 +243,7 @@ def run_native_control(loop, control, axes, zero_path, wrist_state, renderer, re
                     zero = None
                     control.command({"action": "disable"})
                 waiting_for_zero = s["requires_new_zero"]
-                status.update(observe_native(s, axes))
+                status.update(observe_native(s, axes, config=live_feedback_cfg))
                 status["can_feedback"] = not demo and s["transport_online"] and s["calibrated"]
                 status["can_zero"] = not demo and s["transport_online"]
                 if recording:

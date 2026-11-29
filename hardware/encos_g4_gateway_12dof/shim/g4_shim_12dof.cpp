@@ -1,5 +1,5 @@
 // 12-DOF STM32G4 (LQS-GW02 v0.4.0) 驱动的 C ABI 包装（vendor/include/HandClientG4_12dof.hpp）。
-// 在 SDK 之上保留指令期限 watchdog、真实主机收包时间戳、断线检测与安全卸力。
+// 热路径全程零堆分配：固定数组看门狗槽位 + 无锁 seqlock 快照读取。
 #include "HandClientG4_12dof.hpp"
 #include "g4_api_12dof.h"
 
@@ -10,7 +10,6 @@
 #include <atomic>
 #include <cmath>
 #include <cstdint>
-#include <map>
 #include <mutex>
 #include <thread>
 
@@ -24,19 +23,30 @@ int64_t MonotonicNs12() {
 struct Pending12 {
     int64_t deadline_ns = 0;
     int64_t disable_at_ns = 0;
+    uint8_t bus = 0;
+    uint16_t id = 0;
 };
+
+constexpr size_t kSlots12 = lqs::HandClientG4_12dof::kSlotCount;
+
+size_t Slot12(uint8_t bus, uint16_t id) {
+    if (bus < 1 || bus > lqs::HandClientG4_12dof::kMaxBus ||
+        id < 1 || id > lqs::HandClientG4_12dof::kAxisCount) return kSlots12;
+    return size_t(bus - 1) * lqs::HandClientG4_12dof::kAxisCount + size_t(id - 1);
+}
 
 struct Shim12 {
     lqs::HandClientG4_12dof client;
     std::mutex mutex;
-    std::map<lqs::JointKey, Pending12> pending;
+    std::array<Pending12, kSlots12> pending{};
+    std::atomic<bool> has_pending{false};
     std::atomic<bool> running{false};
     std::thread watchdog;
     uint64_t releases = 0;
     uint32_t disabled_mask = 0;
 
-    void Limp(const lqs::JointKey& k, Pending12& p, int64_t now) {
-        client.SetMitCommand(k.bus, k.id, 0.f, 0.f, 0.f, 0.f, 0.f);
+    void Limp(Pending12& p, int64_t now) {
+        client.SetMitCommand(p.bus, p.id, 0.f, 0.f, 0.f, 0.f, 0.f);
         p.deadline_ns = 0;
         p.disable_at_ns = now + 20000000;
         ++releases;
@@ -44,15 +54,26 @@ struct Shim12 {
 
     void Loop() {
         while (running) {
-            const int64_t now = MonotonicNs12();
-            {
-                std::lock_guard<std::mutex> lock(mutex);
-                for (auto& [k, p] : pending) {
-                    if (p.deadline_ns && now >= p.deadline_ns) Limp(k, p, now);
-                    if (p.disable_at_ns && now >= p.disable_at_ns) {
-                        client.DisableJoint(k.bus, k.id);
-                        p.disable_at_ns = 0;
+            if (has_pending.load(std::memory_order_acquire)) {
+                const int64_t now = MonotonicNs12();
+                bool any_active = false;
+                {
+                    std::lock_guard<std::mutex> lock(mutex);
+                    for (auto& p : pending) {
+                        if (p.deadline_ns) {
+                            if (now >= p.deadline_ns) Limp(p, now);
+                            else any_active = true;
+                        }
+                        if (p.disable_at_ns) {
+                            if (now >= p.disable_at_ns) {
+                                client.DisableJoint(p.bus, p.id);
+                                p.disable_at_ns = 0;
+                            } else {
+                                any_active = true;
+                            }
+                        }
                     }
+                    if (!any_active) has_pending.store(false, std::memory_order_release);
                 }
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -109,7 +130,11 @@ void g4_12dof_set_mit(void* h, uint32_t bus, uint32_t id, float deg, float kp, f
     std::lock_guard<std::mutex> lock(shim->mutex);
     const uint8_t b = bus == 0 ? shim->client.BusForId(uint16_t(id)) : uint8_t(bus);
     shim->client.SetMitCommand(b, uint16_t(id), deg, kp, kd, vel, tor);
-    shim->pending[{b, uint16_t(id)}] = Pending12{deadline_ns, 0};
+    const size_t s = Slot12(b, uint16_t(id));
+    if (s < kSlots12) {
+        shim->pending[s] = Pending12{deadline_ns, 0, b, uint16_t(id)};
+        shim->has_pending.store(true, std::memory_order_release);
+    }
 }
 
 void g4_12dof_set_disabled_mask(void* h, uint32_t mask) {
@@ -120,7 +145,8 @@ void g4_12dof_set_disabled_mask(void* h, uint32_t mask) {
     for (uint16_t id = 1; id <= lqs::HandClientG4_12dof::kAxisCount; ++id) {
         if (mask & (1u << (id - 1))) {
             const uint8_t bus = shim->client.BusForId(id);
-            shim->pending.erase({bus, id});
+            const size_t s = Slot12(bus, id);
+            if (s < kSlots12) shim->pending[s] = Pending12{};
             shim->client.DisableJoint(bus, id);
         }
     }
@@ -157,20 +183,24 @@ int g4_12dof_renew_mit_batch(void* h, const float* commands, int count, int64_t 
     if (previous_deadline_ns) {
         for (int axis = 0; axis < count; ++axis) {
             if (shim->disabled_mask & (1u << axis)) continue;
-            const auto& entry = batch[axis];
-            auto it = shim->pending.find(entry.first);
-            if (it == shim->pending.end() || it->second.deadline_ns != previous_deadline_ns) return 0;
+            const auto& key = batch[axis].first;
+            const size_t s = Slot12(key.bus, key.id);
+            if (s >= kSlots12 || shim->pending[s].deadline_ns != previous_deadline_ns) return 0;
         }
     }
     const auto submit_before = previous_deadline_ns ? std::min(previous_deadline_ns, deadline_ns) : deadline_ns;
     if (!shim->client.SetCommandBatchBefore(batch, submit_before)) return 0;
     for (int axis = 0; axis < count; ++axis) {
+        const auto& key = batch[axis].first;
+        const size_t s = Slot12(key.bus, key.id);
+        if (s >= kSlots12) continue;
         if (shim->disabled_mask & (1u << axis)) {
-            shim->pending.erase(batch[axis].first);
+            shim->pending[s] = Pending12{};
             continue;
         }
-        shim->pending[batch[axis].first] = Pending12{deadline_ns, 0};
+        shim->pending[s] = Pending12{deadline_ns, 0, key.bus, key.id};
     }
+    shim->has_pending.store(true, std::memory_order_release);
     return 1;
 }
 
@@ -208,9 +238,13 @@ int g4_12dof_homing_mit_batch(void* h, const float* commands, int count, uint32_
     }
     if (!shim->client.SetCommandBatchBefore(batch, deadline_ns)) return 0;
     for (int axis = 0; axis < count; ++axis) {
-        if (effective_mask & (1u << axis)) shim->pending[batch[axis].first] = Pending12{deadline_ns, 0};
-        else shim->pending.erase(batch[axis].first);
+        const auto& key = batch[axis].first;
+        const size_t s = Slot12(key.bus, key.id);
+        if (s >= kSlots12) continue;
+        if (effective_mask & (1u << axis)) shim->pending[s] = Pending12{deadline_ns, 0, key.bus, key.id};
+        else shim->pending[s] = Pending12{};
     }
+    if (effective_mask) shim->has_pending.store(true, std::memory_order_release);
     return 1;
 }
 
@@ -219,31 +253,41 @@ void g4_12dof_set_servo(void* h, uint32_t bus, uint32_t id, float deg, float spd
     std::lock_guard<std::mutex> lock(shim->mutex);
     const uint8_t b = bus == 0 ? shim->client.BusForId(uint16_t(id)) : uint8_t(bus);
     shim->client.SetServoCommand(b, uint16_t(id), deg, spd, cur);
-    shim->pending[{b, uint16_t(id)}] = Pending12{deadline_ns, 0};
+    const size_t s = Slot12(b, uint16_t(id));
+    if (s < kSlots12) {
+        shim->pending[s] = Pending12{deadline_ns, 0, b, uint16_t(id)};
+        shim->has_pending.store(true, std::memory_order_release);
+    }
 }
 
 void g4_12dof_release(void* h, uint32_t bus, uint32_t id) {
     auto* shim = static_cast<Shim12*>(h);
     std::lock_guard<std::mutex> lock(shim->mutex);
     const uint8_t target_bus = bus == 0 ? shim->client.BusForId(uint16_t(id)) : uint8_t(bus);
-    lqs::JointKey key{target_bus, uint16_t(id)};
+    const size_t s = Slot12(target_bus, uint16_t(id));
     if (id >= 1 && id <= lqs::HandClientG4_12dof::kAxisCount && (shim->disabled_mask & (1u << (id - 1)))) {
-        shim->pending.erase(key);
+        if (s < kSlots12) shim->pending[s] = Pending12{};
         shim->client.DisableJoint(target_bus, uint16_t(id));
         return;
     }
-    shim->Limp(key, shim->pending[key], MonotonicNs12());
+    if (s < kSlots12) {
+        shim->pending[s].bus = target_bus;
+        shim->pending[s].id = uint16_t(id);
+        shim->Limp(shim->pending[s], MonotonicNs12());
+        shim->has_pending.store(true, std::memory_order_release);
+    }
 }
 
 int g4_12dof_snapshots_with_current_time(void* h, G4Joint* out, int64_t* current_received_ns, int capacity) {
+    if (!h || !out || capacity <= 0) return 0;
     auto* shim = static_cast<Shim12*>(h);
-    const auto snaps = shim->client.GetTimedSnapshots();
-    int n = 0;
-    for (const auto& [k, timed] : snaps) {
-        if (n >= capacity) break;
+    std::array<TimedHandSnapshot, kSlots12> snaps{};
+    const size_t count = shim->client.CopyTimedSnapshots(snaps.data(), std::min<size_t>(capacity, kSlots12));
+    for (size_t i = 0; i < count; ++i) {
+        const auto& timed = snaps[i];
         const auto& s = timed.state;
-        if (current_received_ns) current_received_ns[n] = int64_t(timed.current_received_us) * 1000;
-        G4Joint& j = out[n++];
+        if (current_received_ns) current_received_ns[i] = int64_t(timed.current_received_us) * 1000;
+        G4Joint& j = out[i];
         j.bus = s.bus; j.id = s.id; j.valid = s.valid; j.error = s.error;
         j.angle_deg = s.angle_deg; j.current_a = s.current_a; j.temp_c = s.temp_c;
         j.speed_rpm = s.speed_rpm; j.hz = s.hz; j.samples = s.samples;
@@ -251,7 +295,7 @@ int g4_12dof_snapshots_with_current_time(void* h, G4Joint* out, int64_t* current
         j.board_timestamp_us = s.board_timestamp_us; j.max_board_gap_us = s.max_board_gap_us;
         j.max_host_gap_us = s.max_host_gap_us; j.tx_failures = s.tx_failures;
     }
-    return n;
+    return int(count);
 }
 
 int g4_12dof_snapshots(void* h, G4Joint* out, int capacity) {
@@ -272,22 +316,36 @@ void g4_12dof_close(void* h) {
     delete shim;
 }
 
-// 兼容别名（保留原有 12-DOF 测试与 ctypes 入口零回归）
+// 兼容旧版 12-DOF 无后缀 C ABI 导出
 uint32_t g4_joint_size(void) { return g4_12dof_joint_size(); }
 int64_t g4_now_ns(void) { return g4_12dof_now_ns(); }
 void* g4_open(const char* port, int baud, unsigned hz) { return g4_12dof_open(port, baud, hz); }
 void* g4_open_fresh(const char* port, int baud, unsigned hz) { return g4_12dof_open_fresh(port, baud, hz); }
 void* g4_open_reader(const char* port) { return g4_12dof_open_reader(port); }
 int g4_transport_lost(void* h) { return g4_12dof_transport_lost(h); }
-void g4_close(void* h) { g4_12dof_close(h); }
-int g4_snapshots(void* h, G4Joint* out, int capacity) { return g4_12dof_snapshots(h, out, capacity); }
-int g4_snapshots_with_current_time(void* h, G4Joint* out, int64_t* ct, int cap) { return g4_12dof_snapshots_with_current_time(h, out, ct, cap); }
-void g4_set_mit(void* h, uint32_t bus, uint32_t id, float deg, float kp, float kd, float vel, float tor, int64_t d) { g4_12dof_set_mit(h, bus, id, deg, kp, kd, vel, tor, d); }
-int g4_set_mit_batch(void* h, const float* c, int n, int64_t d) { return g4_12dof_set_mit_batch(h, c, n, d); }
-int g4_renew_mit_batch(void* h, const float* c, int n, int64_t d, int64_t p) { return g4_12dof_renew_mit_batch(h, c, n, d, p); }
-int g4_homing_mit_batch(void* h, const float* c, int n, uint32_t m, int64_t d) { return g4_12dof_homing_mit_batch(h, c, n, m, d); }
-void g4_set_servo(void* h, uint32_t bus, uint32_t id, float deg, float spd, float cur, int64_t d) { g4_12dof_set_servo(h, bus, id, deg, spd, cur, d); }
+void g4_set_mit(void* h, uint32_t bus, uint32_t id, float deg, float kp, float kd, float vel,
+                float tor, int64_t deadline_ns) {
+    g4_12dof_set_mit(h, bus, id, deg, kp, kd, vel, tor, deadline_ns);
+}
 void g4_set_disabled_mask(void* h, uint32_t mask) { g4_12dof_set_disabled_mask(h, mask); }
+int g4_set_mit_batch(void* h, const float* commands, int count, int64_t deadline_ns) {
+    return g4_12dof_set_mit_batch(h, commands, count, deadline_ns);
+}
+int g4_renew_mit_batch(void* h, const float* commands, int count, int64_t deadline_ns,
+                       int64_t previous_deadline_ns) {
+    return g4_12dof_renew_mit_batch(h, commands, count, deadline_ns, previous_deadline_ns);
+}
+int g4_homing_mit_batch(void* h, const float* commands, int count, uint32_t active_mask, int64_t deadline_ns) {
+    return g4_12dof_homing_mit_batch(h, commands, count, active_mask, deadline_ns);
+}
+void g4_set_servo(void* h, uint32_t bus, uint32_t id, float deg, float spd, float cur, int64_t deadline_ns) {
+    g4_12dof_set_servo(h, bus, id, deg, spd, cur, deadline_ns);
+}
 void g4_release(void* h, uint32_t bus, uint32_t id) { g4_12dof_release(h, bus, id); }
+int g4_snapshots(void* h, G4Joint* out, int capacity) { return g4_12dof_snapshots(h, out, capacity); }
+int g4_snapshots_with_current_time(void* h, G4Joint* out, int64_t* current_received_ns, int capacity) {
+    return g4_12dof_snapshots_with_current_time(h, out, current_received_ns, capacity);
+}
 uint64_t g4_release_count(void* h) { return g4_12dof_release_count(h); }
+void g4_close(void* h) { g4_12dof_close(h); }
 }

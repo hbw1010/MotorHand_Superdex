@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""导出 MotorHand (12-DOF VE40 / 16-DOF) + Sharpa WaveSE 并排 GLB，并以低延迟通过 stdio 提供实时 FK 姿态。"""
+"""导出 MotorHand (12-DOF VE40 / 16-DOF) + 灵巧手 (Sharpa WaveSE / WujiHand2) 并排 GLB，并以低延迟通过 stdio 提供实时 FK 姿态。"""
 from __future__ import annotations
 
 import argparse
@@ -109,7 +109,7 @@ def _write_glb(out_path: Path, body_primitives: list[tuple[str, list[tuple[np.nd
         return mat_index[key]
 
     for bname, prim_specs in body_primitives:
-        is_sharpa = bname.startswith("sharpa_")
+        is_sharpa = bname.startswith("sharpa_") or bname.startswith("wuji_")
         primitives = []
         for verts_body, faces, rgba, is_sh, gname in prim_specs:
             if verts_body.shape[0] == 0 or faces.shape[0] == 0:
@@ -186,13 +186,17 @@ def _extract_mujoco_body_primitives(model) -> tuple[list[int], list[tuple[str, l
         if model.geom_rgba[g][3] <= 0.01:
             continue
         bid = int(model.geom_bodyid[g])
+        bname = mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_BODY, bid) or f"body_{bid}"
+        if bname.startswith("wuji_") and model.geom_group[g] == 2:
+            # WujiHand2 MJCF 的 group=2 为紫色半透明碰撞凸包，3D 可视化只导出 group=1 精细外观网格
+            continue
         body_geoms.setdefault(bid, []).append(g)
 
     body_ids = sorted(body_geoms.keys())
     out = []
     for bid in body_ids:
         bname = mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_BODY, bid) or f"body_{bid}"
-        is_sharpa = bname.startswith("sharpa_")
+        is_robot = bname.startswith("sharpa_") or bname.startswith("wuji_")
         prims = []
         for g in body_geoms[bid]:
             mid = int(model.geom_dataid[g])
@@ -214,10 +218,51 @@ def _extract_mujoco_body_primitives(model) -> tuple[list[int], list[tuple[str, l
             verts_body = (verts @ R.T + gpos).astype(np.float32)
             gname = mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_GEOM, g) or ""
             rgba = tuple(float(x) for x in model.geom_rgba[g])
-            prims.append((verts_body, faces, rgba, is_sharpa, gname))
+            prims.append((verts_body, faces, rgba, is_robot, gname))
         if prims:
             out.append((bname, prims))
     return body_ids, out
+
+
+def _load_dexterous_hand_spec(robot: str, hand: str):
+    """按灵巧手类型加载 MuJoCo MjSpec，并将其统一旋转平移到与 MotorHand 并排对齐的竖直坐标系。"""
+    if robot == "wuji":
+        xml_path = SHARPA_ROOT / "assets/wuji-hand2/body/mjcf" / f"{hand}.xml"
+        prefix = "wuji_"
+        hand_spec = mujoco.MjSpec.from_file(str(xml_path))
+        orig = hand_spec.compile()
+        orig_data = mujoco.MjData(orig)
+        mujoco.mj_forward(orig, orig_data)
+        # WujiHand2 MJCF 局部坐标：手指朝 -Z，大拇指在 +X，右手掌心曲屈朝 +Y（左手朝 -Y）。
+        # 旋转后与 Sharpa 世界系完全一致：指尖朝 +Z，掌心曲屈朝 +X，右手大拇指朝 +Y（左手朝 -Y）。
+        if hand == "left":
+            rot = np.array([[0.0, -1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, -1.0]], dtype=float)
+            local_ball = np.array([0.0, -0.055, -0.105], dtype=float)
+            wrist_name = "l_wrist"
+        else:
+            rot = np.array([[0.0, 1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, -1.0]], dtype=float)
+            local_ball = np.array([0.0, 0.055, -0.105], dtype=float)
+            wrist_name = "r_wrist"
+        hand_quat = np.empty(4, dtype=float)
+        mujoco.mju_mat2Quat(hand_quat, rot.ravel())
+        wrist_id = orig.body(wrist_name).id
+        hand_pos = np.array([0.0, 0.15, 0.10], dtype=float) - rot @ orig_data.xpos[wrist_id]
+        object_pos = (hand_pos + rot @ local_ball).tolist()
+        object_radius = 0.032
+        return hand_spec, orig, prefix, hand_pos, hand_quat.tolist(), object_pos, object_radius
+
+    xml_path = SHARPA_ROOT / "assets/sharpa-hand" / f"{hand}.xml"
+    prefix = "sharpa_"
+    hand_spec = mujoco.MjSpec.from_file(str(xml_path))
+    orig = hand_spec.compile()
+    orig_data = mujoco.MjData(orig)
+    mujoco.mj_forward(orig, orig_data)
+    palm_id = orig.body(f"{hand}_hand_C_MC").id
+    hand_pos = np.array([0.0, 0.15, 0.12], dtype=float) - orig_data.xpos[palm_id]
+    hand_quat = [1.0, 0.0, 0.0, 0.0]
+    object_pos = (hand_pos + np.array([0.065, 0.0, 0.14], dtype=float)).tolist()
+    object_radius = 0.035
+    return hand_spec, orig, prefix, hand_pos, hand_quat, object_pos, object_radius
 
 
 def _mujoco_body_poses(model, data, body_ids: list[int]) -> dict[str, list[float]]:
@@ -234,9 +279,9 @@ def _mujoco_body_poses(model, data, body_ids: list[int]) -> dict[str, list[float
 
 
 class CombinedScene12:
-    """12-DOF MotorHand (VE40/VE33 MuJoCo 闭链) + Sharpa WaveSE 并排场景。"""
+    """12-DOF MotorHand (VE40/VE33 MuJoCo 闭链) + 灵巧手 (Sharpa WaveSE / WujiHand2) 并排场景。"""
 
-    def __init__(self, hand: str, glb_out: Path):
+    def __init__(self, hand: str, glb_out: Path, robot: str = "sharpa"):
         side = "L" if hand == "left" else "R"
         ve40_dir = ROOT / "assets/hand_motor_ve40" / f"hand_motor_ve40_{side}"
         ve40_targets = SHARPA_ROOT / "assets/hand_motor_ve40" / f"hand_motor_ve40_{side}" / "config/retarget_targets.json"
@@ -247,7 +292,6 @@ class CombinedScene12:
             glove_dir = ROOT / "assets/hand_motor_ve33" / f"hand_motor_ve33_{side}"
             targets_path = SHARPA_ROOT / "assets/hand_motor_ve33" / f"hand_motor_ve33_{side}" / "config/retarget_targets.json"
 
-        sharpa_xml = SHARPA_ROOT / "assets/sharpa-hand" / f"{hand}.xml"
         targets = json.loads(targets_path.read_text(encoding="utf-8"))
         rotation = np.asarray(targets["canonical_to_model"], dtype=float).T
         wrist = targets["sites"][0]
@@ -255,18 +299,13 @@ class CombinedScene12:
         mujoco.mju_mat2Quat(quat, rotation.ravel())
         glove_pos = np.array([0.0, -0.15, 0.12]) - rotation @ np.asarray(wrist["local_xyz_m"], dtype=float)
 
-        hand_spec = mujoco.MjSpec.from_file(str(sharpa_xml))
-        orig = hand_spec.compile()
-        orig_data = mujoco.MjData(orig)
-        mujoco.mj_forward(orig, orig_data)
-        palm_id = orig.body(f"{hand}_hand_C_MC").id
-        hand_pos = np.array([0.0, 0.15, 0.12]) - orig_data.xpos[palm_id]
+        hand_spec, orig, prefix, hand_pos, hand_quat, object_pos, object_radius = _load_dexterous_hand_spec(robot, hand)
 
         spec = mujoco.MjSpec.from_string("<mujoco><worldbody/></mujoco>")
         glove_spec = mujoco.MjSpec.from_file(str(glove_dir / "hand_closed_chain.xml"))
-        for child, prefix, pos, orientation in (
+        for child, pfx, pos, orientation in (
             (glove_spec, "glove_", glove_pos, quat),
-            (hand_spec, "sharpa_", hand_pos, [1.0, 0.0, 0.0, 0.0]),
+            (hand_spec, prefix, hand_pos, hand_quat),
         ):
             child.option.timestep = spec.option.timestep
             child.option.gravity[:] = spec.option.gravity
@@ -274,7 +313,7 @@ class CombinedScene12:
             for geom in child.geoms:
                 geom.contype = geom.conaffinity = 0
             mount = spec.worldbody.add_frame(pos=pos, quat=orientation)
-            spec.attach(child, prefix=prefix, frame=mount)
+            spec.attach(child, prefix=pfx, frame=mount)
 
         self.model = spec.compile()
         self.data = mujoco.MjData(self.model)
@@ -287,11 +326,12 @@ class CombinedScene12:
         self.sharpa_idx = np.empty(orig.nq, dtype=int)
         for j in range(orig.njnt):
             jname = orig.joint(j).name
-            addr = int(self.model.joint("sharpa_" + jname).qposadr[0])
+            addr = int(self.model.joint(prefix + jname).qposadr[0])
             self.sharpa_by_name[jname] = addr
             self.sharpa_idx[orig.jnt_qposadr[j]] = addr
 
-        self.object_pos = (hand_pos + np.array([0.065, 0.0, 0.14])).tolist()
+        self.object_pos = object_pos
+        self.object_radius = object_radius
         self.body_ids, body_prims = _extract_mujoco_body_primitives(self.model)
         _write_glb(glb_out, body_prims)
 
@@ -318,9 +358,9 @@ class CombinedScene12:
 
 
 class CombinedScene16:
-    """16-DOF MotorHand (Pinocchio 80-树关节 + STL) + Sharpa WaveSE (MuJoCo) 并排场景。"""
+    """16-DOF MotorHand (Pinocchio 80-树关节 + STL) + 灵巧手 (Sharpa WaveSE / WujiHand2) 并排场景。"""
 
-    def __init__(self, hand: str, glb_out: Path):
+    def __init__(self, hand: str, glb_out: Path, robot: str = "sharpa"):
         import pinocchio as pin
         self._pin = pin
 
@@ -393,14 +433,8 @@ class CombinedScene16:
                 glove_prims.append((bname, prims))
                 self.glove_frames.append((bname, int(self.pin_model.getFrameId(lname))))
 
-        # Sharpa WaveSE (MuJoCo)
-        sharpa_xml = SHARPA_ROOT / "assets/sharpa-hand" / f"{hand}.xml"
-        hand_spec = mujoco.MjSpec.from_file(str(sharpa_xml))
-        orig = hand_spec.compile()
-        orig_data = mujoco.MjData(orig)
-        mujoco.mj_forward(orig, orig_data)
-        palm_id = orig.body(f"{hand}_hand_C_MC").id
-        hand_pos = np.array([0.0, 0.15, 0.12]) - orig_data.xpos[palm_id]
+        # 灵巧手 (MuJoCo: Sharpa WaveSE / WujiHand2)
+        hand_spec, orig, prefix, hand_pos, hand_quat, object_pos, object_radius = _load_dexterous_hand_spec(robot, hand)
 
         spec = mujoco.MjSpec.from_string("<mujoco><worldbody/></mujoco>")
         hand_spec.option.timestep = spec.option.timestep
@@ -408,8 +442,8 @@ class CombinedScene16:
         hand_spec.option.integrator = spec.option.integrator
         for geom in hand_spec.geoms:
             geom.contype = geom.conaffinity = 0
-        mount = spec.worldbody.add_frame(pos=hand_pos, quat=[1.0, 0.0, 0.0, 0.0])
-        spec.attach(hand_spec, prefix="sharpa_", frame=mount)
+        mount = spec.worldbody.add_frame(pos=hand_pos, quat=hand_quat)
+        spec.attach(hand_spec, prefix=prefix, frame=mount)
 
         self.sharpa_model = spec.compile()
         self.sharpa_data = mujoco.MjData(self.sharpa_model)
@@ -418,11 +452,12 @@ class CombinedScene16:
         self.sharpa_idx = np.empty(orig.nq, dtype=int)
         for j in range(orig.njnt):
             jname = orig.joint(j).name
-            addr = int(self.sharpa_model.joint("sharpa_" + jname).qposadr[0])
+            addr = int(self.sharpa_model.joint(prefix + jname).qposadr[0])
             self.sharpa_by_name[jname] = addr
             self.sharpa_idx[orig.jnt_qposadr[j]] = addr
 
-        self.object_pos = (hand_pos + np.array([0.065, 0.0, 0.14])).tolist()
+        self.object_pos = object_pos
+        self.object_radius = object_radius
         self.sharpa_body_ids, sharpa_prims = _extract_mujoco_body_primitives(self.sharpa_model)
         _write_glb(glb_out, glove_prims + sharpa_prims)
 
@@ -474,23 +509,25 @@ class CombinedScene16:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
+    parser.add_argument("--robot", choices=("sharpa", "wuji"), default="sharpa")
     parser.add_argument("--hand", choices=("right", "left"), default="right")
     parser.add_argument("--glove-model", choices=("12dof", "16dof"), default="12dof")
     parser.add_argument("--glb-out", type=Path, required=True)
     args = parser.parse_args()
 
     scene = (
-        CombinedScene16(args.hand, args.glb_out)
+        CombinedScene16(args.hand, args.glb_out, robot=args.robot)
         if args.glove_model == "16dof"
-        else CombinedScene12(args.hand, args.glb_out)
+        else CombinedScene12(args.hand, args.glb_out, robot=args.robot)
     )
     ready = {
         "ready": True,
+        "robot": args.robot,
         "hand": args.hand,
         "glove_model": args.glove_model,
         "glb_path": str(args.glb_out),
         "object_pos": scene.object_pos,
-        "object_radius": 0.035,
+        "object_radius": scene.object_radius,
         "bodies": scene.bodies(),
     }
     sys.stdout.write(json.dumps(ready, separators=(",", ":")) + "\n")

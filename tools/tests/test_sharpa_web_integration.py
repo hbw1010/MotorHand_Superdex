@@ -12,7 +12,9 @@ from ve33_sharpa_service import (
     DEFAULT_MAPPING,
     RECORDINGS_DIR,
     SharpaManager,
+    SharpaSceneBridge,
     build_runtime_mapping,
+    resolve_robot_binary,
     resolve_sharpa_binary,
 )
 from ve33_web_control import WebControl
@@ -128,6 +130,121 @@ class SharpaWebIntegrationTest(unittest.TestCase):
             mgr.stop()
             if rec_path.exists():
                 rec_path.unlink()
+
+    def test_wuji_robot_switch_16dof_sim_record_takeover_and_scene(self):
+        wuji_bin = resolve_robot_binary("wuji", simulation=True)
+        self.assertIsNotNone(wuji_bin, "sharpa_teleop 应已编译出独立的 motorhand_wuji")
+
+        rec_name = f"_unittest_wuji_takeover_{int(time.time() * 1000)}.jsonl"
+        rec_path = RECORDINGS_DIR / rec_name
+        mgr = SharpaManager(hand_model="16dof")
+        bridge = SharpaSceneBridge(hand="right", glove_model="16dof", robot="sharpa")
+        mgr.attach_scene_bridge(bridge)
+        try:
+            # 1) 从默认 sharpa 热切换到 wuji，校验状态与 3D 场景重载
+            st = mgr.set_robot("wuji")
+            self.assertEqual(st["robot"], "wuji")
+            self.assertEqual(st["robot_dof"], 20)
+            self.assertTrue(st["binary_ready"])
+            snap = mgr.scene_snapshot()
+            self.assertTrue(snap["ready"])
+            self.assertEqual(snap["robot"], "wuji")
+            glb = bridge.glb_bytes("right", "16dof", "wuji")
+            self.assertIsNotNone(glb)
+            self.assertGreater(len(glb), 100_000)
+
+            # 2) 启动 WujiHand2 + 16-DOF 离线仿真并录制 20 轴轨迹
+            mgr.start({
+                "robot": "wuji",
+                "mode": "sim",
+                "hand": "right",
+                "glove_model": "16dof",
+                "hardness": 0.35,
+                "rate": 50,
+                "record_output": True,
+                "output_name": rec_name,
+                "with_object": True,
+            })
+            deadline = time.monotonic() + 8.0
+            frame = None
+            while time.monotonic() < deadline:
+                cur = mgr.status()
+                if cur["frame"] is not None and len(cur["frame"].get("joint_names", [])) == 20:
+                    frame = cur["frame"]
+                    break
+                time.sleep(0.05)
+            self.assertIsNotNone(frame, f"未收到 WujiHand2 仿真遥测帧，日志: {mgr.status()['logs']}")
+            self.assertEqual(frame.get("robot"), "wuji")
+            self.assertEqual(len(frame["position_rad"]), 20)
+            self.assertEqual(len(frame["glove_motor_rad"]), 16)
+
+            # 3) 发送 16 轴手动演示指令（含 J13-J16 侧摆）
+            mgr.send_demo_axes([0.3] * 12 + [0.2, 0.1, -0.1, -0.2], active=True)
+            time.sleep(0.5)
+            mgr.stop()
+            self.assertTrue(rec_path.is_file() and rec_path.stat().st_size > 200)
+            header = json.loads(rec_path.read_text(encoding="utf-8").splitlines()[0])
+            self.assertEqual(header.get("robot"), "wuji")
+            recs = {r["name"]: r for r in mgr.list_recordings()}
+            self.assertEqual(recs[rec_name]["robot"], "wuji")
+
+            # 4) 回放刚录制的 20 轴轨迹并验证 UDP 实时接管↔回放切换
+            mgr.start({
+                "robot": "wuji",
+                "mode": "takeover",
+                "simulation": True,
+                "fake_glove": True,
+                "hand": "right",
+                "glove_model": "16dof",
+                "hardness": 0.35,
+                "rate": 50,
+                "trajectory": str(rec_path),
+            })
+            deadline = time.monotonic() + 8.0
+            cur = None
+            while time.monotonic() < deadline:
+                cur = mgr.status()
+                if cur["running"] and cur["frame"] is not None:
+                    break
+                time.sleep(0.05)
+            self.assertIsNotNone(cur)
+            self.assertTrue(cur["running"], f"WujiHand2 takeover 启动失败，日志: {cur['logs']}")
+            self.assertTrue(cur["can_takeover"])
+            self.assertFalse(cur["takeover"])
+
+            mgr.send_control("takeover")
+            deadline = time.monotonic() + 4.0
+            while time.monotonic() < deadline:
+                cur = mgr.status()
+                if cur["takeover"]:
+                    break
+                time.sleep(0.04)
+            self.assertTrue(cur["takeover"], "WujiHand2 未能通过 UDP 切换至接管模式")
+
+            mgr.send_control("replay")
+            deadline = time.monotonic() + 4.0
+            while time.monotonic() < deadline:
+                cur = mgr.status()
+                if not cur["takeover"]:
+                    break
+                time.sleep(0.04)
+            self.assertFalse(cur["takeover"], "WujiHand2 未能通过 UDP 恢复轨迹回放模式")
+        finally:
+            mgr.stop()
+            bridge.close()
+            if rec_path.exists():
+                rec_path.unlink()
+
+    def test_third_tab_renamed_and_robot_selector_present(self):
+        tools_dir = Path(__file__).resolve().parents[1]
+        wrist_html = (tools_dir / "ve33_wrist.html").read_text(encoding="utf-8")
+        sharpa_html = (tools_dir / "ve33_sharpa.html").read_text(encoding="utf-8")
+        self.assertIn('>真机力反馈</button>', wrist_html)
+        self.assertNotIn('sharpa真机力反馈', wrist_html)
+        self.assertIn('>真机力反馈</button>', sharpa_html)
+        self.assertNotIn('sharpa真机力反馈', sharpa_html)
+        self.assertIn('data-robot="sharpa"', sharpa_html)
+        self.assertIn('data-robot="wuji"', sharpa_html)
 
 
 if __name__ == "__main__":

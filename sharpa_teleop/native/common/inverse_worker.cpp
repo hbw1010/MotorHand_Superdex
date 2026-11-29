@@ -100,6 +100,7 @@ void CommonInverseWorker<N, G>::run() noexcept {
 }
 
 template class CommonInverseWorker<20, 12>;
+template class CommonInverseWorker<20, 16>;
 template class CommonInverseWorker<22, 12>;
 template class CommonInverseWorker<22, 16>;
 }  // namespace motorhand::native

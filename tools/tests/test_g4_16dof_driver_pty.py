@@ -68,8 +68,9 @@ def _build_rx_frame(bus: int, motor_id: int, angle_deg: float, cur_a: float = 0.
 class FakeGateway16:
     """在 PTY 上模拟 16 轴 GW02 网关，刻意采用与默认不同的 CAN 1..3 拓扑测试自动发现。"""
 
-    def __init__(self, topology: dict[int, int]):
+    def __init__(self, topology: dict[int, int], angles_deg: dict[int, float] | None = None):
         self.topology = dict(topology)
+        self.angles_deg = dict(angles_deg) if angles_deg is not None else {}
         self.master_fd, self.slave_fd = pty.openpty()
         attrs = termios.tcgetattr(self.slave_fd)
         attrs[0] = 0
@@ -135,7 +136,8 @@ class FakeGateway16:
                         self.mit_frames[can_id] = self.mit_frames.get(can_id, 0) + 1
                 expected_bus = self.topology.get(can_id)
                 if expected_bus == bus:
-                    angle_deg = (can_id - 8.5) * 3.0
+                    with self._lock:
+                        angle_deg = self.angles_deg.get(can_id, (can_id - 8.5) * 3.0)
                     ts_us = int(time.monotonic() * 1_000_000) & 0xFFFFFFFF
                     reply = _build_rx_frame(bus, can_id, angle_deg, ts_us=ts_us)
                     try:
@@ -249,6 +251,148 @@ class G4Gateway16DofPtyTest(unittest.TestCase):
         finally:
             if handle:
                 self.lib.g4_16dof_close(handle)
+            fake.disconnect_master()
+
+    def test_python_open_reader_16dof_and_load_zero_fallback(self) -> None:
+        import json
+        import tempfile
+        import ve33_g4_view as view
+        from motorhand.hand_profiles import get_hand_runtime
+
+        rt = get_hand_runtime("16dof")
+        mp = rt.load_mapping()
+        axes = {m.motor_id: (m.model_joint, m) for m in mp.motors}
+
+        # 标零缓存映射签名变更时应优雅降级为 None，而非抛异常阻断启动
+        with tempfile.TemporaryDirectory() as td:
+            zpath = Path(td) / "zero.json"
+            bad_axes = view.mapping_identity(axes)
+            bad_axes["13"][1] = -bad_axes["13"][1]
+            zpath.write_text(json.dumps({"hand": "right", "axes": bad_axes, "zero_deg": {str(i): 0.0 for i in range(1, 17)}}))
+            self.assertIsNone(view.load_zero(zpath, axes))
+
+        # Python 回退读卡器 open_reader(..., hand_model="16dof") 应能读齐 16 轴
+        topology = {mid: (3 if mid <= 4 else (2 if mid <= 8 or mid in (13, 14) else 1)) for mid in range(1, 17)}
+        fake = FakeGateway16(topology)
+        try:
+            with view.open_reader(fake.slave_path, feedback_capable=False, hand_model="16dof") as read:
+                deadline = time.monotonic() + 2.0
+                snaps = {}
+                while time.monotonic() < deadline:
+                    snaps = read()
+                    if len(snaps) == 16 and all(j.valid for j in snaps.values()):
+                        break
+                    time.sleep(0.02)
+                self.assertEqual(len(snaps), 16)
+        finally:
+            fake.disconnect_master()
+
+    def test_feedback_control_16dof_optional_local_impedance_kp(self) -> None:
+        from motorhand.hand_profiles import get_hand_runtime
+
+        rt = get_hand_runtime("16dof")
+        mp = rt.load_mapping()
+        axes = {m.motor_id: (m.model_joint, m) for m in mp.motors}
+        ctrl = rt.create_feedback_control(axes)
+        ctrl.set_local_impedance(10.0, 20.0)
+
+        q = [0.2] * 16
+        enc = [0.2] * 16
+        reaction = [0.0] * 16
+        reaction[4] = -1.2  # 食指 MCP 接触受阻
+        sim = [0.2] * 16
+        sim[4] = 0.14       # 仿真表面落后编码器 0.06 rad（接触压入）
+        sampled = [0.2] * 16
+        zero16 = [0.0] * 16
+
+        t0 = 1_000_000_000
+        st = None
+        for k in range(30):
+            now = t0 + k * 10_000_000
+            stamps = [now - 2_000_000] * 16
+            frame = [float(now - 3_000_000), float(now - 1_000_000), 1.0,
+                     *reaction, *zero16, *sim, *sampled, *enc, 0.0]
+            st = ctrl.step(now, q, enc, stamps, frame, True, 0)
+            if st.need_send:
+                ctrl.accepted()
+        self.assertTrue(st.active)
+        self.assertGreater(st.motor_kp[4], 1.0, "接触轴应输出驱动侧本地 Kp")
+        self.assertEqual(st.motor_kp[0], 0.0, "自由空间轴本地 Kp 应为 0")
+        self.assertAlmostEqual(st.motor_target_rad[4], 0.14, delta=1e-6)
+
+    def test_native_loop_16dof_power_on_120deg_zero_unwrap(self) -> None:
+        import tempfile
+        from motorhand.hand_profiles import get_hand_runtime
+
+        rt = get_hand_runtime("16dof")
+        mp = rt.load_mapping()
+        axes = {m.motor_id: (m.model_joint, m) for m in mp.motors}
+        kin = rt.create_kinematics(mp)
+        ctrl = rt.create_feedback_control(axes, "nominal-fingers")
+
+        # 模拟上次保存的零位与真实物理姿态（J1/J2/J4/J8/J13 上电跳变 k×120°）
+        saved_zero = [47.8, -47.9, -15.4, -35.5, -38.1, 2.3, -34.0, -35.0,
+                      -30.1, -38.5, -34.1, 53.1, 53.9, -57.4, -54.3, -59.1]
+        expected_k = [-1, 2, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, -1, 0, 0, 0]
+        true_model_deg = [5.0, 22.0, 10.0, 64.0, 15.0, 40.0, 10.0, 52.0,
+                          12.0, 40.0, 10.0, 32.0, 0.5, 0.2, 0.1, -1.0]
+        angles_deg = {}
+        for i, m in enumerate(mp.motors):
+            ratio = m.sign * m.scale
+            angles_deg[m.motor_id] = saved_zero[i] + expected_k[i] * 120.0 + true_model_deg[i] / ratio
+
+        topology = {mid: (3 if mid <= 4 else (2 if mid <= 8 or mid in (13, 14) else 1)) for mid in range(1, 17)}
+        fake = FakeGateway16(topology, angles_deg=angles_deg)
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                link = rt.create_shared_link(Path(td) / "unwrap16.shm", len(kin.joint_names))
+                loop = rt.create_native_loop(
+                    kin, ctrl, link, fake.slave_path, axes, preserve_zero_on_reconnect=True
+                )
+                try:
+                    loop.start(saved_zero)
+                    deadline = time.monotonic() + 3.0
+                    sample = None
+                    while time.monotonic() < deadline:
+                        batch = loop.samples(0, True)
+                        if batch and batch[-1]["axis_status"].count(1) == 16:
+                            sample = batch[-1]
+                            break
+                        time.sleep(0.02)
+                    self.assertIsNotNone(sample, "16-DOF NativeLoop 未采齐在线帧")
+                    self.assertEqual(list(sample["zero_unwrap_steps"]), expected_k)
+                    for i in range(16):
+                        self.assertAlmostEqual(
+                            math.degrees(sample["encoder"][i]), true_model_deg[i], delta=0.05,
+                            msg=f"J{i+1} 解卷绕还原角度误差超限",
+                        )
+
+                    # 模拟不断 USB、仅 24V 电源开关瞬时重启导致 J1(+120°), J2(-120°), J4(+120°) 跳变
+                    with fake._lock:
+                        fake.angles_deg[1] += 120.0
+                        fake.angles_deg[2] -= 120.0
+                        fake.angles_deg[4] += 120.0
+                    expected_k2 = list(expected_k)
+                    expected_k2[0] += 1
+                    expected_k2[1] -= 1
+                    expected_k2[3] += 1
+                    deadline2 = time.monotonic() + 2.0
+                    sample2 = None
+                    while time.monotonic() < deadline2:
+                        batch = loop.samples(0, True)
+                        if batch and list(batch[-1]["zero_unwrap_steps"]) == expected_k2:
+                            sample2 = batch[-1]
+                            break
+                        time.sleep(0.02)
+                    self.assertIsNotNone(sample2, "不断 USB 仅 24V 重启的 ±120° 跳变未自动纠偏")
+                    for i in range(16):
+                        self.assertAlmostEqual(
+                            math.degrees(sample2["encoder"][i]), true_model_deg[i], delta=0.05,
+                            msg=f"24V 重启后 J{i+1} 还原角度误差超限",
+                        )
+                finally:
+                    loop.close()
+        finally:
             fake.disconnect_master()
 
 

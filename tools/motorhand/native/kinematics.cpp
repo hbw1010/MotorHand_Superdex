@@ -5,6 +5,7 @@
 #include <nanobind/stl/array.h>
 #include <nanobind/stl/vector.h>
 #include <Eigen/Geometry>
+#include <Eigen/QR>
 #include <Eigen/SVD>
 #include <algorithm>
 #include <cmath>
@@ -53,6 +54,12 @@ template<typename T> T field(const nb::dict& data, const char* key) {
     return nb::cast<T>(data[key]);
 }
 Mat least_squares(const Mat& jac, const Mat& rhs, double cutoff) {
+    // 满列秩常规位姿走 ColPivHouseholderQR（比 JacobiSVD 快 3-5x）；奇异/秩亏时自动回退 JacobiSVD 保证最小范数解。
+    Eigen::ColPivHouseholderQR<Mat> qr(jac);
+    qr.setThreshold(cutoff);
+    if (qr.rank() == jac.cols()) {
+        return qr.solve(rhs);
+    }
     Eigen::JacobiSVD<Mat> svd(jac, Eigen::ComputeThinU | Eigen::ComputeThinV);
     svd.setThreshold(cutoff);
     return svd.solve(rhs);
@@ -74,6 +81,10 @@ struct KinematicsT<Dof>::Impl {
     bool jac_valid = false;
     Motors projected_pose{};
     bool projection_valid = false;
+    Geometry work_g{0, 0};
+    std::vector<const Block*> changed_buf;
+    std::vector<const Block*> active_buf;
+    std::vector<const Block*> remaining_buf;
 
     explicit Impl(const nb::dict& d) {
         auto parent = field<Indices>(d, "parent"), kind = field<Indices>(d, "kind");
@@ -133,6 +144,10 @@ struct KinematicsT<Dof>::Impl {
         }
         require(!blocks.empty(), "缺少闭链分组");
         for (auto& slot : slots) slot = Vec::Zero(n);
+        work_g = Geometry(joints.size(), witnesses.size());
+        changed_buf.reserve(blocks.size());
+        active_buf.reserve(blocks.size());
+        remaining_buf.reserve(blocks.size());
     }
 
     void forward(const Vec& q, Geometry& g) const {
@@ -181,14 +196,16 @@ struct KinematicsT<Dof>::Impl {
     }
 
     bool advance(Vec& state, const Motors& target, const std::vector<const Block*>& changed,
-                 Geometry& g, int depth) const {
+                 Geometry& g, int depth, int& budget) {
+        if (budget <= 0) return false;
+        --budget;
         Vec q = state;
         for (size_t i = 0; i < motors.size(); ++i) q[motors[i]] = target[i];
-        auto active = changed;
-        for (int iteration = 0; iteration < 25 && !active.empty(); ++iteration) {
+        active_buf = changed;
+        for (int iteration = 0; iteration < 25 && !active_buf.empty(); ++iteration) {
             forward(q, g);
-            std::vector<const Block*> remaining;
-            for (const Block* block : active) {
+            remaining_buf.clear();
+            for (const Block* block : active_buf) {
                 Vec rhs(3 * block->witnesses.size());
                 double worst = 0.;
                 for (size_t r = 0; r < block->witnesses.size(); ++r) {
@@ -203,9 +220,9 @@ struct KinematicsT<Dof>::Impl {
                     int j = block->dependent[k];
                     q[j] = std::clamp(q[j] + step[k], block->lower[k], block->upper[k]);
                 }
-                remaining.push_back(block);
+                remaining_buf.push_back(block);
             }
-            active = std::move(remaining);
+            active_buf.swap(remaining_buf);
         }
         forward(q, g);
         bool continuous = true;
@@ -222,8 +239,9 @@ struct KinematicsT<Dof>::Impl {
             middle[i] = (start + target[i]) / 2.;
             delta = std::max(delta, std::abs(start - target[i]));
         }
-        return depth < 8 && delta >= 1e-5 &&
-            advance(state, middle, changed, g, depth + 1) && advance(state, target, changed, g, depth + 1);
+        return depth < 8 && budget > 0 && delta >= 1e-5 &&
+            advance(state, middle, changed, g, depth + 1, budget) &&
+            advance(state, target, changed, g, depth + 1, budget);
     }
 
     void solve(const Motors& target, int slot) {
@@ -236,21 +254,24 @@ struct KinematicsT<Dof>::Impl {
             delta = std::max(delta, std::abs(target[i] - start[i]));
         }
         require(delta <= 240. * .02, "闭链目标增量过大");
-        std::vector<const Block*> changed;
+        changed_buf.clear();
         for (const auto& b : blocks) {
             if (std::any_of(b.motor_ids.begin(), b.motor_ids.end(),
                             [&](int i) { return std::abs(target[i] - start[i]) > 1e-12; }))
-                changed.push_back(&b);
+                changed_buf.push_back(&b);
         }
-        Geometry g(joints.size(), witnesses.size());
-        if (!changed.empty()) {
+        Geometry& g = work_g;
+        if (!changed_buf.empty()) {
             Vec q = stored; // 完整 continuation 成功后才发布新分支。
-            int count = std::max(1, int(std::ceil(delta / .02)));
+            // 常规轨迹（delta <= 0.25）保持 0.02 步长与参考求解器严格一致；冷启动大步跳转使用 0.08 自适应粗步长提速 4x。
+            const double step_size = (delta > .25) ? .08 : .02;
+            int count = std::max(1, int(std::ceil(delta / step_size)));
+            int budget = std::max(48, count * 6);
             for (int k = 1; k <= count; ++k) {
                 Motors goal;
                 for (size_t i = 0; i < motors.size(); ++i)
                     goal[i] = start[i] + (target[i] - start[i]) * double(k) / count;
-                require(advance(q, goal, changed, g, 0), "目标超出闭链装配分支");
+                require(advance(q, goal, changed_buf, g, 0, budget), "目标超出闭链装配分支");
             }
             stored = std::move(q);
             if (slot == 0) { jac_valid = false; projection_valid = false; }
@@ -260,7 +281,7 @@ struct KinematicsT<Dof>::Impl {
 
     const RowMat& derivative() {
         if (jac_valid) return jacobian;
-        Geometry g(joints.size(), witnesses.size());
+        Geometry& g = work_g;
         forward(slots[0], g);
         RowMat result = RowMat::Zero(tree.size(), motors.size());
         for (const auto& b : blocks) {

@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>SuperDex · Sharpa 真机力反馈</title>
+<title>SuperDex · 真机力反馈</title>
 <style>
 :root{color-scheme:dark;--base:#101b28;--border:#344a5d;--bright:#edf6fa;--soft:#a6bfce;--cyan:#86deed}
 *{box-sizing:border-box}body{margin:0;background:var(--base);color:var(--bright);font:16px system-ui,sans-serif}
@@ -18,6 +18,10 @@ header{display:flex;gap:14px;align-items:center;justify-content:space-between;fl
 .model-tab{background:transparent;color:var(--soft);border:none;border-radius:7px;padding:7px 12px;font-weight:600;cursor:pointer;font-size:14px}
 .model-tab:hover:not(:disabled){color:var(--bright);background:#1f3b52}
 .model-tab[aria-pressed="true"]{background:#8fe7cf;color:#08251e;font-weight:700}
+.robot-tabs{display:inline-flex;gap:4px;padding:4px;border:1px solid #4a6e86;border-radius:10px;background:#0e1d2c}
+.robot-tab{background:transparent;color:var(--soft);border:none;border-radius:7px;padding:7px 14px;font-weight:600;cursor:pointer;font-size:14px}
+.robot-tab:hover:not(:disabled){color:var(--bright);background:#1f3b52}
+.robot-tab[aria-pressed="true"]{background:#f4ca89;color:#1d1607;font-weight:700}
 .demo-axes-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(225px,1fr));gap:8px 14px;margin-top:10px}
 .demo-axis-item{display:flex;flex-direction:column;gap:4px;padding:8px 10px;border:1px solid #293e50;border-radius:8px;background:#101d2b;font-size:13px}
 .demo-axis-item.abd-axis{border-color:#3a7d8f;background:#102533}
@@ -79,11 +83,11 @@ tbody tr:hover{background:#1b3040}
 <main>
 <header>
   <div class="header-left">
-    <h1>Sharpa 真机力反馈</h1>
+    <h1>真机力反馈</h1>
     <nav id="task-tabs" class="task-tabs" aria-label="任务切换">
       <button type="button" class="task-tab" data-task="local_grasp" aria-pressed="false">固定腕部抓握</button>
       <button type="button" class="task-tab" data-task="tabletop" aria-pressed="false">VR 桌面多物体</button>
-      <button type="button" class="task-tab" data-task="sharpa_real" aria-pressed="true">sharpa真机力反馈</button>
+      <button type="button" class="task-tab" data-task="sharpa_real" aria-pressed="true">真机力反馈</button>
     </nav>
     <nav id="hand-model-tabs" class="model-tabs" aria-label="手部自由度型号切换">
       <button type="button" class="model-tab" data-hand-model="12dof" aria-pressed="true">12-DOF (VE40)</button>
@@ -94,26 +98,36 @@ tbody tr:hover{background:#1b3040}
   <button type="button" id="sharpa-stop" class="sharpa-btn-danger" disabled>安全停止并卸力 (Esc)</button>
 </header>
 
-<section id="sharpa-panel" aria-label="Sharpa 仿真与真机控制台">
-  <!-- 实时 3D 并排可视化视窗（MotorHand VE40 + Sharpa WaveSE + 仿真抓握球） -->
-  <div id="sharpa-preview" aria-label="MotorHand VE40 与 Sharpa 并排 3D 实时可视化">
+<section id="sharpa-panel" aria-label="真机力反馈仿真与真机控制台">
+  <!-- 实时 3D 并排可视化视窗（MotorHand 12/16-DOF + 灵巧手 + 仿真抓握球） -->
+  <div id="sharpa-preview" aria-label="MotorHand 与灵巧手并排 3D 实时可视化">
     <div class="sharpa-3d-overlay">
       <span id="sharpa-3d-status">正在初始化 3D 可视化视窗…</span>
       <button type="button" id="sharpa-reset-cam" class="sharpa-btn-secondary">重置视角</button>
     </div>
   </div>
 
-  <!-- 顶部全局状态条 -->
+  <!-- 顶部灵巧手切换与全局状态条 -->
   <div class="sharpa-card" style="padding:12px 17px">
+    <div class="sharpa-row" style="justify-content:space-between;margin:0 0 10px;padding-bottom:10px;border-bottom:1px solid #263a4b">
+      <div class="sharpa-row" style="margin:0;gap:10px">
+        <strong style="font-size:15px;color:var(--bright)">目标灵巧手</strong>
+        <nav id="robot-tabs" class="robot-tabs" aria-label="灵巧手切换">
+          <button type="button" class="robot-tab" data-robot="sharpa" aria-pressed="true">Sharpa WaveSE (22-DOF)</button>
+          <button type="button" class="robot-tab" data-robot="wuji" aria-pressed="false">WujiHand2 (20-DOF)</button>
+        </nav>
+      </div>
+      <span id="robot-switch-hint" style="font-size:13px;color:var(--soft)">支持 12-DOF / 16-DOF 手套；切换灵巧手时自动安全停机并重载 3D 与驱动链路</span>
+    </div>
     <div class="sharpa-row" style="justify-content:space-between;margin:0">
       <div>
-        <strong id="sharpa-status-text" style="font-size:17px;color:#f4ca89">正在连接 Sharpa 控制服务…</strong>
+        <strong id="sharpa-status-text" style="font-size:17px;color:#f4ca89">正在连接真机力反馈控制服务…</strong>
       </div>
       <div class="sharpa-row" style="margin:0">
         <label>手侧
           <select id="sharpa-hand">
-            <option value="right">右手 (WaveSE-R-01)</option>
-            <option value="left">左手 (WaveSE-L-01)</option>
+            <option id="sharpa-hand-opt-right" value="right">右手 (WaveSE-R-01)</option>
+            <option id="sharpa-hand-opt-left" value="left">左手 (WaveSE-L-01)</option>
           </select>
         </label>
         <label title="位置阻抗接触刚度 Kp = (5 + 55×硬度) × 2.7，上限 80 N·m/rad，单轴预算 9.5 N·m">位置阻抗硬度 <input id="sharpa-hardness" type="range" min="0" max="1" step="0.05" value="0.30"><output id="sharpa-hardness-val" style="min-width:128px">0.30 (Kp≈58)</output></label>
@@ -129,7 +143,7 @@ tbody tr:hover{background:#1b3040}
     <!-- 左区：真机控制 -->
     <div class="sharpa-card real-card">
       <div class="sharpa-row" style="justify-content:space-between;margin-top:0">
-        <h2>Sharpa 真机控制 <span class="tag-pill tag-real">真机硬件</span></h2>
+        <h2><span id="sharpa-real-heading">Sharpa WaveSE 真机控制</span> <span class="tag-pill tag-real">真机硬件</span></h2>
         <div class="sharpa-row" style="margin:0">
           <button type="button" id="sharpa-discover" class="sharpa-btn-secondary">发现真机</button>
           <button type="button" id="sharpa-clear-latch" class="sharpa-btn-secondary" title="仅清除插拔网线导致的 0x0907 锁存警告">清网线锁存</button>
@@ -137,8 +151,8 @@ tbody tr:hover{background:#1b3040}
         </div>
       </div>
       <div class="sharpa-row">
-        <label>SN <input id="sharpa-serial" type="text" placeholder="点击「发现真机」或输入 SN" size="18"></label>
-        <label>固件 <input id="sharpa-firmware" type="text" value="3.0.10" size="7"></label>
+        <label>SN <input id="sharpa-serial" type="text" placeholder="点击「发现真机」或输入 SN" size="22"></label>
+        <label>固件 <input id="sharpa-firmware" type="text" value="3.0.10" size="12"></label>
       </div>
       <div class="sharpa-row">
         <label>真机模式
@@ -167,7 +181,7 @@ tbody tr:hover{background:#1b3040}
       <div class="sharpa-row">
         <label>仿真模式
           <select id="sharpa-sim-mode">
-            <option value="sim-teleop">虚拟 Sharpa + 真实手套控制 (sim-teleop)</option>
+            <option id="sharpa-sim-teleop-opt" value="sim-teleop">虚拟 Sharpa WaveSE + 真实手套控制 (sim-teleop)</option>
             <option value="sim">纯离线仿真 · 假手套演示 (sim)</option>
           </select>
         </label>
@@ -211,7 +225,7 @@ tbody tr:hover{background:#1b3040}
       <div class="sharpa-row" style="margin:0">
         <label>录制/回放目标
           <select id="sharpa-data-target">
-            <option value="real">Sharpa 真机</option>
+            <option id="sharpa-data-target-real" value="real">Sharpa WaveSE 真机</option>
             <option value="sim">离线仿真</option>
           </select>
         </label>
@@ -223,20 +237,20 @@ tbody tr:hover{background:#1b3040}
     </div>
     <div class="sharpa-row" style="margin-bottom:0">
       <button type="button" id="sharpa-btn-record" class="sharpa-btn-record">数据录制（遥操并保存 .jsonl）</button>
-      <button type="button" id="sharpa-btn-record-ro" class="sharpa-btn-secondary" title="不驱动 Sharpa，仅只读记录当前 22 轴轨迹">只读录制</button>
+      <button type="button" id="sharpa-btn-record-ro" class="sharpa-btn-secondary" title="不驱动灵巧手，仅只读记录当前轨迹">只读录制</button>
       <button type="button" id="sharpa-btn-replay" class="sharpa-btn-replay">数据回放（支持随时接管）</button>
-      <button type="button" id="sharpa-takeover-toggle" class="sharpa-btn-takeover" data-active="no" disabled>人手接管 Sharpa (Space)</button>
+      <button type="button" id="sharpa-takeover-toggle" class="sharpa-btn-takeover" data-active="no" disabled>人手接管 (Space)</button>
     </div>
-    <p style="margin:8px 0 0;font-size:13px;color:var(--soft)">操作流程：先点 <strong>数据录制</strong> 录下 22 轴动作 → 停机保存 → 选择轨迹点 <strong>数据回放</strong>（回放期手套 MIT 位置跟随 <code>kp=45</code> 同步姿态）→ 随时点 <strong>人手接管 Sharpa</strong>（或按 <strong>Space</strong>）无缝切入人手主导 + 位置阻抗力反馈，再按恢复回放。</p>
+    <p id="sharpa-record-hint" style="margin:8px 0 0;font-size:13px;color:var(--soft)">操作流程：先点 <strong>数据录制</strong> 录下 22 轴动作 → 停机保存 → 选择轨迹点 <strong>数据回放</strong>（回放期手套 MIT 位置跟随 <code>kp=45</code> 同步姿态）→ 随时点 <strong>人手接管</strong>（或按 <strong>Space</strong>）无缝切入人手主导 + 位置阻抗力反馈，再按恢复回放。</p>
   </div>
 
   <!-- 实时遥测 -->
   <div class="sharpa-grid">
     <div class="sharpa-card">
-      <h2 style="margin:0 0 8px">Sharpa 22 轴实时姿态与受力反馈</h2>
+      <h2 id="sharpa-joints-heading" style="margin:0 0 8px">Sharpa WaveSE 22 轴实时姿态与受力反馈</h2>
       <div class="g4-table">
         <table>
-          <thead><tr><th>#</th><th>Sharpa 关节</th><th>实测 rad</th><th>目标 rad</th><th>负载力矩 N·m</th><th>受阻</th></tr></thead>
+          <thead><tr><th>#</th><th id="sharpa-joints-col-name">Sharpa 关节</th><th>实测 rad</th><th>目标 rad</th><th id="sharpa-joints-col-load">负载力矩 N·m</th><th>受阻</th></tr></thead>
           <tbody id="sharpa-joints-body"></tbody>
         </table>
       </div>
@@ -249,8 +263,8 @@ tbody tr:hover{background:#1b3040}
           <tbody id="sharpa-glove-body"></tbody>
         </table>
       </div>
-      <h2 style="margin:14px 0 6px;font-size:16px">运行日志（motorhand_sharpa）</h2>
-      <pre id="sharpa-logs">尚未启动 Sharpa 会话。</pre>
+      <h2 id="sharpa-logs-heading" style="margin:14px 0 6px;font-size:16px">运行日志（motorhand_sharpa）</h2>
+      <pre id="sharpa-logs">尚未启动控制会话。</pre>
     </div>
   </div>
 </section>

@@ -1,6 +1,5 @@
 // 16-DOF STM32G4 (LQS-GW02 v0.5.0) 驱动的 C ABI 包装（vendor/include/HandClientG4_16dof.hpp）。
-// 严格对齐官方 v0.5.0 16 轴协议（CAN 1–3、主机直发 mode=2、≤150 Hz），
-// 并完整继承 12-DOF 的指令期限 watchdog、真实主机收包时间戳、断线检测与安全卸力逻辑。
+// 热路径全程零堆分配：固定数组看门狗槽位 + 无锁 seqlock 快照读取。
 #include "HandClientG4_16dof.hpp"
 #include "g4_api_16dof.h"
 
@@ -11,7 +10,6 @@
 #include <atomic>
 #include <cmath>
 #include <cstdint>
-#include <map>
 #include <mutex>
 #include <thread>
 
@@ -25,19 +23,30 @@ int64_t MonotonicNs16() {
 struct Pending16 {
     int64_t deadline_ns = 0;
     int64_t disable_at_ns = 0;
+    uint8_t bus = 0;
+    uint16_t id = 0;
 };
+
+constexpr size_t kSlots16 = lqs::HandClientG4_16dof::kSlotCount;
+
+size_t Slot16(uint8_t bus, uint16_t id) {
+    if (bus < 1 || bus > lqs::HandClientG4_16dof::kMaxBus ||
+        id < 1 || id > lqs::HandClientG4_16dof::kAxisCount) return kSlots16;
+    return size_t(bus - 1) * lqs::HandClientG4_16dof::kAxisCount + size_t(id - 1);
+}
 
 struct Shim16 {
     lqs::HandClientG4_16dof client;
     std::mutex mutex;
-    std::map<lqs::JointKey, Pending16> pending;
+    std::array<Pending16, kSlots16> pending{};
+    std::atomic<bool> has_pending{false};
     std::atomic<bool> running{false};
     std::thread watchdog;
     uint64_t releases = 0;
     uint32_t disabled_mask = 0;
 
-    void Limp(const lqs::JointKey& k, Pending16& p, int64_t now) {
-        client.SetMitCommand(k.bus, k.id, 0.f, 0.f, 0.f, 0.f, 0.f);
+    void Limp(Pending16& p, int64_t now) {
+        client.SetMitCommand(p.bus, p.id, 0.f, 0.f, 0.f, 0.f, 0.f);
         p.deadline_ns = 0;
         p.disable_at_ns = now + 25000000;  // 150 Hz 下 >= 3 个控制周期的零增益 MIT 软卸力
         ++releases;
@@ -45,15 +54,26 @@ struct Shim16 {
 
     void Loop() {
         while (running) {
-            const int64_t now = MonotonicNs16();
-            {
-                std::lock_guard<std::mutex> lock(mutex);
-                for (auto& [k, p] : pending) {
-                    if (p.deadline_ns && now >= p.deadline_ns) Limp(k, p, now);
-                    if (p.disable_at_ns && now >= p.disable_at_ns) {
-                        client.DisableJoint(k.bus, k.id);
-                        p.disable_at_ns = 0;
+            if (has_pending.load(std::memory_order_acquire)) {
+                const int64_t now = MonotonicNs16();
+                bool any_active = false;
+                {
+                    std::lock_guard<std::mutex> lock(mutex);
+                    for (auto& p : pending) {
+                        if (p.deadline_ns) {
+                            if (now >= p.deadline_ns) Limp(p, now);
+                            else any_active = true;
+                        }
+                        if (p.disable_at_ns) {
+                            if (now >= p.disable_at_ns) {
+                                client.DisableJoint(p.bus, p.id);
+                                p.disable_at_ns = 0;
+                            } else {
+                                any_active = true;
+                            }
+                        }
                     }
+                    if (!any_active) has_pending.store(false, std::memory_order_release);
                 }
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -113,7 +133,11 @@ void g4_16dof_set_mit(void* h, uint32_t bus, uint32_t id, float deg, float kp, f
     std::lock_guard<std::mutex> lock(shim->mutex);
     const uint8_t b = bus == 0 ? shim->client.BusForId(uint16_t(id)) : uint8_t(bus);
     shim->client.SetMitCommand(b, uint16_t(id), deg, kp, kd, vel, tor);
-    shim->pending[{b, uint16_t(id)}] = Pending16{deadline_ns, 0};
+    const size_t s = Slot16(b, uint16_t(id));
+    if (s < kSlots16) {
+        shim->pending[s] = Pending16{deadline_ns, 0, b, uint16_t(id)};
+        shim->has_pending.store(true, std::memory_order_release);
+    }
 }
 
 void g4_16dof_set_disabled_mask(void* h, uint32_t mask) {
@@ -124,7 +148,8 @@ void g4_16dof_set_disabled_mask(void* h, uint32_t mask) {
     for (uint16_t id = 1; id <= lqs::HandClientG4_16dof::kAxisCount; ++id) {
         if (mask & (1u << (id - 1))) {
             const uint8_t bus = shim->client.BusForId(id);
-            shim->pending.erase({bus, id});
+            const size_t s = Slot16(bus, id);
+            if (s < kSlots16) shim->pending[s] = Pending16{};
             shim->client.DisableJoint(bus, id);
         }
     }
@@ -161,20 +186,24 @@ int g4_16dof_renew_mit_batch(void* h, const float* commands, int count, int64_t 
     if (previous_deadline_ns) {
         for (int axis = 0; axis < count; ++axis) {
             if (shim->disabled_mask & (1u << axis)) continue;
-            const auto& entry = batch[axis];
-            auto it = shim->pending.find(entry.first);
-            if (it == shim->pending.end() || it->second.deadline_ns != previous_deadline_ns) return 0;
+            const auto& key = batch[axis].first;
+            const size_t s = Slot16(key.bus, key.id);
+            if (s >= kSlots16 || shim->pending[s].deadline_ns != previous_deadline_ns) return 0;
         }
     }
     const auto submit_before = previous_deadline_ns ? std::min(previous_deadline_ns, deadline_ns) : deadline_ns;
     if (!shim->client.SetCommandBatchBefore(batch, submit_before)) return 0;
     for (int axis = 0; axis < count; ++axis) {
+        const auto& key = batch[axis].first;
+        const size_t s = Slot16(key.bus, key.id);
+        if (s >= kSlots16) continue;
         if (shim->disabled_mask & (1u << axis)) {
-            shim->pending.erase(batch[axis].first);
+            shim->pending[s] = Pending16{};
             continue;
         }
-        shim->pending[batch[axis].first] = Pending16{deadline_ns, 0};
+        shim->pending[s] = Pending16{deadline_ns, 0, key.bus, key.id};
     }
+    shim->has_pending.store(true, std::memory_order_release);
     return 1;
 }
 
@@ -212,9 +241,13 @@ int g4_16dof_homing_mit_batch(void* h, const float* commands, int count, uint32_
     }
     if (!shim->client.SetCommandBatchBefore(batch, deadline_ns)) return 0;
     for (int axis = 0; axis < count; ++axis) {
-        if (effective_mask & (1u << axis)) shim->pending[batch[axis].first] = Pending16{deadline_ns, 0};
-        else shim->pending.erase(batch[axis].first);
+        const auto& key = batch[axis].first;
+        const size_t s = Slot16(key.bus, key.id);
+        if (s >= kSlots16) continue;
+        if (effective_mask & (1u << axis)) shim->pending[s] = Pending16{deadline_ns, 0, key.bus, key.id};
+        else shim->pending[s] = Pending16{};
     }
+    if (effective_mask) shim->has_pending.store(true, std::memory_order_release);
     return 1;
 }
 
@@ -223,31 +256,41 @@ void g4_16dof_set_servo(void* h, uint32_t bus, uint32_t id, float deg, float spd
     std::lock_guard<std::mutex> lock(shim->mutex);
     const uint8_t b = bus == 0 ? shim->client.BusForId(uint16_t(id)) : uint8_t(bus);
     shim->client.SetServoCommand(b, uint16_t(id), deg, spd, cur);
-    shim->pending[{b, uint16_t(id)}] = Pending16{deadline_ns, 0};
+    const size_t s = Slot16(b, uint16_t(id));
+    if (s < kSlots16) {
+        shim->pending[s] = Pending16{deadline_ns, 0, b, uint16_t(id)};
+        shim->has_pending.store(true, std::memory_order_release);
+    }
 }
 
 void g4_16dof_release(void* h, uint32_t bus, uint32_t id) {
     auto* shim = static_cast<Shim16*>(h);
     std::lock_guard<std::mutex> lock(shim->mutex);
     const uint8_t target_bus = bus == 0 ? shim->client.BusForId(uint16_t(id)) : uint8_t(bus);
-    lqs::JointKey key{target_bus, uint16_t(id)};
+    const size_t s = Slot16(target_bus, uint16_t(id));
     if (id >= 1 && id <= lqs::HandClientG4_16dof::kAxisCount && (shim->disabled_mask & (1u << (id - 1)))) {
-        shim->pending.erase(key);
+        if (s < kSlots16) shim->pending[s] = Pending16{};
         shim->client.DisableJoint(target_bus, uint16_t(id));
         return;
     }
-    shim->Limp(key, shim->pending[key], MonotonicNs16());
+    if (s < kSlots16) {
+        shim->pending[s].bus = target_bus;
+        shim->pending[s].id = uint16_t(id);
+        shim->Limp(shim->pending[s], MonotonicNs16());
+        shim->has_pending.store(true, std::memory_order_release);
+    }
 }
 
 int g4_16dof_snapshots_with_current_time(void* h, G4Joint* out, int64_t* current_received_ns, int capacity) {
+    if (!h || !out || capacity <= 0) return 0;
     auto* shim = static_cast<Shim16*>(h);
-    const auto snaps = shim->client.GetTimedSnapshots();
-    int n = 0;
-    for (const auto& [k, timed] : snaps) {
-        if (n >= capacity) break;
+    std::array<TimedHandSnapshot, kSlots16> snaps{};
+    const size_t count = shim->client.CopyTimedSnapshots(snaps.data(), std::min<size_t>(capacity, kSlots16));
+    for (size_t i = 0; i < count; ++i) {
+        const auto& timed = snaps[i];
         const auto& s = timed.state;
-        if (current_received_ns) current_received_ns[n] = int64_t(timed.current_received_us) * 1000;
-        G4Joint& j = out[n++];
+        if (current_received_ns) current_received_ns[i] = int64_t(timed.current_received_us) * 1000;
+        G4Joint& j = out[i];
         j.bus = s.bus; j.id = s.id; j.valid = s.valid; j.error = s.error;
         j.angle_deg = s.angle_deg; j.current_a = s.current_a; j.temp_c = s.temp_c;
         j.speed_rpm = s.speed_rpm; j.hz = s.hz; j.samples = s.samples;
@@ -255,7 +298,7 @@ int g4_16dof_snapshots_with_current_time(void* h, G4Joint* out, int64_t* current
         j.board_timestamp_us = s.board_timestamp_us; j.max_board_gap_us = s.max_board_gap_us;
         j.max_host_gap_us = s.max_host_gap_us; j.tx_failures = s.tx_failures;
     }
-    return n;
+    return int(count);
 }
 
 int g4_16dof_snapshots(void* h, G4Joint* out, int capacity) {

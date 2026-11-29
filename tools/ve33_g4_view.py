@@ -35,6 +35,7 @@ from ve33_web_control import WebControl, measure_frame_gaps
 MODEL_DIR = ROOT / "assets/hand_motor_ve40/hand_motor_ve40_R"
 MODEL_BOT = MODEL_DIR / "hand_motor_ve40_right_closed_chain.superdex_bot"
 LIBRARY = ROOT / "hardware/encos_g4_gateway_12dof/build/libg4_shim_12dof.so"
+LIBRARY_16DOF = ROOT / "hardware/encos_g4_gateway_16dof/build/libg4_shim_16dof.so"
 PHYSICS_STEP_S = 1. / 240.
 SCENE_VIEW_PERIOD_S = 1. / 60.
 
@@ -80,50 +81,60 @@ def gateway_lock(port):
 
 
 @contextmanager
-def gateway(port, feedback_capable=False):
-    with gateway_lock(port), open_reader(port, feedback_capable) as read:
+def gateway(port, feedback_capable=False, hand_model="12dof"):
+    with gateway_lock(port), open_reader(port, feedback_capable, hand_model=hand_model) as read:
         yield read
 
 
 @contextmanager
-def open_reader(port, feedback_capable=False):
-    lib = ctypes.CDLL(str(LIBRARY))
-    if lib.g4_joint_size() != ctypes.sizeof(G4Joint):
+def open_reader(port, feedback_capable=False, hand_model="12dof"):
+    is_16 = str(hand_model) == "16dof"
+    axis_count = 16 if is_16 else 12
+    target_hz = 150 if is_16 else 200
+    prefix = "g4_16dof_" if is_16 else "g4_"
+    lib = ctypes.CDLL(str(LIBRARY_16DOF if is_16 else LIBRARY))
+    fn_joint_size = getattr(lib, f"{prefix}joint_size")
+    fn_open_reader = getattr(lib, f"{prefix}open_reader")
+    fn_close = getattr(lib, f"{prefix}close")
+    fn_snapshots = getattr(lib, f"{prefix}snapshots")
+    if fn_joint_size() != ctypes.sizeof(G4Joint):
         raise RuntimeError("G4 快照结构与驱动版本不匹配")
-    lib.g4_open_reader.argtypes = [ctypes.c_char_p]
-    lib.g4_open_reader.restype = ctypes.c_void_p
-    lib.g4_close.argtypes = [ctypes.c_void_p]
-    lib.g4_close.restype = None
-    lib.g4_snapshots.argtypes = [ctypes.c_void_p, ctypes.POINTER(G4Joint), ctypes.c_int]
-    transport_lost = getattr(lib, "g4_transport_lost", None)
+    fn_open_reader.argtypes = [ctypes.c_char_p]
+    fn_open_reader.restype = ctypes.c_void_p
+    fn_close.argtypes = [ctypes.c_void_p]
+    fn_close.restype = None
+    fn_snapshots.argtypes = [ctypes.c_void_p, ctypes.POINTER(G4Joint), ctypes.c_int]
+    transport_lost = getattr(lib, f"{prefix}transport_lost", None)
     if transport_lost is not None:
         transport_lost.argtypes = [ctypes.c_void_p]
         transport_lost.restype = ctypes.c_int
-    open_fresh = getattr(lib, "g4_open_fresh", None)
+    open_fresh = getattr(lib, f"{prefix}open_fresh", None)
     if open_fresh is not None:
         open_fresh.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_uint]
         open_fresh.restype = ctypes.c_void_p
     port_bytes = str(port).encode()
+    fn_open = getattr(lib, f"{prefix}open")
+    fn_release = getattr(lib, f"{prefix}release")
     if feedback_capable:
-        lib.g4_open.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_uint]
-        lib.g4_open.restype = ctypes.c_void_p
-        batch_send = getattr(lib, "g4_renew_mit_batch", None)
+        fn_open.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_uint]
+        fn_open.restype = ctypes.c_void_p
+        batch_send = getattr(lib, f"{prefix}renew_mit_batch", None)
         if batch_send is None:
             raise RuntimeError("缺少 G4 批量指令接口，请按 SDK README 重新编译 shim")
         batch_send.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_float), ctypes.c_int,
                                ctypes.c_int64, ctypes.c_int64]
         batch_send.restype = ctypes.c_int
-        batch_buffer = (ctypes.c_float * (12 * 5))()
-        lib.g4_release.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32]
-        lib.g4_release.restype = None
-        handle = lib.g4_open(port_bytes, 921600, 200)
+        batch_buffer = (ctypes.c_float * (axis_count * 5))()
+        fn_release.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32]
+        fn_release.restype = None
+        handle = fn_open(port_bytes, 921600, target_hz)
     else:
-        handle = lib.g4_open_reader(port_bytes)
+        handle = fn_open_reader(port_bytes)
     if not handle:
         raise OSError(f"无法打开 G4 网关 {port}")
-    buf = (G4Joint * 12)()
+    buf = (G4Joint * axis_count)()
     current_times = (ctypes.c_int64 * len(buf))()
-    snapshots_with_time = getattr(lib, "g4_snapshots_with_current_time", None)
+    snapshots_with_time = getattr(lib, f"{prefix}snapshots_with_current_time", None)
     if snapshots_with_time is not None:
         snapshots_with_time.argtypes = [ctypes.c_void_p, ctypes.POINTER(G4Joint),
                                          ctypes.POINTER(ctypes.c_int64), ctypes.c_int]
@@ -151,7 +162,7 @@ def open_reader(port, feedback_capable=False):
             if self._handle is not None:
                 if not transport_lost(self._handle):
                     return "none"
-                lib.g4_close(self._handle)
+                fn_close(self._handle)
                 self._handle = None
                 self._delay_ns = self._initial_delay_ns
                 self._retry_at_ns = now + self._delay_ns
@@ -159,9 +170,9 @@ def open_reader(port, feedback_capable=False):
             if now < self._retry_at_ns:
                 return "none"
             if feedback_capable:
-                reopened = open_fresh(port_bytes, 921600, 200) if open_fresh is not None else lib.g4_open(port_bytes, 921600, 200)
+                reopened = open_fresh(port_bytes, 921600, target_hz) if open_fresh is not None else fn_open(port_bytes, 921600, target_hz)
             else:
-                reopened = lib.g4_open_reader(port_bytes)
+                reopened = fn_open_reader(port_bytes)
             if not reopened:
                 self._delay_ns = min(self._delay_ns * 2, self._max_delay_ns)
                 self._retry_at_ns = now + self._delay_ns
@@ -174,14 +185,14 @@ def open_reader(port, feedback_capable=False):
         def close(self):
             self._closed = True
             if self._handle is not None:
-                lib.g4_close(self._handle)
+                fn_close(self._handle)
                 self._handle = None
 
         def __call__(self):
             if self._handle is None:
                 return {}
             if snapshots_with_time is None:
-                count = lib.g4_snapshots(self._handle, buf, len(buf))
+                count = fn_snapshots(self._handle, buf, len(buf))
             else:
                 count = snapshots_with_time(self._handle, buf, current_times, len(buf))
             result = {}
@@ -194,8 +205,8 @@ def open_reader(port, feedback_capable=False):
             return self.send_before(batch, deadline, 0)
 
         def send_before(self, batch, deadline, previous):
-            if not feedback_capable or len(batch) != 12:
-                raise RuntimeError("G4 会话未配置 12 轴反馈")
+            if not feedback_capable or len(batch) != axis_count:
+                raise RuntimeError(f"G4 会话未配置 {axis_count} 轴反馈")
             if self._handle is None:
                 raise RuntimeError("G4 串口已断开")
             batch_buffer[:] = [value for command in batch for value in command]
@@ -207,8 +218,8 @@ def open_reader(port, feedback_capable=False):
 
         def release(self):
             if feedback_capable and self._handle is not None:
-                for mid in range(1, 13):
-                    lib.g4_release(self._handle, 0, mid)
+                for mid in range(1, axis_count + 1):
+                    fn_release(self._handle, 0, mid)
 
     session = Session(handle)
     try:
@@ -438,13 +449,14 @@ def publish_contact_frame(output, proxy, stamp, simulated_at, valid, palm_contac
     output[:] = [stamp, simulated_at, valid, *surfaces, *directions, palm_contact, wrist_stamp]
 
 
-def read_feedback_display(source, requested=False, *, revision=None, frame_ns=None):
+def read_feedback_display(source, requested=False, *, revision=None, frame_ns=None, ttl_ns=None):
     if source is None or len(source) < 26:
         return None
     dof = 16 if len(source) >= 34 else 12
     stamp, active, *values = source[:]
     now = time.monotonic_ns()
-    if not 0 <= now - stamp < int(CONFIG["command_ttl_s"] * 1e9):
+    limit_ns = int(CONFIG["command_ttl_s"] * 1e9) if ttl_ns is None else int(ttl_ns)
+    if not 0 <= now - stamp < limit_ns:
         return None
     if revision is not None:
         if len(values) < 2 * dof + 2 or values[2 * dof] != revision or not now < values[2 * dof + 1]:
@@ -461,7 +473,7 @@ def read_feedback_display(source, requested=False, *, revision=None, frame_ns=No
     return result
 
 
-def aligned_feedback_display(read, frame, requested, *, wait_s):
+def aligned_feedback_display(read, frame, requested, *, wait_s, ttl_ns=None):
     stamp = frame["physics_frame_ns"]
     if not stamp:
         return None
@@ -471,7 +483,7 @@ def aligned_feedback_display(read, frame, requested, *, wait_s):
     while True:
         data = read(stamp, revision)
         if data:
-            return read_feedback_display(data, requested, revision=revision, frame_ns=stamp)
+            return read_feedback_display(data, requested, revision=revision, frame_ns=stamp, ttl_ns=ttl_ns)
         left = deadline - time.monotonic()
         if left <= 0:
             return None
@@ -485,6 +497,9 @@ def render(tree_names, motor_names, pending, displayed, stop, debugger, quest_po
 
     runtime = get_hand_runtime(hand_model)
     spec = runtime.spec
+    live_cfg = runtime.load_feedback_config()
+    live_control_hz = float(live_cfg["control_hz"])
+    live_ttl_ns = int(live_cfg["command_ttl_s"] * 1e9)
     model_dir = spec.model_dir
     model_bot = spec.bot_path
     dof = spec.dof
@@ -655,10 +670,13 @@ def render(tree_names, motor_names, pending, displayed, stop, debugger, quest_po
             if shared_link is not None:
                 def scene_feedback(frame):
                     return aligned_feedback_display(shared_link.read_display_for, frame,
-                                                    web_control.requested.is_set(), wait_s=1./CONFIG["control_hz"])
+                                                    web_control.requested.is_set(), wait_s=1./live_control_hz,
+                                                    ttl_ns=live_ttl_ns)
             services.enter_context(wrist_server(
                 bridge, quest_port, glb, control=web_control, scene_feedback=scene_feedback,
                 offset_config_path=spec.feedback_path))
+            # 启动后提前预热一次微步，完成宽相/求解器与预烘焙 SDF 初始化，彻底消除首步卡顿。
+            scene.step(1e-6)
         frame_id = 0
         scene_revision = 0
         last_view = 0.
@@ -729,6 +747,9 @@ def render(tree_names, motor_names, pending, displayed, stop, debugger, quest_po
                             contacts.shells = environment.contact_actors
                             if shared_link is not None:
                                 connect_motion()
+                            # 物体几何重建后立即执行一次微步预热，提前完成新刚体/软体 SDF 与宽相初始化，
+                            # 避免首个接触步在控制环内卡顿触发 MIT 期限保护。
+                            scene.step(1e-6)
                         if shared_link is not None:
                             grasp_physics.motion_command(settings["locked"], settings["angle_deg"], settings["drag"] or [])
                         grasp_settings = settings
@@ -799,7 +820,7 @@ def render(tree_names, motor_names, pending, displayed, stop, debugger, quest_po
                     grasp_target = list(pose)
                 if shared_link is not None and local_grasp:
                     stamp = grasp_physics.run_until(shared_link, native_kin, PHYSICS_STEP_S,
-                                                    round(1e9 / CONFIG["control_hz"]),
+                                                    round(1e9 / live_control_hz),
                                                     round((frame_start + 1/30) * 1e9),
                                                     grasp_settings["contact_revision"])
                 elif shared_link is not None:
@@ -807,7 +828,7 @@ def render(tree_names, motor_names, pending, displayed, stop, debugger, quest_po
                         root_target = [*root_pose[:3], *Rotation.from_quat(root_pose[3:]).as_rotvec()]
                         grasp_physics.set_root_target(drive.root.get_trans_offset(), drive.root.get_rot_offset(), root_target)
                     if native_grasp:
-                        budget_end = time.monotonic_ns() + round(1e9 / CONFIG["control_hz"])
+                        budget_end = time.monotonic_ns() + round(1e9 / live_control_hz)
                         if left_support is None:
                             _, stamp = grasp_physics.step_contact(shared_link, native_kin, PHYSICS_STEP_S,
                                                                   budget_end, 4, True, scene_revision)
@@ -906,7 +927,7 @@ def render(tree_names, motor_names, pending, displayed, stop, debugger, quest_po
                             if grasp_physics is not None else None)
                 pairs, contact_forces = contacts.read(measured)
                 if (local_grasp and environment.awaiting_hand_clearance
-                        and 0 <= time.monotonic_ns() - stamp < int(CONFIG["command_ttl_s"] * 1e9)
+                        and 0 <= time.monotonic_ns() - stamp < live_ttl_ns
                         and (grasp_physics.last_timing_ms()[0] >= 0 if shared_link is not None
                              else force_frame is not None and force_frame[2])
                         and environment.ready_to_return(bool(pairs.get("grasp_object")), time.monotonic())):
@@ -966,7 +987,7 @@ def render(tree_names, motor_names, pending, displayed, stop, debugger, quest_po
                              "hand_cube_contacts": pairs,
                              "right_contact_force_n": contact_forces,
                              "motor_feedback": read_feedback_display(feedback_display,
-                                 web_control is not None and web_control.requested.is_set()),
+                                 web_control is not None and web_control.requested.is_set(), ttl_ns=live_ttl_ns),
                              "left_hand_tracking": left,
                              "left_contact_probes": left_probes,
                              "target_cube_contacts": {shell: [str(info.link_names[i]) for i in links]
@@ -996,7 +1017,7 @@ def render(tree_names, motor_names, pending, displayed, stop, debugger, quest_po
                     if not official_puzzle or now - last_view >= .045:
                         view.update(transforms)
                         last_view = now
-            period = 1. / CONFIG["control_hz"] if local_grasp else SCENE_VIEW_PERIOD_S if environment else .015
+            period = 1. / live_control_hz if local_grasp else SCENE_VIEW_PERIOD_S if environment else .015
             stop.wait(max(0., period - (time.monotonic() - frame_start)))
     finally:
         if shared_link is not None and grasp_physics is not None:
@@ -1028,13 +1049,19 @@ def mapping_identity(axes):
 def load_zero(path, axes):
     if not path.exists():
         return None
-    record = json.loads(path.read_text(encoding="utf-8"))
-    if record.get("hand") != "right" or record.get("axes") != mapping_identity(axes):
-        raise ValueError("标零记录与当前右手映射不匹配")
-    values = {int(mid): float(x) for mid, x in record["zero_deg"].items()}
-    if values.keys() != axes.keys() or not all(map(math.isfinite, values.values())):
-        raise ValueError("标零记录缺少有效的 12 轴零偏")
-    return values
+    try:
+        record = json.loads(path.read_text(encoding="utf-8"))
+        if record.get("hand") != "right" or record.get("axes") != mapping_identity(axes):
+            print(f"提示：标零缓存 {path} 与当前映射签名不一致，已自动退回待标零状态", file=sys.stderr)
+            return None
+        values = {int(mid): float(x) for mid, x in record["zero_deg"].items()}
+        if values.keys() != axes.keys() or not all(map(math.isfinite, values.values())):
+            print(f"提示：标零缓存 {path} 缺少有效的 {len(axes)} 轴零偏，已自动退回待标零状态", file=sys.stderr)
+            return None
+        return values
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        print(f"提示：标零缓存 {path} 读取失败（{exc}），已自动退回待标零状态", file=sys.stderr)
+        return None
 
 
 def capture_zero(read, axes, path, *, accept=None):
@@ -1355,8 +1382,8 @@ def main():
     parser.add_argument("--palm-test", action="store_true", help="本地固定腕部与 45 mm 掌心硬球测试")
     parser.add_argument("--local-grasp", action="store_true", help="本地固定腕部掌心与桌面抓握")
     parser.add_argument("--grasp-backend", choices=("cpp", "python"), help="遥操力反馈实时后端（默认 cpp）")
-    parser.add_argument("--feedback-profile", choices=("identity", *CONFIG.get("feedback_profiles", {})), default="identity",
-                        help="接触力矩映射配置（默认 identity）")
+    parser.add_argument("--feedback-profile", choices=("identity", *CONFIG.get("feedback_profiles", {})), default="nominal-fingers",
+                        help="接触力矩映射配置（默认 nominal-fingers）")
     parser.add_argument("--demo", action="store_true", help="本地抓握的无串口演示")
     parser.add_argument("--official-puzzle", action="store_true", help="用官方 grip_lift 测试固定腕部与掌心魔方")
     parser.add_argument("--inspect-physics", action="store_true", help="同时打开官方 Physics Debugger")
@@ -1424,7 +1451,7 @@ def main():
         solver = GloveKinematics(initial_runtime.spec.model_dir, mapping)
     if args.zero:
         try:
-            with gateway(args.port) as read:
+            with gateway(args.port, hand_model=args.hand_model) as read:
                 capture_zero(read, axes, initial_zero_file)
         except GatewayBusy:
             try:

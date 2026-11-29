@@ -1,6 +1,4 @@
-# scripts/fit_sharpa_retarget.py 生成；Sharpa私有目标函数及损失权重遵循Wuji。
-# canonical方向与Sharpa URDF一致；geometry拟合掌尺度/腕参考，无额外90度旋转。
-# 比例由闭链模型多姿态训练集拟合，见fit_report.json；不是实物标定。
+# 由 tune_pinch_opposition.py 优化：指腹法向对置(w_pad_oppose + w_dir)与柔顺无吸附对指闭合。
 geometry:
   task_axis_scale:
   - 1.2041908961403003
@@ -29,10 +27,10 @@ optimizer:
 retarget:
   huber_delta: 2.0
   huber_delta_dir: 0.5
-  norm_delta: 0.4
-  w_pos: 1.0
-  w_dir: 2.0
-  w_full_hand: 1.0
+  norm_delta: 0.45
+  w_pos: 2.0
+  w_dir: 3.5
+  w_full_hand: 1.5
   scaling: 0.8
   fixed_joints:
     left_index_MCP_AA: 0.0
@@ -69,18 +67,18 @@ retarget:
     - 1.32363
   pinch_thresholds:
     index:
-      d1: 2.0
-      d2: 4.0
+      d1: 0.8
+      d2: 3.0
     middle:
-      d1: 2.0
-      d2: 4.0
+      d1: 0.8
+      d2: 3.0
     ring:
-      d1: 2.0
-      d2: 4.0
+      d1: 0.8
+      d2: 3.0
     pinky:
-      d1: 2.0
-      d2: 4.0
-  pinch_weight_max: 0.7
+      d1: 0.8
+      d2: 3.0
+  pinch_weight_max: 0.65
   mediapipe_rotation:
     x: 0.0
     y: 0.0
@@ -93,3 +91,5 @@ retarget:
   - 0.0
   - 0.0
   - 0.0
+  w_pad_oppose: 2.5
+  pinch_close_gain: 0.20

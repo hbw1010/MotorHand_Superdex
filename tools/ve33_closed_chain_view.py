@@ -13,8 +13,11 @@ not Studio; Studio's standalone binary has no exposed Python control channel.
 """
 
 import argparse
+import hashlib
 import importlib
+import json
 import math
+import os
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
@@ -51,15 +54,56 @@ def preserve_link_inertia(sdp, scene, link, shape_path, collider_type):
         scene.destroy_actor(body)
 
 
+def _compound_cache_dir(model_dir, full_collision):
+    """按 URDF 与碰撞资产指纹生成持久化缓存目录，避免每次启动重建并烘焙 SDF。"""
+    urdf_path = Path(model_dir) / "hand_tree_only.urdf"
+    h = hashlib.sha256()
+    h.update(f"v1|full={int(bool(full_collision))}|{Path(model_dir).resolve()}".encode("utf-8"))
+    if urdf_path.is_file():
+        st = urdf_path.stat()
+        h.update(f"|{st.st_size}:{st.st_mtime_ns}".encode("utf-8"))
+    root = Path(os.environ.get("XDG_CACHE_HOME") or (Path.home() / ".cache")) / "superdex/compound_sdf_v1"
+    cache_dir = root / h.hexdigest()[:16]
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    return cache_dir
+
+
 def attach_compound_visuals(prefab, model_dir, temporary_dir, sdp, *, full_collision=False, scene=None):
-    """组合多零件可视面，为仿真生成完整的碰撞面并填实指环。"""
+    """组合多零件可视面，为仿真生成完整闭合碰撞面并预烘焙持久化 Grid SDF（消除首步 2-3s 延迟尖峰）。"""
     links = {link.name: link for link in prefab.links}
+    cache_dir = _compound_cache_dir(model_dir, full_collision)
+    sdf_params = None
+    if full_collision:
+        sdf_params = sdp.GridSdfParams()
+        sdf_params.resolution_mode = sdp.GridSdfResolutionMode.EXPLICIT
+        sdf_params.resolution_delta = np.array([0.002, 0.002, 0.002], dtype=np.float32)
+        sdf_params.boundary_padding_dist = 0.004
+
     for node in ElementTree.parse(model_dir / "hand_tree_only.urdf").findall("link"):
         visuals = node.findall("visual")
         fill_sleeve = full_collision and node.attrib["name"] in FINGER_SLEEVE_LINKS
         if len(visuals) < 2 and not fill_sleeve:
             continue
         link = links[node.attrib["name"]]
+        cached_shape = cache_dir / f"{link.name}.mochi.h5"
+        cached_inertia = cache_dir / f"{link.name}.inertia.json"
+        if cached_shape.is_file() and (not (fill_sleeve and scene is not None) or cached_inertia.is_file()):
+            if fill_sleeve and scene is not None and cached_inertia.is_file():
+                meta = json.loads(cached_inertia.read_text(encoding="utf-8"))
+                link.mass = float(meta["mass"])
+                link.center_of_mass = np.asarray(meta["com"], dtype=float)
+                link.moment_of_inertia = np.asarray(meta["moi"], dtype=float)
+                link.density = None
+            if full_collision:
+                link.collider_type = sdp.ColliderType.SDF
+                if fill_sleeve:
+                    link.boundary_subsampling = sdp.BoundarySubsamplingParams(
+                        strategy=sdp.BoundarySubsamplingStrategy.AREA_PROPORTIONAL,
+                        subsampling_density=.16,
+                    )
+            link.shape_file = str(cached_shape)
+            continue
+
         shape_rotation = Rotation.from_quat(np.asarray(link.shape_rotation))
         vertices = []
         triangles = []
@@ -111,21 +155,30 @@ def attach_compound_visuals(prefab, model_dir, temporary_dir, sdp, *, full_colli
                     original_type = sdp.ColliderType.MESH
                     sdp.model.save_to_file(model, str(original_path), sdp.FileFormat.H5)
                 preserve_link_inertia(sdp, scene, link, original_path, original_type)
-            # 原始碰撞文件只含第一个零件；这里使用同一局部系的完整封闭网格并生成 SDF，
-            # 避免软体接触时逐三角面查询导致数十毫秒级求解停顿。
+                tmp_meta = cache_dir / f"{link.name}.inertia.{os.getpid()}.tmp"
+                tmp_meta.write_text(json.dumps({
+                    "mass": float(link.mass),
+                    "com": np.asarray(link.center_of_mass, dtype=float).tolist(),
+                    "moi": np.asarray(link.moment_of_inertia, dtype=float).tolist(),
+                }), encoding="utf-8")
+                os.replace(tmp_meta, cached_inertia)
+            # 原始碰撞文件只含第一个零件；这里使用同一局部系的完整封闭网格并预先烘焙 Grid SDF，
+            # 彻底消除运行期首步或接触瞬间的数百毫秒至数秒级懒烘焙卡顿。
             collision = trimesh.util.concatenate(collision_parts)
             model.mesh = sdp.MeshData(nodes_per_element=3, coordinates=collision.vertices.ravel(),
                                       connectivity=collision.faces.ravel())
             model.sdf = None
+            sdp.model.bake_sdf(model, sdf_params)
             link.collider_type = sdp.ColliderType.SDF
             if fill_sleeve:
                 link.boundary_subsampling = sdp.BoundarySubsamplingParams(
                     strategy=sdp.BoundarySubsamplingStrategy.AREA_PROPORTIONAL,
                     subsampling_density=.16,
                 )
-        shape_path = Path(temporary_dir) / f"{link.name}.mochi.h5"
-        sdp.model.save_to_file(model, str(shape_path), sdp.FileFormat.H5)
-        link.shape_file = str(shape_path)
+        tmp_shape = cache_dir / f"{link.name}.{os.getpid()}.mochi.h5"
+        sdp.model.save_to_file(model, str(tmp_shape), sdp.FileFormat.H5)
+        os.replace(tmp_shape, cached_shape)
+        link.shape_file = str(cached_shape)
 
 
 def load_kinematics(src):

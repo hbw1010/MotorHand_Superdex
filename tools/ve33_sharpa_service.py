@@ -1,4 +1,4 @@
-"""Sharpa 真机遥操、力反馈与实时接管 Web 控制服务（完全独立于外部仓库）。"""
+"""真机力反馈（Sharpa WaveSE / WujiHand2）遥操、力反馈与实时接管 Web 控制服务（完全独立于外部仓库）。"""
 from __future__ import annotations
 
 from collections import deque
@@ -13,6 +13,7 @@ import socket
 import subprocess
 import threading
 import time
+from urllib.parse import parse_qs, urlparse
 
 ROOT = Path(__file__).resolve().parents[1]
 SHARPA_ROOT = ROOT / "sharpa_teleop"
@@ -25,17 +26,60 @@ RECORDINGS_DIR = SHARPA_ROOT / "recordings"
 from motorhand.hand_profiles import AVAILABLE_HAND_MODELS, get_hand_profile, get_hand_runtime
 
 SHARPA_FINGER_PREFIXES = ("thumb", "index", "middle", "ring", "pinky")
+AVAILABLE_ROBOTS = ("sharpa", "wuji")
+ROBOT_META = {
+    "sharpa": {
+        "id": "sharpa",
+        "label": "Sharpa WaveSE (22-DOF)",
+        "short_label": "Sharpa WaveSE",
+        "dof": 22,
+        "binary": "motorhand_sharpa",
+        "default_firmware": "3.0.10",
+        "expected_pn_right": "WaveSE-R-01",
+        "expected_pn_left": "WaveSE-L-01",
+        "has_clear_latch": True,
+        "load_unit": "N·m",
+        "serial_required": True,
+        "serial_placeholder": "点「发现真机」自动填入或手输 SN",
+        "firmware_placeholder": "3.0.10",
+    },
+    "wuji": {
+        "id": "wuji",
+        "label": "WujiHand2 (20-DOF)",
+        "short_label": "WujiHand2",
+        "dof": 20,
+        "binary": "motorhand_wuji",
+        "default_firmware": "",
+        "expected_pn_right": "",
+        "expected_pn_left": "",
+        "has_clear_latch": False,
+        "load_unit": "A",
+        "serial_required": False,
+        "serial_placeholder": "留空自动选单台 USB 设备，或手输 SN",
+        "firmware_placeholder": "留空自动识别固件",
+    },
+}
+
+
+def normalize_robot(robot: str | None) -> str:
+    value = str(robot or "sharpa").strip().lower()
+    if value in ("wuji", "wujihand", "wujihand2"):
+        return "wuji"
+    if value == "sharpa":
+        return "sharpa"
+    raise ValueError(f"不支持的灵巧手型号: {robot}")
 
 
 class SharpaSceneBridge:
-    """独立维护 MotorHand (12-DOF VE40 / 16-DOF) + Sharpa WaveSE 并排 3D GLB 与实时 FK 姿态。"""
+    """独立维护 MotorHand (12-DOF VE40 / 16-DOF) + 灵巧手 (Sharpa WaveSE / WujiHand2) 并排 3D GLB 与实时 FK 姿态。"""
 
-    def __init__(self, hand: str = "right", glove_model: str = "12dof"):
+    def __init__(self, hand: str = "right", glove_model: str = "12dof", robot: str = "sharpa"):
         self._lock = threading.Lock()
+        self._robot = normalize_robot(robot)
         self._hand = hand
         self._glove_model = get_hand_profile(glove_model).model_id
         self._proc: subprocess.Popen | None = None
-        self._glb_path = SHARPA_ROOT / f".cache/sharpa_scene_{hand}_{self._glove_model}.glb"
+        self._glb_path = SHARPA_ROOT / f".cache/{self._robot}_scene_{hand}_{self._glove_model}.glb"
         self._glb_bytes: bytes | None = None
         self._object_pos: list[float] = [0.065, 0.0, 0.26]
         self._object_radius: float = 0.035
@@ -44,20 +88,22 @@ class SharpaSceneBridge:
         self._ready: bool = False
         self._last_fk_ts: float = 0.0
         self._error: str | None = None
-        self._start_worker(hand, self._glove_model)
+        self._start_worker(hand, self._glove_model, self._robot)
 
-    def _start_worker(self, hand: str, glove_model: str) -> None:
+    def _start_worker(self, hand: str, glove_model: str, robot: str | None = None) -> None:
         self.close()
         if not PIXI_PYTHON.is_file() or not FK_WORKER_SCRIPT.is_file():
             self._error = "缺少 sharpa_teleop/.pixi 或 scene_fk_worker.py"
             return
+        self._robot = normalize_robot(robot or self._robot)
         self._hand = hand
         self._glove_model = get_hand_profile(glove_model).model_id
-        self._glb_path = SHARPA_ROOT / f".cache/sharpa_scene_{hand}_{self._glove_model}.glb"
+        self._glb_path = SHARPA_ROOT / f".cache/{self._robot}_scene_{hand}_{self._glove_model}.glb"
         try:
             proc = subprocess.Popen(
                 [
                     str(PIXI_PYTHON), str(FK_WORKER_SCRIPT),
+                    "--robot", self._robot,
                     "--hand", hand,
                     "--glove-model", self._glove_model,
                     "--glb-out", str(self._glb_path),
@@ -88,10 +134,13 @@ class SharpaSceneBridge:
         except (OSError, ValueError) as exc:
             self._error = str(exc)
 
-    def ensure_hand(self, hand: str, glove_model: str | None = None) -> None:
+    def ensure_hand(self, hand: str, glove_model: str | None = None, robot: str | None = None) -> None:
+        target_robot = normalize_robot(robot) if robot else self._robot
         target_model = get_hand_profile(glove_model).model_id if glove_model else self._glove_model
-        if hand in ("right", "left") and (hand != self._hand or target_model != self._glove_model):
-            self._start_worker(hand, target_model)
+        if hand in ("right", "left") and (
+            hand != self._hand or target_model != self._glove_model or target_robot != self._robot
+        ):
+            self._start_worker(hand, target_model, target_robot)
 
     def update_from_frame(self, frame: dict) -> None:
         now = time.monotonic()
@@ -125,11 +174,13 @@ class SharpaSceneBridge:
         except (OSError, ValueError):
             pass
 
-    def glb_bytes(self, hand: str | None = None, glove_model: str | None = None) -> bytes | None:
+    def glb_bytes(self, hand: str | None = None, glove_model: str | None = None,
+                  robot: str | None = None) -> bytes | None:
+        target_robot = normalize_robot(robot) if robot else self._robot
         target_hand = hand if hand in ("right", "left") else self._hand
         target_model = get_hand_profile(glove_model).model_id if glove_model else self._glove_model
-        if target_hand != self._hand or target_model != self._glove_model:
-            self._start_worker(target_hand, target_model)
+        if target_hand != self._hand or target_model != self._glove_model or target_robot != self._robot:
+            self._start_worker(target_hand, target_model, target_robot)
         with self._lock:
             return self._glb_bytes
 
@@ -139,6 +190,8 @@ class SharpaSceneBridge:
             return {
                 "ready": self._ready,
                 "error": self._error,
+                "robot": self._robot,
+                "robot_label": ROBOT_META[self._robot]["label"],
                 "hand": self._hand,
                 "glove_model": self._glove_model,
                 "dof": get_hand_profile(self._glove_model).dof,
@@ -234,16 +287,22 @@ def _free_udp_port() -> int:
         return int(s.getsockname()[1])
 
 
-def resolve_sharpa_binary(simulation: bool = False) -> Path | None:
-    """优先使用含真实 SDK 的构建产物；纯仿真模式可回退到无 SDK 构建。"""
-    hw_bin = SHARPA_ROOT / ".cache/sharpa-control/motorhand_sharpa"
-    sim_bin = SHARPA_ROOT / ".cache/sharpa-sim-control/motorhand_sharpa"
+def resolve_robot_binary(robot: str = "sharpa", simulation: bool = False) -> Path | None:
+    """按灵巧手型号解析原生控制二进制；优先含真实 SDK 的构建产物。"""
+    bin_name = ROBOT_META[normalize_robot(robot)]["binary"]
+    hw_bin = SHARPA_ROOT / ".cache/sharpa-control" / bin_name
+    sim_bin = SHARPA_ROOT / ".cache/sharpa-sim-control" / bin_name
     if simulation:
         for cand in (hw_bin, sim_bin):
             if cand.is_file():
                 return cand
         return None
     return hw_bin if hw_bin.is_file() else None
+
+
+def resolve_sharpa_binary(simulation: bool = False) -> Path | None:
+    """向后兼容别名：解析 Sharpa WaveSE 控制二进制。"""
+    return resolve_robot_binary("sharpa", simulation=simulation)
 
 
 def build_runtime_mapping(zero_path: Path | None, base_mapping: Path | None = None,
@@ -276,14 +335,16 @@ def build_runtime_mapping(zero_path: Path | None, base_mapping: Path | None = No
 
 
 class SharpaManager:
-    """管理 motorhand_sharpa 子进程、UDP 实时遥测与非阻塞接管/停止控制（并列支持 12-DOF 与 16-DOF）。"""
+    """管理真机力反馈（Sharpa WaveSE / WujiHand2）子进程、UDP 实时遥测与接管控制（并列支持 12-DOF 与 16-DOF）。"""
 
     def __init__(self, *, glove_port: str | None = None, zero_path: Path | None = None,
-                 binary_override: Path | None = None, hand_model: str = "12dof"):
+                 binary_override: Path | None = None, hand_model: str = "12dof",
+                 robot: str = "sharpa"):
         self.glove_port = glove_port or ""
         self.zero_path = zero_path
         self.binary_override = binary_override
         self._lock = threading.RLock()
+        self._robot: str = normalize_robot(robot)
         self._hand_model: str = get_hand_profile(hand_model).model_id
         self._proc: subprocess.Popen | None = None
         self._mode: str = ""
@@ -307,6 +368,27 @@ class SharpaManager:
         self._demo_axes: list[float] = [0.0] * get_hand_profile(self._hand_model).dof
         self._scene_bridge: SharpaSceneBridge | None = None
 
+    def set_robot(self, robot: str) -> dict:
+        target = normalize_robot(robot)
+        if self.is_running():
+            self.stop()
+        with self._lock:
+            changed = target != self._robot
+            self._robot = target
+            if changed:
+                self._discovered = []
+                self._last_inspect = None
+                self._serial = ""
+                self._latest_frame = None
+                self._latest_frame_ts = 0.0
+                self._last_error = None
+                self._demo_axes_active = False
+        if self._scene_bridge is not None:
+            self._scene_bridge.ensure_hand(self._hand, self._hand_model, target)
+        if changed:
+            self._append_log(f"切换灵巧手目标: {ROBOT_META[target]['label']}")
+        return self.status()
+
     def set_hand_model(self, hand_model: str) -> dict:
         spec = get_hand_profile(hand_model)
         if self.is_running():
@@ -319,18 +401,20 @@ class SharpaManager:
             self._latest_frame_ts = 0.0
             self._last_error = None
         if self._scene_bridge is not None:
-            self._scene_bridge.ensure_hand(self._hand, spec.model_id)
+            self._scene_bridge.ensure_hand(self._hand, spec.model_id, self._robot)
         return self.status()
 
     def attach_scene_bridge(self, bridge: SharpaSceneBridge) -> None:
         self._scene_bridge = bridge
 
-    def _binary(self, simulation: bool = False) -> Path:
+    def _binary(self, simulation: bool = False, robot: str | None = None) -> Path:
         if self.binary_override is not None:
             return self.binary_override
-        path = resolve_sharpa_binary(simulation=simulation)
+        target = normalize_robot(robot or self._robot)
+        path = resolve_robot_binary(target, simulation=simulation)
         if path is None:
-            raise RuntimeError("未找到编译好的 motorhand_sharpa 可执行文件，请在 sharpa_teleop/ 执行 pixi run build")
+            bin_name = ROBOT_META[target]["binary"]
+            raise RuntimeError(f"未找到编译好的 {bin_name} 可执行文件，请先重新编译 sharpa_teleop")
         return path
 
     def _append_log(self, line: str) -> None:
@@ -346,9 +430,20 @@ class SharpaManager:
         items = []
         for p in sorted(RECORDINGS_DIR.glob("*.jsonl"), key=lambda x: x.stat().st_mtime, reverse=True):
             st = p.stat()
+            rec_robot = "wuji" if p.name.lower().startswith("wuji") else "sharpa"
+            try:
+                with p.open("r", encoding="utf-8") as fh:
+                    first = fh.readline().strip()
+                if first:
+                    hdr = json.loads(first)
+                    if isinstance(hdr, dict) and hdr.get("robot") in AVAILABLE_ROBOTS:
+                        rec_robot = str(hdr["robot"])
+            except (OSError, ValueError):
+                pass
             items.append({
                 "name": p.name,
                 "path": str(p),
+                "robot": rec_robot,
                 "size_kb": round(st.st_size / 1024.0, 1),
                 "mtime": datetime.fromtimestamp(st.st_mtime).strftime("%Y-%m-%d %H:%M:%S"),
             })
@@ -358,9 +453,12 @@ class SharpaManager:
         with self._lock:
             return self._proc is not None and self._proc.poll() is None
 
-    def discover(self) -> list[dict]:
+    def discover(self, robot: str | None = None) -> list[dict]:
         if self.is_running():
             raise ValueError("控制会话运行期间不能执行设备发现，请先安全停止")
+        if robot and normalize_robot(robot) != self._robot:
+            self.set_robot(robot)
+        meta = ROBOT_META[self._robot]
         binary = self._binary(simulation=False)
         proc = subprocess.run(
             [str(binary), "discover", "--root", str(SHARPA_ROOT)],
@@ -376,12 +474,14 @@ class SharpaManager:
         with self._lock:
             self._discovered = payload
             self._last_error = None
-        self._append_log(f"发现 {len(payload)} 台 Sharpa 设备")
+        self._append_log(f"发现 {len(payload)} 台 {meta['short_label']} 设备")
         return payload
 
     def clear_link_latch(self, serial: str) -> dict:
         if self.is_running():
             raise ValueError("控制会话运行期间不能执行清除网线锁存，请先安全停止")
+        if not ROBOT_META[self._robot]["has_clear_latch"]:
+            raise ValueError(f"{ROBOT_META[self._robot]['short_label']} 无需清网线锁存（仅 Sharpa WaveSE 适用）")
         if not serial or not serial.strip():
             raise ValueError("请先填写或发现 Sharpa 序列号 (SN)")
         binary = self._binary(simulation=False)
@@ -401,19 +501,24 @@ class SharpaManager:
         self._append_log(f"已清除网线锁存 (0x0907): {data}")
         return data
 
-    def inspect(self, serial: str, *, hand: str = "right", firmware: str = "3.0.10", pn: str = "") -> dict:
+    def inspect(self, serial: str, *, hand: str = "right", firmware: str = "", pn: str = "",
+                robot: str | None = None) -> dict:
         if self.is_running():
             raise ValueError("控制会话运行期间不能执行只读体检，请先安全停止")
-        if not serial or not serial.strip():
-            raise ValueError("请先填写或发现 Sharpa 序列号 (SN)")
+        if robot and normalize_robot(robot) != self._robot:
+            self.set_robot(robot)
+        meta = ROBOT_META[self._robot]
+        if meta["serial_required"] and (not serial or not serial.strip()):
+            raise ValueError(f"请先填写或发现 {meta['short_label']} 序列号 (SN)")
         if hand not in ("right", "left"):
             raise ValueError("手侧必须为 right 或 left")
         binary = self._binary(simulation=False)
-        cmd = [str(binary), "inspect", "--root", str(SHARPA_ROOT),
-               "--serial", serial.strip(), "--hand", hand]
-        if firmware.strip():
+        cmd = [str(binary), "inspect", "--root", str(SHARPA_ROOT), "--hand", hand]
+        if serial and serial.strip():
+            cmd += ["--serial", serial.strip()]
+        if firmware and firmware.strip():
             cmd += ["--approved-firmware", firmware.strip()]
-        if pn.strip():
+        if pn and pn.strip() and self._robot == "sharpa":
             cmd += ["--expected-pn", pn.strip()]
         proc = subprocess.run(cmd, capture_output=True, text=True, timeout=12, check=False)
         if proc.returncode != 0:
@@ -426,7 +531,7 @@ class SharpaManager:
         with self._lock:
             self._last_inspect = data
             self._last_error = None
-        self._append_log(f"体检通过: {data.get('serial')} ({data.get('firmware')}) fault={data.get('fault')}")
+        self._append_log(f"体检通过 ({meta['short_label']}): {data.get('serial')} ({data.get('firmware')}) fault={data.get('fault')}")
         return data
 
     def start(self, options: dict) -> dict:
@@ -439,18 +544,24 @@ class SharpaManager:
                 self._append_log("自动停止离线仿真，准备切换至真机模式…")
                 self.stop()
             else:
-                raise ValueError("Sharpa 会话正在运行，请先安全停止")
+                raise ValueError("当前真机力反馈会话正在运行，请先安全停止")
+
+        if options.get("robot"):
+            req_robot = normalize_robot(options.get("robot"))
+            if req_robot != self._robot:
+                self.set_robot(req_robot)
+        meta = ROBOT_META[self._robot]
 
         mode = str(options.get("mode", "force-contact")).strip()
         if mode not in VALID_MODES:
-            raise ValueError(f"不支持的 Sharpa 模式: {mode}")
+            raise ValueError(f"不支持的运行模式: {mode}")
         simulation = mode in SIM_MODES or bool(options.get("simulation", False))
         hand = str(options.get("hand", "right")).strip()
         if hand not in ("right", "left"):
             raise ValueError("手侧必须为 right 或 left")
         serial = str(options.get("serial", "")).strip()
-        if not simulation and not serial:
-            raise ValueError("真机模式必须填写或先发现 Sharpa 序列号 (SN)")
+        if not simulation and meta["serial_required"] and not serial:
+            raise ValueError(f"真机模式必须填写或先发现 {meta['short_label']} 序列号 (SN)")
         execute = bool(options.get("execute", False))
         feedback = bool(options.get("feedback", mode in ("force-contact", "force-linear", "takeover")))
         needs_execute = (not simulation and mode in HARDWARE_OUTPUT_MODES) or (mode == "sim-teleop" and feedback)
@@ -467,7 +578,7 @@ class SharpaManager:
         trajectory = str(options.get("trajectory", "")).strip()
         if mode in ("replay", "takeover"):
             if not trajectory:
-                raise ValueError("回放/接管模式必须选择一条 22 轴轨迹文件 (.jsonl)")
+                raise ValueError(f"回放/接管模式必须选择一条 {meta['dof']} 轴轨迹文件 (.jsonl)")
             traj_path = Path(trajectory)
             if not traj_path.is_absolute():
                 traj_path = (RECORDINGS_DIR / traj_path).resolve()
@@ -484,7 +595,7 @@ class SharpaManager:
                 if not safe_name.endswith(".jsonl"):
                     safe_name += ".jsonl"
             else:
-                safe_name = f"sharpa-{mode}-{datetime.now().strftime('%Y%m%d-%H%M%S')}.jsonl"
+                safe_name = f"{self._robot}-{mode}-{datetime.now().strftime('%Y%m%d-%H%M%S')}.jsonl"
             output_path = str(RECORDINGS_DIR / safe_name)
 
         glove_model = get_hand_profile(options.get("glove_model") or options.get("hand_model") or self._hand_model).model_id
@@ -516,7 +627,7 @@ class SharpaManager:
         if firmware and not simulation:
             cmd += ["--approved-firmware", firmware]
         pn = str(options.get("pn", "")).strip()
-        if pn and not simulation:
+        if pn and not simulation and self._robot == "sharpa":
             cmd += ["--expected-pn", pn]
         if execute:
             cmd.append("--execute")
@@ -547,7 +658,10 @@ class SharpaManager:
             self._hand_model = glove_model
             self._mode = mode
             self._hand = hand
-            self._serial = serial or ("SIM-SHARPA-LEFT" if hand == "left" else "SIM-SHARPA-RIGHT")
+            if simulation:
+                self._serial = serial or f"SIM-{self._robot.upper()}-{'LEFT' if hand == 'left' else 'RIGHT'}"
+            else:
+                self._serial = serial or "AUTO-USB"
             self._latest_frame = None
             self._latest_frame_ts = 0.0
             self._last_error = None
@@ -558,7 +672,7 @@ class SharpaManager:
             self._demo_axes = [0.0] * spec.dof
             self._logs.clear()
         if self._scene_bridge is not None:
-            self._scene_bridge.ensure_hand(hand, glove_model)
+            self._scene_bridge.ensure_hand(hand, glove_model, self._robot)
 
         self._append_log("启动命令: " + " ".join(cmd))
         try:
@@ -618,10 +732,11 @@ class SharpaManager:
         code = proc.wait()
         with self._lock:
             self._exit_code = code
+            bin_name = ROBOT_META[self._robot]["binary"]
             if code not in (0, -signal.SIGINT, -signal.SIGTERM) and not self._last_error:
                 tail = list(self._logs)[-1] if self._logs else f"进程异常退出 ({code})"
                 self._last_error = tail
-        self._append_log(f"motorhand_sharpa 已退出 (code={code})")
+        self._append_log(f"{bin_name} 已退出 (code={code})")
 
     def send_control(self, command: str) -> dict:
         if command not in ("toggle", "takeover", "replay", "stop"):
@@ -740,14 +855,21 @@ class SharpaManager:
                 frame.pop("glove_tree_rad", None)
             if frame is not None and "qpos" in frame:
                 frame.pop("qpos", None)
-            hw_bin = resolve_sharpa_binary(simulation=False)
-            sim_bin = resolve_sharpa_binary(simulation=True)
+            hw_bin = resolve_robot_binary(self._robot, simulation=False)
+            sim_bin = resolve_robot_binary(self._robot, simulation=True)
+            meta = ROBOT_META[self._robot]
             rt = get_hand_runtime(self._hand_model)
             spec = rt.spec
             mp = rt.load_mapping()
             demo_axes_joints = [m.joint for m in mp.motors]
             demo_axes_limits = [list(m.model_rad_limits()) for m in mp.motors]
             return {
+                "robot": self._robot,
+                "robot_label": meta["label"],
+                "robot_short_label": meta["short_label"],
+                "robot_dof": meta["dof"],
+                "robot_meta": meta,
+                "available_robots": [ROBOT_META[r] for r in AVAILABLE_ROBOTS],
                 "binary_ready": hw_bin is not None,
                 "sim_binary_ready": sim_bin is not None,
                 "binary_path": str(hw_bin or sim_bin or ""),
@@ -832,13 +954,15 @@ def run_sharpa_web_host(port: int, web_control, glove_port: str | None,
                     return self.send_error(404)
                 self.reply(200, viewer.read_bytes(), "text/javascript; charset=utf-8")
             elif path == "/api/v1/sharpa-model.glb":
-                hand = "left" if "hand=left" in self.path else "right"
-                gm = "16dof" if "glove_model=16dof" in self.path else (
-                    "12dof" if "glove_model=12dof" in self.path else manager._hand_model
-                )
-                glb = scene_bridge.glb_bytes(hand, gm)
+                qs = parse_qs(urlparse(self.path).query)
+                hand = "left" if (qs.get("hand", ["right"])[0] == "left") else "right"
+                gm_raw = qs.get("glove_model", [manager._hand_model])[0]
+                gm = gm_raw if gm_raw in ("12dof", "16dof") else manager._hand_model
+                robot_raw = qs.get("robot", [manager._robot])[0]
+                robot = normalize_robot(robot_raw) if robot_raw in ("sharpa", "wuji", "wujihand", "wujihand2") else manager._robot
+                glb = scene_bridge.glb_bytes(hand, gm, robot)
                 if glb is None:
-                    return self.send_error(503, "Sharpa 3D GLB not ready")
+                    return self.send_error(503, "Dexterous hand 3D GLB not ready")
                 self.reply(200, glb, "model/gltf-binary")
             elif path == "/api/v1/sharpa-scene":
                 self.reply_json(200, manager.scene_snapshot())
@@ -906,18 +1030,24 @@ def run_sharpa_web_host(port: int, web_control, glove_port: str | None,
                         raise ValueError("Sharpa 模式下请使用 Sharpa 控制台操作")
                 elif self.path == "/api/v1/sharpa":
                     action = message.get("action")
-                    if action == "discover":
-                        devices = manager.discover()
+                    if action == "set_robot":
+                        st = manager.set_robot(str(message.get("robot", "sharpa")))
+                        self.reply_json(200, {"ok": True, "status": st})
+                    elif action == "discover":
+                        devices = manager.discover(robot=message.get("robot"))
                         self.reply_json(200, {"ok": True, "devices": devices, "status": manager.status()})
                     elif action == "clear_link_latch":
                         res = manager.clear_link_latch(str(message.get("serial", "")))
                         self.reply_json(200, {"ok": True, "result": res, "status": manager.status()})
                     elif action == "inspect":
+                        req_robot = normalize_robot(message.get("robot") or manager._robot)
+                        default_fw = ROBOT_META[req_robot]["default_firmware"]
                         info = manager.inspect(
                             str(message.get("serial", "")),
                             hand=str(message.get("hand", "right")),
-                            firmware=str(message.get("firmware", "3.0.10")),
+                            firmware=str(message.get("firmware", default_fw)),
                             pn=str(message.get("pn", "")),
+                            robot=req_robot,
                         )
                         self.reply_json(200, {"ok": True, "inspect": info, "status": manager.status()})
                     elif action == "start":
@@ -939,7 +1069,7 @@ def run_sharpa_web_host(port: int, web_control, glove_port: str | None,
                     elif action == "refresh":
                         self.reply_json(200, {"ok": True, "status": manager.status()})
                     else:
-                        raise ValueError(f"不支持的 Sharpa 操作: {action}")
+                        raise ValueError(f"不支持的控制操作: {action}")
                 else:
                     self.send_error(404)
             except (ValueError, RuntimeError, OSError) as exc:

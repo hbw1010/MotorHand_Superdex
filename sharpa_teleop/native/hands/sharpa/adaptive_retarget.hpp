@@ -24,6 +24,9 @@ public:
     struct Kinematics {
         TaskPoint wrist;
         std::array<TaskPoint, 5> tip, pip, dip;
+        std::array<Eigen::Vector3d, 5> tip_pad_normal{};
+        std::array<Jacobian, 5> tip_ang_jac;
+        bool has_pad_normals = false;
     };
     // 回调须填充所有任务点；位置及其相对弧度的导数均以厘米计。
     // 求解器预先分配 3×N Jacobian，回调不能改变其维数。

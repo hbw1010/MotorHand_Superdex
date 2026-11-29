@@ -1,0 +1,503 @@
+#include "common/driver_impedance_config.hpp"
+#include "common/session.hpp"
+#include "encos_driver.hpp"
+#include "hands/wuji/device_adapter.hpp"
+#include "hands/wuji/entry_options.hpp"
+#include "hands/wuji/feedback.hpp"
+#include "hands/wuji/motion.hpp"
+#include "hands/wuji/wuji_identity.hpp"
+#include "hands/wuji/wuji_retarget.hpp"
+#include "playback_control.hpp"
+#include "simulation/fake_glove.hpp"
+#include "simulation/wuji_device.hpp"
+#include <arpa/inet.h>
+#include <fcntl.h>
+#include <nlohmann/json.hpp>
+#include <sys/socket.h>
+#include <unistd.h>
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <csignal>
+#include <fstream>
+#include <iomanip>
+#include <iostream>
+#include <optional>
+#include <sstream>
+#include <thread>
+
+namespace {
+using namespace motorhand::native;
+namespace wj = motorhand::native::wuji;
+namespace sim = motorhand::native::simulation;
+using Clock = std::chrono::steady_clock;
+using Json = nlohmann::json;
+std::atomic<bool> stopped{false};
+void signal_stop(int) { stopped.store(true); }
+std::uint64_t now_ns() { return std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now().time_since_epoch()).count(); }
+std::string failure_text(const std::exception_ptr& p) {
+    try { std::rethrow_exception(p); } catch (const std::exception& e) { return e.what(); } catch (...) { return "未知异常"; }
+}
+
+class Publisher {
+public:
+    explicit Publisher(int port) {
+        if (port <= 0) return;
+        fd_ = ::socket(AF_INET, SOCK_DGRAM, 0);
+        if (fd_ < 0) return;
+        addr_.sin_family = AF_INET;
+        addr_.sin_port = htons(static_cast<uint16_t>(port));
+        inet_pton(AF_INET, "127.0.0.1", &addr_.sin_addr);
+    }
+    ~Publisher() { if (fd_ >= 0) ::close(fd_); }
+    void send(const Json& j) {
+        if (fd_ < 0) return;
+        auto s = j.dump();
+        ::sendto(fd_, s.data(), s.size(), MSG_DONTWAIT, reinterpret_cast<sockaddr*>(&addr_), sizeof(addr_));
+    }
+private:
+    int fd_ = -1;
+    sockaddr_in addr_{};
+};
+
+class ControlListener {
+    int fd_ = -1;
+public:
+    explicit ControlListener(int port) {
+        if (!port) return;
+        fd_ = ::socket(AF_INET, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+        if (fd_ < 0) throw std::runtime_error("无法创建控制命令端口");
+        int reuse = 1;
+        ::setsockopt(fd_, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse));
+        sockaddr_in addr{};
+        addr.sin_family = AF_INET;
+        addr.sin_port = htons(static_cast<uint16_t>(port));
+        inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr);
+        if (::bind(fd_, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) < 0) {
+            ::close(fd_); fd_ = -1;
+            throw std::runtime_error("无法绑定Wuji控制端口");
+        }
+    }
+    ~ControlListener() { if (fd_ >= 0) ::close(fd_); }
+    std::string poll() {
+        if (fd_ < 0) return {};
+        char buf[512]{};
+        const auto n = ::recv(fd_, buf, sizeof(buf) - 1, MSG_DONTWAIT);
+        if (n <= 0) return {};
+        std::string cmd(buf, static_cast<std::size_t>(n));
+        while (!cmd.empty() && (cmd.back() == '\n' || cmd.back() == '\r' || cmd.back() == ' ')) cmd.pop_back();
+        return cmd;
+    }
+};
+
+template <std::size_t G>
+struct FeedbackWindowT {
+    std::size_t ticks{}, geometry_ticks{};
+    std::array<double, G> peak_nm{}, peak_kp{}, peak_pd_nm{};
+    double sum_nm{};
+    void observe(const ControlTick<20, G>& tick, bool impedance) {
+        ++ticks;
+        geometry_ticks += tick.force_geometry_valid ? 1 : 0;
+        for (std::size_t i = 0; i < G; ++i) {
+            const double nm = std::abs(tick.glove_target[i]);
+            peak_nm[i] = std::max(peak_nm[i], nm);
+            sum_nm += nm;
+            if (impedance) {
+                peak_kp[i] = std::max(peak_kp[i], tick.glove_driver_kp[i]);
+                peak_pd_nm[i] = std::max(peak_pd_nm[i], std::abs(tick.glove_driver_pd_nm[i]));
+            }
+        }
+    }
+    int peak_axis(int first, int end) const {
+        int best = first;
+        for (int i = first + 1; i < end; ++i) if (peak_nm[i] > peak_nm[best]) best = i;
+        return best;
+    }
+    void print_axis(std::ostream& out, const char* label, int first, int end) const {
+        const int i = peak_axis(first, end);
+        out << label << " J" << i + 1 << " " << std::setprecision(2) << peak_nm[i] << " Nm";
+        if (peak_kp[i] > 0) out << " (Kp " << std::setprecision(1) << peak_kp[i] << " PD " << std::setprecision(2) << peak_pd_nm[i] << ")";
+    }
+    Json summary() const {
+        Json axes = Json::array();
+        for (std::size_t i = 0; i < G; ++i)
+            axes.push_back({{"轴", static_cast<int>(i) + 1}, {"峰值Nm", peak_nm[i]}, {"峰值Kp", peak_kp[i]}, {"峰值PD_Nm", peak_pd_nm[i]}});
+        return {{"帧数", ticks}, {"几何有效帧", geometry_ticks},
+                {"全手平均绝对Nm", ticks ? sum_nm / (double(ticks) * double(G)) : 0.},
+                {"全手峰值轴", peak_axis(0, static_cast<int>(G)) + 1}, {"电机", axes}};
+    }
+};
+
+std::filesystem::path retarget_yaml_for(const wj::EntryOptions& a, bool is_16dof) {
+    if (!a.retarget_config.empty()) return a.retarget_config;
+    const auto dir = a.project_root / "config/retargeting/wuji";
+    if (is_16dof) {
+        const auto p16 = dir / (a.left ? "left_16dof.yaml" : "right_16dof.yaml");
+        if (std::filesystem::exists(p16)) return p16;
+    }
+    return dir / (a.left ? "left.yaml" : "right.yaml");
+}
+
+HandDescriptor<20> describe(const WujiRetarget& model, const wj::EntryOptions& a) {
+    HandDescriptor<20> d;
+    d.identity = {"wuji", a.serial, a.firmware, a.left};
+    d.joint_names = model.joint_names();
+    d.lower_rad = model.lower_limits();
+    d.upper_rad = model.upper_limits();
+    d.load_unit = a.simulation ? HandLoadUnit::newton_metre : HandLoadUnit::ampere;
+    d.load_source = a.simulation ? wj::sim_contact_load_source : wj::current_load_source;
+    d.online_source = a.simulation ? HandStatusSource::complete_state_packet : HandStatusSource::per_joint;
+    d.enabled_source = a.simulation ? HandStatusSource::device_report : HandStatusSource::per_joint;
+    if (a.simulation) {
+        d.identity.serial = a.left ? "SIM-WUJI-LEFT" : "SIM-WUJI-RIGHT";
+        d.identity.firmware = "mujoco-4.0.0";
+    }
+    return d;
+}
+
+std::unique_ptr<HandDevice<20>> create_device(const wj::EntryOptions& a, const HandDescriptor<20>& d) {
+    if (a.simulation) return std::make_unique<sim::WujiSimDevice>(a.project_root / "assets/wuji-hand2/body", d, a.object);
+    auto identity = inspect_wuji(a.serial, a.left, 1500);
+    const std::string approved = a.firmware.empty() ? identity.firmware : a.firmware;
+    return std::make_unique<WujiHandDevice>(identity, approved, d);
+}
+
+Json state_json(const HandState<20>& s) {
+    return Json{
+        {"robot", "wuji"}, {"hand", s.identity.left ? "left" : "right"},
+        {"serial", s.identity.serial}, {"firmware", s.identity.firmware},
+        {"position_rad", s.position_rad},
+        {"velocity_rad_s", s.has_velocity ? Json(s.velocity_rad_s) : Json(nullptr)},
+        {"load_nm", s.has_load ? Json(s.load) : Json(nullptr)},
+        {"load_unit", s.load_unit == HandLoadUnit::ampere ? "A" : "Nm"},
+        {"load_source", s.load_source}, {"received_ns", s.received_ns},
+        {"sequence", s.sequence}, {"fault", s.fault},
+        {"enabled", std::all_of(s.enabled.begin(), s.enabled.end(), [](bool x) { return x; })}
+    };
+}
+
+int inspect_or_record(const wj::EntryOptions& a) {
+    const auto yaml = retarget_yaml_for(a, a.glove_model == "16dof");
+    WujiRetarget model(yaml, a.left);
+    auto d = describe(model, a);
+    auto device = create_device(a, d);
+    try {
+        device->connect();
+        d = device->descriptor();
+        if (a.command == "inspect") {
+            std::cout << state_json(device->read()).dump() << '\n';
+            device->close();
+            return 0;
+        }
+        auto output = a.output.empty() ? a.trajectory : a.output;
+        if (output.empty()) throw std::invalid_argument("record需要--output路径");
+        wj::MotionRecorder recorder(output, d);
+        const auto start = Clock::now();
+        while (!stopped.load()) {
+            auto begin = Clock::now();
+            auto s = device->read();
+            validate_hand_state(s, d, now_ns(), false);
+            recorder.append(s);
+            if (a.duration_s > 0 && std::chrono::duration<double>(Clock::now() - start).count() >= a.duration_s) break;
+            std::this_thread::sleep_until(begin + std::chrono::nanoseconds(1000000000 / a.rate));
+        }
+        device->close();
+        recorder.finish();
+        std::cout << "已保存WujiHand2实测轨迹：" << output << '\n';
+        return 0;
+    } catch (...) {
+        auto original = std::current_exception();
+        try { device->close(); } catch (...) {
+            throw std::runtime_error(failure_text(original) + "；连接关闭未确认：" + failure_text(std::current_exception()));
+        }
+        std::rethrow_exception(original);
+    }
+}
+
+template <std::size_t G>
+int run_for_glove(const wj::EntryOptions& a) {
+    constexpr bool is_16dof = (G == 16);
+    const bool replay = (a.command == "replay" || a.command == "takeover");
+    const bool output_hardware = !a.simulation || (!a.fake_glove && (a.feedback || replay));
+    if (output_hardware && !a.execute) throw std::invalid_argument("此入口会控制真实设备；需显式添加--execute");
+
+    auto model = std::make_unique<WujiRetarget>(retarget_yaml_for(a, is_16dof), a.left);
+    auto descriptor = describe(*model, a);
+    auto device = create_device(a, descriptor);
+    auto* simulation = dynamic_cast<sim::WujiSimDevice*>(device.get());
+    std::optional<wj::Motion> motion;
+    if (replay) motion = wj::Motion::load(a.trajectory, descriptor);
+
+    const std::filesystem::path mapping = !a.mapping.empty()
+        ? a.mapping
+        : (a.project_root.parent_path() / "hardware" /
+           (is_16dof ? "encos_g4_gateway_16dof/config/right_sim_mapping_16dof.json"
+                     : "encos_g4_gateway_12dof/config/right_sim_mapping_12dof.json"));
+    const auto fb_dir = a.project_root / "config/feedback";
+    const auto contact_path = fb_dir / "wuji-contact-impedance-right.json";
+    const auto linear_path = fb_dir / (is_16dof ? "wuji-max-torque-linear-right-16dof.json"
+                                                : "wuji-max-torque-linear-right.json");
+    const bool linear = (a.command == "force-linear");
+    EncosDriverT<G> calibration_only(mapping.string(), linear_path.string());
+    const auto calibration = calibration_only.calibration();
+    std::unique_ptr<GloveDeviceT<G>> fake;
+    sim::FakeGloveT<G>* fake_ptr = nullptr;
+    if (a.fake_glove) {
+        auto p = std::make_unique<sim::FakeGloveT<G>>(calibration);
+        fake_ptr = p.get();
+        fake = std::move(p);
+    }
+
+    ControlOptionsT<G> o;
+    if constexpr (is_16dof) {
+        o.asset_root = a.project_root / "assets/hand_motor_16dof";
+    } else {
+        const auto ve40_root = a.project_root / "assets/hand_motor_ve40";
+        const auto ve40_side = ve40_root / (a.left ? "hand_motor_ve40_L" : "hand_motor_ve40_R");
+        o.asset_root = std::filesystem::exists(ve40_side / "hand_tree_only.urdf")
+                           ? ve40_root
+                           : (a.project_root / "assets/hand_motor_ve33");
+    }
+    o.glove_mapping = mapping;
+    o.left = a.left;
+    o.linear_feedback = linear_path;
+    o.force_feedback = a.feedback;
+    o.glove_output = a.feedback || replay;
+    o.linear_force_feedback = linear;
+    o.driver_impedance_feedback = a.feedback && !o.linear_force_feedback && a.feedback_mode == "driver-impedance";
+    if (o.driver_impedance_feedback) {
+        const auto imp_file = is_16dof ? "wuji-driver-impedance-right-16dof.json" : "wuji-driver-impedance-right.json";
+        auto impedance = load_driver_impedance_config_for<G>((fb_dir / imp_file).string());
+        impedance.torque_margin = .95;
+        impedance.joint_gain.fill(2.7);
+        impedance.surface_rate = .25;
+        impedance.surface_acceleration = 5.;
+        o.driver_impedance_override = impedance;
+    }
+    o.feedback_hardness = a.hardness;
+    o.zero_aligned_start = false;
+    if (replay) o.takeover_motor_deadband_rad = 0.002;
+    else o.takeover_offset_motion_rad = 0;
+    o.home_hand_on_enable = true;
+    o.skip_glove_home = a.skip_glove_home;
+    o.stop_requested = &stopped;
+
+    std::unique_ptr<HandFeedback<20, G>> feedback;
+    if (a.feedback) {
+        feedback = std::make_unique<wj::FeedbackT<G>>(
+            contact_path, linear_path, linear, calibration, descriptor.load_source, replay ? 0 : o.transition_ns);
+    }
+    ControlSession<20, G> session(o, std::move(device), std::move(model), std::move(feedback), std::move(fake));
+    Publisher publisher(a.port);
+    ControlListener control_rx(a.control_port);
+    TerminalKeys keys;
+    bool manual_demo_axes_active = false;
+    GloveVec<G> manual_demo_axes{};
+    try {
+        const auto actual = session.connect();
+        std::optional<wj::MotionRecorder> recorder;
+        if (!a.output.empty()) recorder.emplace(a.output, actual, wj::MotionTargetSource::submitted);
+        std::filesystem::path scene_path = a.project_root / "assets/wuji-hand2/body/mjcf" / (a.left ? "left.xml" : "right.xml");
+        if (simulation) {
+            auto snapshot = simulation->snapshot();
+            scene_path = a.project_root / ".cache" / ("wuji-scene-" + std::to_string(getpid()) + ".xml");
+            std::filesystem::create_directories(scene_path.parent_path());
+            std::ofstream scene(scene_path);
+            scene << snapshot.scene_xml;
+        }
+        std::cout << "启动回零：" << (a.simulation ? "虚拟WujiHand2" : "真实WujiHand2")
+                  << " (" << (is_16dof ? "16-DOF" : "12-DOF") << " 手套)" << std::endl;
+        session.enable();
+        if (!replay) session.request_takeover(true);
+        const auto start = Clock::now();
+        auto last_print = start;
+        std::optional<PlaybackClock> playback;
+        if (replay && motion) playback.emplace(motion->duration_ns(), now_ns(), 0);
+        bool takeover = !replay, inverse_ready = false, automatic_takeover = false;
+        FeedbackWindowT<G> feedback_window;
+
+        while (!stopped.load()) {
+            const auto begin = Clock::now();
+            const auto ns = now_ns();
+            const double elapsed = std::chrono::duration<double>(begin - start).count();
+            bool toggle = false;
+            for (auto key = keys.read(); key != KeyEvent::none; key = keys.read()) {
+                if (key == KeyEvent::quit) stopped.store(true);
+                if (key == KeyEvent::toggle) toggle = true;
+            }
+            for (auto cmd = control_rx.poll(); !cmd.empty(); cmd = control_rx.poll()) {
+                if (cmd == "stop" || cmd == "quit") stopped.store(true);
+                else if (cmd == "toggle") toggle = true;
+                else if (cmd == "takeover" && !takeover) toggle = true;
+                else if (cmd == "replay" && takeover) toggle = true;
+                else if (cmd == "axes auto") manual_demo_axes_active = false;
+                else if (cmd.rfind("axes ", 0) == 0) {
+                    std::istringstream iss(cmd.substr(5));
+                    GloveVec<G> parsed{};
+                    std::size_t count = 0;
+                    double val = 0;
+                    while (count < G && (iss >> val)) {
+                        if (!std::isfinite(val)) break;
+                        parsed[count++] = val;
+                    }
+                    if (count == G) {
+                        manual_demo_axes = parsed;
+                        manual_demo_axes_active = true;
+                    }
+                }
+            }
+            if (stopped.load()) break;
+            if (replay && a.takeover_at_s >= 0 && !automatic_takeover && elapsed >= a.takeover_at_s) {
+                toggle = true; automatic_takeover = true;
+            }
+            if (replay && toggle) {
+                takeover = !takeover;
+                if (playback) {
+                    if (takeover) playback->pause(ns, inverse_ready);
+                    else { playback->resume(ns); inverse_ready = false; }
+                }
+                session.request_takeover(takeover);
+            }
+            if (fake_ptr && takeover) {
+                GloveVec<G> target{};
+                if (manual_demo_axes_active) {
+                    for (std::size_t i = 0; i < G; ++i) {
+                        const int raw = calibration[i].raw_motor_id - 1;
+                        target[i] = std::clamp(manual_demo_axes[raw], calibration[i].model_min_rad, calibration[i].model_max_rad);
+                    }
+                } else {
+                    const double phase = elapsed * 2 * 3.141592653589793 / 6.0;
+                    const double fraction = .5 - .5 * std::cos(phase);
+                    const double spread = .5 + .5 * std::cos(phase);
+                    GloveVec<G> raw_demo{};
+                    if constexpr (is_16dof) {
+                        raw_demo = {.20, .15, .5, .5, .8, 1.2, .8, 1.2, .8, 1.2, .8, 1.2, .26, .10, -.10, -.26};
+                    } else {
+                        raw_demo = {.20, .15, .5, .5, .8, 1.2, .8, 1.2, .8, 1.2, .8, 1.2};
+                    }
+                    for (std::size_t i = 0; i < G; ++i) {
+                        const int raw = calibration[i].raw_motor_id - 1;
+                        const double w = (raw < 12) ? fraction : spread;
+                        target[i] = std::clamp(raw_demo[raw] * w, calibration[i].model_min_rad, calibration[i].model_max_rad);
+                    }
+                }
+                fake_ptr->set_manual_target(target);
+            }
+            const auto position = playback ? playback->position(ns, inverse_ready) : std::uint64_t{0};
+            auto tick = takeover ? session.step_takeover() : session.step_inference(motion->sample(position), ns);
+            inverse_ready = tick.inverse_fresh;
+            if (recorder) recorder->append(tick.hand, tick.hand_target);
+            if (tick.takeover && tick.force_commanded) feedback_window.observe(tick, o.driver_impedance_feedback);
+
+            auto j = state_json(tick.hand);
+            j["schema_version"] = 2;
+            j["glove_model"] = is_16dof ? "16dof" : "12dof";
+            j["glove_dof"] = static_cast<int>(G);
+            j["t_s"] = elapsed;
+            j["joint_names"] = actual.joint_names;
+            j["hand_target_rad"] = tick.hand_target;
+            j["target_rad"] = tick.hand_target;
+            j["takeover"] = tick.takeover;
+            j["filtered_load_nm"] = tick.filtered_load;
+            j["virtual_hand_nm"] = tick.virtual_hand_nm;
+            j["load_fraction"] = tick.load_fraction;
+            j["glove_motor_rad"] = tick.glove.motor_rad;
+            j["glove_raw_deg"] = tick.glove.raw_degrees;
+            j["glove_tree_order"] = is_16dof ? "hand16_closure_independent_dependent" : "ve33_closure_independent_dependent";
+            j["glove_tree_rad"] = tick.glove_pose.tree_rad;
+            j["glove_received_ns"] = tick.glove.oldest_ns;
+            j["glove_nominal_nm"] = tick.takeover && tick.force_commanded ? Json(tick.glove_target) : Json(nullptr);
+            j["glove_driver_target_rad"] = tick.takeover && tick.force_commanded && o.driver_impedance_feedback ? Json(tick.glove_driver_target_rad) : Json(nullptr);
+            j["glove_driver_kp"] = tick.takeover && tick.force_commanded && o.driver_impedance_feedback ? Json(tick.glove_driver_kp) : Json(nullptr);
+            j["glove_driver_kd"] = tick.takeover && tick.force_commanded && o.driver_impedance_feedback ? Json(tick.glove_driver_kd) : Json(nullptr);
+            j["glove_driver_pd_nm"] = tick.takeover && tick.force_commanded && o.driver_impedance_feedback ? Json(tick.glove_driver_pd_nm) : Json(nullptr);
+            j["feedback_mode"] = a.feedback ? (o.driver_impedance_feedback ? "driver-impedance" : "torque") : "off";
+            j["glove_motor_target_rad"] = !tick.takeover && tick.glove_submit_ns ? Json(tick.glove_target) : Json(nullptr);
+            j["inverse_fresh"] = !tick.takeover && tick.inverse_fresh;
+            j["hand_submit_ns"] = tick.hand_submit_ns;
+            j["glove_submit_ns"] = tick.glove_submit_ns;
+            j["jacobian_source_ns"] = tick.jacobian_source_ns;
+            j["force_commanded"] = tick.force_commanded;
+            j["force_geometry_valid"] = tick.force_geometry_valid;
+            j["contact"] = tick.contact;
+            j["scene_path"] = scene_path.string();
+            j["simulated"] = a.simulation;
+            j["mode"] = replay ? (takeover ? "takeover" : "replay") : a.command;
+            j["can_takeover"] = replay;
+            j["demo_axes_active"] = manual_demo_axes_active;
+            if (simulation) {
+                auto s = simulation->snapshot();
+                j["qpos"] = s.qpos;
+                j["simulation_time"] = s.simulation_time;
+                j["contact_count"] = s.contact_count;
+            }
+            if (std::chrono::duration<double>(begin - last_print).count() >= 1.0) {
+                std::ostringstream status;
+                status << std::fixed << std::setprecision(1)
+                       << "t=" << elapsed << "s mode=" << (replay ? (takeover ? "接管" : "回放") : "遥操");
+                if (feedback_window.ticks) {
+                    const int peak = feedback_window.peak_axis(0, static_cast<int>(G));
+                    j["feedback_window"] = feedback_window.summary();
+                    status << " | 几何 " << feedback_window.geometry_ticks << '/' << feedback_window.ticks
+                           << " 帧 | 名义峰值 J" << peak + 1 << " "
+                           << std::setprecision(2) << feedback_window.peak_nm[peak] << " Nm";
+                }
+                feedback_window = {};
+                std::cout << status.str() << std::endl;
+                last_print = begin;
+            }
+            publisher.send(j);
+            if (a.duration_s > 0 && elapsed >= a.duration_s) break;
+            if (replay && !takeover && inverse_ready && position >= motion->duration_ns()) break;
+            std::this_thread::sleep_until(begin + std::chrono::nanoseconds(1000000000 / a.rate));
+        }
+        session.stop();
+        if (recorder) recorder->finish();
+        return 0;
+    } catch (...) {
+        auto original = std::current_exception();
+        try { session.stop(); } catch (...) {
+            throw std::runtime_error(failure_text(original) + "；停止未确认：" + failure_text(std::current_exception()));
+        }
+        std::rethrow_exception(original);
+    }
+}
+
+int run(const wj::EntryOptions& a) {
+    if (a.glove_model == "16dof") return run_for_glove<16>(a);
+    return run_for_glove<12>(a);
+}
+} // namespace
+
+int main(int argc, char** argv) {
+    std::signal(SIGINT, signal_stop);
+    std::signal(SIGTERM, signal_stop);
+    try {
+        auto a = wj::parse_options(std::vector<std::string>(argv + 1, argv + argc));
+        if (a.help) {
+            std::cout << "WujiHand2: discover | inspect | teleop | force-contact | force-linear | record | replay | takeover | sim | sim-teleop\n"
+                      << "--glove-model 12dof|16dof --serial SN --hand right|left --approved-firmware VERSION --execute --feedback --with-object --curves-port 8766\n";
+            return 0;
+        }
+        if (a.project_root.empty()) a.project_root = MOTORHAND_PROJECT_ROOT;
+        a.project_root = std::filesystem::absolute(a.project_root);
+        if (a.command == "discover") {
+            Json devices = Json::array();
+            for (const auto& d : discover_wuji(1500)) {
+                devices.push_back({
+                    {"serial", d.serial}, {"address", d.address},
+                    {"pn", d.left ? "WujiHand2-L" : "WujiHand2-R"},
+                    {"firmware", d.firmware}, {"hand", d.left ? "left" : "right"}
+                });
+            }
+            std::cout << devices.dump() << '\n';
+            return 0;
+        }
+        if (a.command == "inspect" || a.command == "record") return inspect_or_record(a);
+        return run(a);
+    } catch (const std::exception& e) {
+        std::cerr << "WujiHand2失败：" << e.what() << '\n';
+        return 1;
+    }
+}

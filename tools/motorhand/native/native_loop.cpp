@@ -7,6 +7,9 @@
 #include <nanobind/stl/array.h>
 #include <nanobind/stl/string.h>
 #include <nanobind/stl/vector.h>
+#include <pthread.h>
+#include <sched.h>
+#include <sys/resource.h>
 #include <chrono>
 #include <cstdio>
 #include <mutex>
@@ -23,16 +26,16 @@ constexpr int64_t history_size = 512;
 template <size_t Dof>
 struct SampleT {
     int64_t seq{}, now{}, stamp{}, scene{}, skipped{};
-    double cycle_ms{};
+    double cycle_ms{}, max_cycle_ms{};
     bool requested{}, calibrated{}, transport_online{}, requires_new_zero{};
     unsigned reconnect_count{};
     std::array<G4Joint, Dof> joints{};
     AxesT<Dof> raw{}, current{}, q{}, encoder{};
     StampsT<Dof> stamps{};
-    std::array<int, Dof> status{};
+    std::array<int, Dof> status{}, zero_unwrap_steps{};
     ForceFrameT<Dof> force{};
     ControlStateT<Dof> control;
-    std::string pose_error;
+    std::string pose_error, max_cycle_phase;
 };
 
 template <size_t Dof>
@@ -55,15 +58,21 @@ class NativeLoopT {
     const uint32_t disabled_mask_;
     using TransportType = GatewayTransportT<Dof>;
     const bool preserve_zero_on_reconnect_;
+    const double zero_unwrap_period_deg_;
     std::optional<TransportType> transport_;
     bool demo_;
-    AxesType zero_{}, last_q_{};
+    AxesType base_zero_{}, zero_{}, last_q_{}, last_raw_{};
+    std::array<int, Dof> zero_unwrap_steps_{};
+    std::array<bool, Dof> has_last_raw_{}, axis_unwrap_pending_{};
+    std::array<int64_t, Dof> axis_offline_since_{};
     bool calibrated_ = false, have_pose_ = false, requires_new_zero_ = false;
     int64_t zero_capture_ns_ = 0;
     std::vector<double> target_;
     ForcePacketType last_force_{};
     Intent intent_{};
     int64_t seq_ = 0, skipped_ = 0, start_time_ = 0;
+    double max_cycle_ms_ = 0.;
+    std::string max_cycle_phase_;
     std::mutex history_lock_, lifecycle_lock_;
     std::array<SampleType, history_size> history_;
     std::string failure_;
@@ -85,10 +94,21 @@ class NativeLoopT {
         const auto event = transport_->poll(now);
         if (event != TransportType::Event::none) {
             if (!preserve_zero_on_reconnect_ || !calibrated_) {
-                // 默认模式下串口重新枚举不得沿用旧零位；开启保留模式时仅安全卸力，保留已标定零位。
+                // 默认模式下串口重新枚举不得沿用旧零位；开启保留模式时仅安全卸力，保留已标定零位并重新按 120° 解卷绕。
                 requires_new_zero_ = true;
                 calibrated_ = false;
+                base_zero_.fill(0.);
                 zero_.fill(0.);
+                zero_unwrap_steps_.fill(0);
+                axis_unwrap_pending_.fill(false);
+                has_last_raw_.fill(false);
+                axis_offline_since_.fill(0);
+            } else {
+                zero_ = base_zero_;
+                zero_unwrap_steps_.fill(0);
+                axis_unwrap_pending_.fill(!demo_ && zero_unwrap_period_deg_ > 0.);
+                has_last_raw_.fill(false);
+                axis_offline_since_.fill(0);
             }
             zero_capture_ns_ = 0;
             last_force_ = {};
@@ -154,7 +174,9 @@ class NativeLoopT {
         s.reconnect_count = transport_->reconnects();
         s.raw.fill(NAN); s.current.fill(NAN); s.encoder.fill(NAN); s.q.fill(NAN);
         const auto data = read_raw();
-        const int64_t now = ns_now();
+        const int64_t t_raw = ns_now();
+        const int64_t now = t_raw;
+        const int64_t sample_ttl_ns = control_.ttl_ns();
         for (int k = 0; k < data.size; ++k) {
             const auto& j = data.joints[k];
             if (j.id < 1 || j.id > int(Dof)) continue;
@@ -163,18 +185,61 @@ class NativeLoopT {
             if (s.joints[i].id) { s.status[i] = -2; continue; }
             s.joints[i] = j; s.stamps[i] = j.received_ns;
             if ((j.valid & 2) && j.bus >= 1 && j.bus <= max_bus && data.currents[k] > 0 && now >= data.currents[k] &&
-                now - data.currents[k] <= 100'000'000 && std::isfinite(j.current_a)) s.current[i] = j.current_a;
+                now - data.currents[k] <= sample_ttl_ns && std::isfinite(j.current_a)) s.current[i] = j.current_a;
             if (!(j.valid & 1) || !std::isfinite(j.angle_deg)) continue;
             s.raw[i] = j.angle_deg;
-            if (j.received_ns <= 0 || j.received_ns > now || now - j.received_ns >= 100'000'000) continue;
+            if (j.received_ns <= 0 || j.received_ns > now || now - j.received_ns >= sample_ttl_ns) continue;
             if (j.error) { s.status[i] = -1; continue; }
             if (j.bus < 1 || j.bus > max_bus) { s.status[i] = -2; continue; }
             s.status[i] = 1;
-            if (calibrated_) {
-                s.encoder[i] = (j.angle_deg - zero_[i]) * ratio_[i] * (std::numbers::pi / 180.);
+        }
+        // 逐轴监控 24V 断电重启 / 串口重连 / 单拍 ±120° 固件绕回跳变，按合法行程中心无损还原零位。
+        constexpr int64_t power_cycle_offline_ns = 250'000'000;
+        bool sudden_jump_while_active = false;
+        if (calibrated_ && !demo_ && zero_unwrap_period_deg_ > 0.) {
+            for (size_t i = 0; i < Dof; ++i) {
+                if (s.status[i] != 1) {
+                    if (axis_offline_since_[i] == 0) axis_offline_since_[i] = now;
+                    else if (now - axis_offline_since_[i] >= power_cycle_offline_ns)
+                        axis_unwrap_pending_[i] = true;
+                    continue;
+                }
+                axis_offline_since_[i] = 0;
+                bool need_unwrap = axis_unwrap_pending_[i];
+                if (!need_unwrap && has_last_raw_[i]) {
+                    const double jump = s.raw[i] - last_raw_[i];
+                    const double steps_f = jump / zero_unwrap_period_deg_;
+                    const int jump_k = static_cast<int>(std::llround(steps_f));
+                    const double residual = std::abs(jump - jump_k * zero_unwrap_period_deg_);
+                    // 单周期不可能靠人手瞬移 >= 85°；仅当跳变量落在 k×120° (±35°) 时判定为电机固件重启绕回。
+                    if (jump_k != 0 && std::abs(jump) >= 85. && residual <= 35.) {
+                        need_unwrap = true;
+                        if (control_.state().active) sudden_jump_while_active = true;
+                    }
+                }
+                if (need_unwrap) {
+                    const double center_deg = 0.5 * (lo_[i] + hi_[i]) * (180. / std::numbers::pi);
+                    const double raw_center = base_zero_[i] + center_deg / ratio_[i];
+                    const int k = static_cast<int>(std::llround((s.raw[i] - raw_center) / zero_unwrap_period_deg_));
+                    zero_unwrap_steps_[i] = k;
+                    zero_[i] = base_zero_[i] + k * zero_unwrap_period_deg_;
+                    axis_unwrap_pending_[i] = false;
+                }
+                last_raw_[i] = s.raw[i];
+                has_last_raw_[i] = true;
+            }
+        }
+        if (sudden_jump_while_active) {
+            disarm_feedback("电机断电重启 · 已自动 120° 纠偏并安全卸力", now);
+        }
+        if (calibrated_) {
+            for (size_t i = 0; i < Dof; ++i) {
+                if (s.status[i] != 1) continue;
+                s.encoder[i] = (s.raw[i] - zero_[i]) * ratio_[i] * (std::numbers::pi / 180.);
                 s.q[i] = std::clamp(s.encoder[i], lo_[i], hi_[i]);
             }
         }
+        s.zero_unwrap_steps = zero_unwrap_steps_;
         if (calibrated_ && std::all_of(s.status.begin(), s.status.end(), [](int v) { return v == 1; })) {
             try {
                 if (!have_pose_ || last_q_ != s.q) {
@@ -190,6 +255,7 @@ class NativeLoopT {
             } catch (const std::exception& e) { s.pose_error = e.what(); clear_target(); }
         } else clear_target();
 
+        const int64_t t_kin = ns_now();
         ForcePacketType frame{};
         if (link_.read_force(frame)) {
             if (frame[0] < static_cast<double>(start_time_)) frame[2] = 0.;
@@ -220,13 +286,20 @@ class NativeLoopT {
             }
             control_.missing(ns_now(), s.requested, reason);
         }
+        const int64_t t_step = ns_now();
         if (control_.state().need_release) release();
         if (control_.state().need_send) {
             std::array<float, 5 * Dof> batch{};
+            const auto& st = control_.state();
             for (int i = 0; i < int(Dof); ++i) {
                 if (disabled_mask_ & (1u << i)) continue;
-                batch[i * 5 + 2] = static_cast<float>(control_.state().motor_kd[i]);
-                batch[i * 5 + 4] = static_cast<float>(control_.state().motor[i]);
+                const double kp = st.motor_kp[i];
+                if (kp > 0.) {
+                    batch[i * 5 + 0] = static_cast<float>(zero_[i] + st.motor_target_rad[i] * (180. / std::numbers::pi) / ratio_[i]);
+                    batch[i * 5 + 1] = static_cast<float>(kp);
+                }
+                batch[i * 5 + 2] = static_cast<float>(st.motor_kd[i]);
+                batch[i * 5 + 4] = static_cast<float>(st.motor[i]);
             }
             const auto allowed = link_.if_permitted(intent_, [&] {
                 const auto& state = control_.state();
@@ -239,7 +312,16 @@ class NativeLoopT {
             // 命令锁暂时忙时跳过该次提交；旧批次仍仅活到原期限。
         }
         s.control = control_.state();
-        s.now = ns_now(); s.cycle_ms = (s.now - began) * 1e-6; s.skipped = skipped_;
+        s.now = ns_now(); s.cycle_ms = (s.now - began) * 1e-6;
+        if (s.cycle_ms > max_cycle_ms_) {
+            max_cycle_ms_ = s.cycle_ms;
+            char pbuf[160];
+            std::snprintf(pbuf, sizeof(pbuf), "raw=%.2f kin=%.2f step=%.2f send=%.2f",
+                          (t_raw - began) * 1e-6, (t_kin - t_raw) * 1e-6,
+                          (t_step - t_kin) * 1e-6, (s.now - t_step) * 1e-6);
+            max_cycle_phase_ = pbuf;
+        }
+        s.max_cycle_ms = max_cycle_ms_; s.max_cycle_phase = max_cycle_phase_; s.skipped = skipped_;
         DisplayPacketType display{};
         display[0] = static_cast<double>(s.now);
         display[1] = s.control.active;
@@ -283,23 +365,18 @@ class NativeLoopT {
     }
     void run() noexcept {
         try {
+            sched_param rt_param{};
+            rt_param.sched_priority = 10;
+            if (pthread_setschedparam(pthread_self(), SCHED_RR, &rt_param) != 0) {
+                (void)setpriority(PRIO_PROCESS, 0, -5);
+            }
             auto next = Clock::now();
             while (running_.load()) {
-                const auto loop_wake = Clock::now();
-                const auto wake_late_ms = std::chrono::duration<double, std::milli>(loop_wake - next).count();
                 tick(); next += Ns(period_);
                 const auto now = Clock::now();
-                const auto tick_ms = std::chrono::duration<double, std::milli>(now - loop_wake).count();
                 if (now > next) {
                     const auto missed = (now - next) / Ns(period_) + 1;
                     skipped_ += missed; next += missed * Ns(period_);
-                    if (missed >= 3) {
-                        std::fprintf(stderr,
-                                     "[LOOP_STALL] dof=%zu missed=%lld total_skipped=%lld wake_late_ms=%.2f tick_ms=%.2f active=%d\n",
-                                     Dof, static_cast<long long>(missed), static_cast<long long>(skipped_),
-                                     wake_late_ms, tick_ms, int(control_.state().active));
-                        std::fflush(stderr);
-                    }
                 }
                 service_expiring_batch(next);
                 std::this_thread::sleep_until(next);
@@ -315,10 +392,12 @@ class NativeLoopT {
 public:
     NativeLoopT(KinType& kin, const ControlType& control, LinkType& link, const std::string& port,
                 AxesType ratio, AxesType lo, AxesType hi, AxesType amplitude, int64_t period_ns,
-                uint32_t disabled_mask = 0, bool preserve_zero_on_reconnect = false)
+                uint32_t disabled_mask = 0, bool preserve_zero_on_reconnect = false,
+                double zero_unwrap_period_deg = 0.)
         : kin_(kin), control_(control), link_(link), ratio_(ratio), lo_(lo), hi_(hi), amplitude_(amplitude),
           period_(period_ns), disabled_mask_(disabled_mask),
           preserve_zero_on_reconnect_(preserve_zero_on_reconnect),
+          zero_unwrap_period_deg_(std::isfinite(zero_unwrap_period_deg) && zero_unwrap_period_deg > 0. ? zero_unwrap_period_deg : 0.),
           demo_(port.empty()), target_(link.target_size()) {
         if (period_ <= 0 || period_ > 100'000'000) throw std::invalid_argument("无效控制周期");
         for (size_t i = 0; i < Dof; ++i)
@@ -352,7 +431,16 @@ public:
         }
         zero_capture_ns_ = 0;
         calibrated_ = !requires_new_zero_ && !zero.empty();
-        if (calibrated_) std::copy(zero.begin(), zero.end(), zero_.begin());
+        zero_unwrap_steps_.fill(0);
+        has_last_raw_.fill(false);
+        axis_offline_since_.fill(0);
+        if (calibrated_) {
+            std::copy(zero.begin(), zero.end(), base_zero_.begin());
+            zero_ = base_zero_;
+            axis_unwrap_pending_.fill(!fresh_zero && !demo_ && zero_unwrap_period_deg_ > 0.);
+        } else {
+            axis_unwrap_pending_.fill(false);
+        }
         have_pose_ = false; last_force_ = {};
         start_time_ = ns_now(); running_ = true;
         worker_ = std::thread(&NativeLoopT::run, this);
@@ -410,11 +498,14 @@ public:
         for (const auto& s : batch) {
             nb::dict d;
             d["seq"] = s.seq; d["now"] = s.now; d["stamp"] = s.stamp; d["revision"] = s.scene;
-            d["cycle_ms"] = s.cycle_ms; d["missed_ticks"] = s.skipped; d["calibrated"] = s.calibrated;
+            d["cycle_ms"] = s.cycle_ms; d["max_cycle_ms"] = s.max_cycle_ms;
+            d["max_cycle_phase"] = s.max_cycle_phase;
+            d["missed_ticks"] = s.skipped; d["calibrated"] = s.calibrated;
             d["transport_online"] = s.transport_online; d["reconnect_count"] = s.reconnect_count;
             d["requires_new_zero"] = s.requires_new_zero;
             d["requested"] = s.requested; d["raw"] = s.raw; d["q"] = s.q; d["encoder"] = s.encoder;
             d["stamps"] = s.stamps; d["axis_status"] = s.status; d["current"] = s.current;
+            d["zero_unwrap_steps"] = s.zero_unwrap_steps;
             std::array<uint32_t, Dof> errors{};
             for (size_t i = 0; i < Dof; ++i) errors[i] = s.joints[i].error;
             d["errors"] = errors; d["force"] = s.force; d["feedback"] = nb::cast(s.control, nb::rv_policy::copy);
@@ -449,9 +540,9 @@ void bind_native_loop_for(nb::module_& m, const char* link_name, const char* loo
         .def("command", &Link::command)
         .def("command_demo_axes", &Link::command_demo_axes);
     nb::class_<Loop>(m, loop_name)
-        .def(nb::init<Kin&, const Ctrl&, Link&, const std::string&, Ax, Ax, Ax, Ax, int64_t, uint32_t, bool>(),
+        .def(nb::init<Kin&, const Ctrl&, Link&, const std::string&, Ax, Ax, Ax, Ax, int64_t, uint32_t, bool, double>(),
              "kin"_a, "control"_a, "link"_a, "port"_a, "ratio"_a, "lo"_a, "hi"_a, "amplitude"_a, "period_ns"_a,
-             "disabled_mask"_a = 0, "preserve_zero_on_reconnect"_a = false,
+             "disabled_mask"_a = 0, "preserve_zero_on_reconnect"_a = false, "zero_unwrap_period_deg"_a = 0.,
              nb::keep_alive<1, 2>(), nb::keep_alive<1, 4>())
         .def("start", &Loop::start, "zero"_a, "fresh_zero"_a = false)
         .def("stop", &Loop::stop, nb::call_guard<nb::gil_scoped_release>())

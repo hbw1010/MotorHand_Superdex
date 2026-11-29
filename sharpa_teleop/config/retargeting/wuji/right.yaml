@@ -1,0 +1,98 @@
+# 由 tune_pinch_opposition.py 优化：指腹法向对置(w_pad_oppose + w_dir)与柔顺无吸附对指闭合。
+geometry:
+  task_axis_scale:
+  - 0.94
+  - 0.930293
+  - 1.04
+  wrist_offset_m:
+  - -0.006
+  - -0.001203
+  - 0.015
+optimizer:
+  type: AdaptiveOptimizerAnalytical
+  urdf_path: ../../../assets/wuji-hand2/body/urdf/right_pad.urdf
+  link_naming:
+    prefix: r_
+    palm: wrist
+    fingers:
+    - thumb
+    - index_finger
+    - middle_finger
+    - ring_finger
+    - pinky
+    pip: '{finger}_pad_pip'
+    dip: '{finger}_pad_dip'
+    tip: '{finger}_pad_tip'
+    link1: '{finger}_proximal_abd'
+retarget:
+  huber_delta: 2.0
+  huber_delta_dir: 0.5
+  norm_delta: 0.35
+  w_pos: 3.5
+  w_dir: 10.0
+  w_full_hand: 2.0
+  scaling: 0.98
+  fixed_joints:
+    r_index_finger_mcp_abd: 0.0
+    r_middle_finger_mcp_abd: 0.0
+    r_ring_finger_mcp_abd: 0.0
+    r_pinky_mcp_abd: 0.0
+  allow_free_finger_aa: false
+  thumb_skip_pip: false
+  w_hyper: 1.0
+  soft_min: 0.0
+  w_couple: 0.1
+  couple_ratio: 0.7
+  lp_alpha: 0.2
+  segment_scaling:
+    thumb:
+    - 1.026767
+    - 1.014632
+    - 1.002368
+    index:
+    - 0.960016
+    - 0.995988
+    - 0.979051
+    middle:
+    - 0.901196
+    - 0.919301
+    - 0.911661
+    ring:
+    - 0.910049
+    - 0.941238
+    - 0.930501
+    pinky:
+    - 0.950555
+    - 1.02971
+    - 1.012706
+  pinch_thresholds:
+    index:
+      d1: 0.9
+      d2: 2.7
+    middle:
+      d1: 0.9
+      d2: 2.7
+    ring:
+      d1: 0.9
+      d2: 2.7
+    pinky:
+      d1: 0.9
+      d2: 2.7
+  pinch_weight_max: 0.65
+  w_tip_scale: 2.5
+  pinch_close_gain: 0.4
+  thumb_offset_cm:
+  - 0.2
+  - 0.1
+  - 0.0
+  mediapipe_rotation:
+    x: 0.0
+    y: 0.0
+    z: 0.0
+  wrist_offset_cm:
+  - 0.0
+  - 0.0
+  - 0.0
+  w_pad_oppose: 5.0
+wuji_glove:
+  device_name: glove

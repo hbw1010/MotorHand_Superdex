@@ -41,7 +41,7 @@ class HandRuntime12(HandRuntimeBase):
         )
         ratios = [axes[i + 1][1].sign * axes[i + 1][1].scale * cfg["torque_sign"][i] for i in range(self.spec.dof)]
         motor_limit = min(20.0, max(cfg["torque_limit_nm"])) * imp["torque_margin"]
-        return native.FeedbackControl12(
+        ctrl = native.FeedbackControl12(
             kernel,
             ratios,
             motor_limit,
@@ -52,6 +52,10 @@ class HandRuntime12(HandRuntimeBase):
             RETREAT_BLEND_START_RAD,
             RETREAT_BLEND_END_RAD,
         )
+        local_kp_scale = float(imp.get("local_kp_scale", 0.0))
+        if local_kp_scale > 0.0:
+            ctrl.set_local_impedance(local_kp_scale, float(imp.get("local_kp_max", 25.0)))
+        return ctrl
 
     def create_native_loop(self, kin, control, link, port, axes, *, disabled_mask: int = 0,
                            preserve_zero_on_reconnect: bool = False, config=None):
@@ -71,6 +75,7 @@ class HandRuntime12(HandRuntimeBase):
             round(1e9 / cfg["control_hz"]),
             disabled_mask,
             bool(preserve_zero_on_reconnect),
+            float(cfg.get("zero_unwrap_period_deg", 120.0)),
         )
 
     def create_grasp_physics(self, scene, actor, links, tree_indices, motor_indices, palm_index: int):

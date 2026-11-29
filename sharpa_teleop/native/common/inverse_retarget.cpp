@@ -479,6 +479,7 @@ InverseResultT<G> CommonInverseRetarget<N, G>::solve(const JointArray<N>& actual
 }
 
 template class CommonInverseRetarget<20, 12>;
+template class CommonInverseRetarget<20, 16>;
 template class CommonInverseRetarget<22, 12>;
 template class CommonInverseRetarget<22, 16>;
 }  // namespace motorhand::native

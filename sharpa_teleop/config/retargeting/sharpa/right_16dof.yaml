@@ -1,5 +1,4 @@
-# sharpa_teleop/tools/fit_16dof_retarget.py 针对 hand_motor_16dof_R 闭链模型联合拟合生成。
-# 16-DOF 模式释放全部 22 个 Sharpa 自由度（含四指 MCP_AA 侧摆），不修改 12-DOF right.yaml。
+# 由 tune_pinch_opposition.py 优化：指腹法向对置(w_pad_oppose + w_dir)与柔顺无吸附对指闭合。
 geometry:
   task_axis_scale:
   - 0.98
@@ -28,10 +27,10 @@ optimizer:
 retarget:
   huber_delta: 2.0
   huber_delta_dir: 0.5
-  norm_delta: 0.4
-  w_pos: 6.0
-  w_dir: 0.3
-  w_full_hand: 1.5
+  norm_delta: 0.45
+  w_pos: 3.8
+  w_dir: 9.0
+  w_full_hand: 2.0
   scaling: 1.06
   fixed_joints: {}
   thumb_skip_pip: true
@@ -63,18 +62,18 @@ retarget:
     - 1.203348
   pinch_thresholds:
     index:
-      d1: 1.6
-      d2: 3.6
+      d1: 0.8
+      d2: 2.9
     middle:
-      d1: 1.6
-      d2: 3.6
+      d1: 0.8
+      d2: 2.9
     ring:
-      d1: 1.6
-      d2: 3.6
+      d1: 0.8
+      d2: 2.9
     pinky:
-      d1: 1.6
-      d2: 3.6
-  pinch_weight_max: 0.92
+      d1: 0.8
+      d2: 2.9
+  pinch_weight_max: 0.7
   mediapipe_rotation:
     x: 0.0
     y: 0.0
@@ -88,5 +87,6 @@ retarget:
   - 0.05
   - 0.55
   w_tip_scale: 3.0
-  pinch_close_gain: 1.0
+  pinch_close_gain: 0.25
   allow_free_finger_aa: true
+  w_pad_oppose: 6.0

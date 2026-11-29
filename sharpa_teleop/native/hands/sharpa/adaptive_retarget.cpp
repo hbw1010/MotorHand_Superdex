@@ -1,5 +1,6 @@
 #include "adaptive_retarget.hpp"
 
+#include <Eigen/Geometry>
 #include <nlopt.h>
 #include <yaml-cpp/yaml.h>
 
@@ -44,7 +45,7 @@ struct AdaptiveRetarget::Impl {
     Kinematics kinematics;
     bool has_last = false, has_initial_hint = false;
     double delta, delta_dir, norm_delta, w_pos, w_dir, w_full, scaling;
-    double w_tip_scale = 1.0, pinch_close_gain = 0.0;
+    double w_tip_scale = 1.0, pinch_close_gain = 0.0, w_pad_oppose = 0.0;
     V3 thumb_offset_cm = V3::Zero();
     double w_hyper, soft_min, w_couple, couple_ratio;
     bool thumb_skip;
@@ -54,6 +55,7 @@ struct AdaptiveRetarget::Impl {
     std::array<V3, 5> target_tip{}, target_dir{};
     std::array<std::array<V3, 3>, 5> target_full{};
     std::array<double, 5> alpha{};
+    std::array<double, 4> pinch_s{};
     std::exception_ptr callback_error;
 
     Impl(const YAML::Node& ret, Vector lower_bounds, Vector upper_bounds,
@@ -69,9 +71,12 @@ struct AdaptiveRetarget::Impl {
             for (const int axis : {pip_q[i], dip_q[i]})
                 if (axis < 0 || axis >= dimension) throw std::invalid_argument("invalid retarget PIP/DIP axis");
         kinematics.wrist.jacobian_cm.setZero(3, dimension);
-        for (int i = 0; i < 5; ++i)
+        for (int i = 0; i < 5; ++i) {
             for (auto* point : {&kinematics.tip[i], &kinematics.pip[i], &kinematics.dip[i]})
                 point->jacobian_cm.setZero(3, dimension);
+            kinematics.tip_ang_jac[i].setZero(3, dimension);
+            kinematics.tip_pad_normal[i].setZero();
+        }
         delta = option<double>(ret, "huber_delta", 2.0);
         delta_dir = option<double>(ret, "huber_delta_dir", 0.5);
         norm_delta = option<double>(ret, "norm_delta", 0.04);
@@ -84,6 +89,9 @@ struct AdaptiveRetarget::Impl {
         pinch_close_gain = option<double>(ret, "pinch_close_gain", 0.0);
         if (!std::isfinite(pinch_close_gain) || pinch_close_gain < 0 || pinch_close_gain > 1)
             throw std::runtime_error("pinch_close_gain must be in [0, 1]");
+        w_pad_oppose = option<double>(ret, "w_pad_oppose", 0.0);
+        if (!std::isfinite(w_pad_oppose) || w_pad_oppose < 0)
+            throw std::runtime_error("w_pad_oppose must be non-negative");
         if (ret && ret["thumb_offset_cm"]) {
             const auto off = ret["thumb_offset_cm"].as<std::vector<double>>();
             if (off.size() != 3) throw std::runtime_error("thumb_offset_cm must have 3 elements");
@@ -177,6 +185,18 @@ struct AdaptiveRetarget::Impl {
             vector_loss(dp - wrist_p - target_full[i][1], dj - wrist_j, full_weight, delta);
             vector_loss(tp - wrist_p - target_full[i][2], tj - wrist_j, full_weight * w_tip_scale, delta);
         }
+        if (w_pad_oppose > 0.0 && kinematics.has_pad_normals) {
+            // 指腹法向对置约束：对指时促使拇指指腹法向与目标指腹法向相对，避免拇指尖顶向指侧。
+            const V3& n0 = kinematics.tip_pad_normal[0];
+            const J3& j0 = kinematics.tip_ang_jac[0];
+            for (int i = 1; i < 5; ++i) {
+                const double w = w_pad_oppose * pinch_s[i - 1];
+                if (w <= 0.0) continue;
+                const V3& ni = kinematics.tip_pad_normal[i];
+                total += w * (1.0 + n0.dot(ni));
+                gradient.noalias() += w * (j0.transpose() * n0.cross(ni) + kinematics.tip_ang_jac[i].transpose() * ni.cross(n0));
+            }
+        }
         if (has_last) {
             total += norm_delta * (q - last).squaredNorm();
             gradient += 2.0 * norm_delta * (q - last);
@@ -198,7 +218,7 @@ struct AdaptiveRetarget::Impl {
     Vector solve(const ModelPoints& p) {
         for (const auto& point : p)
             if (!point.allFinite()) throw std::invalid_argument("non-finite canonical point");
-        std::array<double, 4> pinch_s{};
+        pinch_s.fill(0.0);
         std::array<double, 4> pinch_u{};
         double s_max = 0.0;
         for (int i = 1; i < 5; ++i) {
@@ -208,7 +228,7 @@ struct AdaptiveRetarget::Impl {
             alpha[i] = std::min(t, pinch_weight_max);
             pinch_s[i-1] = s;
             s_max = std::max(s_max, s);
-            // C1 smoothstep 保证对指闭合过渡平滑且导数连续，补偿手套机械指环厚度间隙。
+            // C1 smoothstep 保证对指闭合过渡平滑且导数连续，轻度补偿手套指环间隙而不过度吸附。
             pinch_u[i-1] = pinch_close_gain * s;
         }
         alpha[0] = *std::max_element(alpha.begin() + 1, alpha.end());
@@ -222,7 +242,7 @@ struct AdaptiveRetarget::Impl {
         if (thumb_offset_cm.squaredNorm() > 0.0) {
             // 补偿手套与Sharpa大拇指根部结构高度/掌深差异，保证伸直手掌零位平整；进入对指区间后平滑淡出。
             const V3 faded = (1.0 - s_max) * thumb_offset_cm;
-            for (int j = 0; j < 3; ++j) target_full[0][j] += thumb_offset_cm;
+            for (int j = 0; j < 3; ++j) target_full[0][j] += faded;
             target_tip[0] += faded;
         }
         if (pinch_close_gain > 0.0) {

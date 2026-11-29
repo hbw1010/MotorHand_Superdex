@@ -31,8 +31,8 @@ struct ControlStateT {
     int64_t deadline = 0, submitted_until = 0;
     int interruption_count = 0, handoff_count = 0, loaded_count = 0, position_count = 0;
     double last_handoff_gap_ms = 0.;
-    std::string message = "仿真反馈预览 · 真机出力关闭", last_interruption;
-    AxesType nominal{}, motor{}, motor_kd{}, friction{}, sent{}, position{}, mapped_contact{}, frame_weight{}, dq{};
+    std::string message = "仿真反馈预览 · 真机出力关闭", last_interruption, last_trip_detail;
+    AxesType nominal{}, motor{}, motor_kp{}, motor_kd{}, motor_target_rad{}, friction{}, sent{}, position{}, mapped_contact{}, frame_weight{}, dq{};
     std::array<bool, Dof> gate{};
 };
 
@@ -64,6 +64,15 @@ public:
 
     const StateType& state() const { return state_; }
     int64_t ttl_ns() const { return ttl_; }
+
+    // 可选驱动侧 kHz 本地位置阻抗（Pos/Kp/Kd）：默认 kp_scale=0 保持纯力矩 MIT；
+    // 开启后在接触段下发有界本地 kp 与代理表面角，显著提升硬物体接触刚度与防抖效果。
+    void set_local_impedance(double kp_scale, double kp_max = 25.0) {
+        if (!std::isfinite(kp_scale) || kp_scale < 0. || !std::isfinite(kp_max) || kp_max < 0.)
+            throw std::invalid_argument("无效本地阻抗参数");
+        local_kp_scale_ = kp_scale;
+        local_kp_max_ = std::min(kp_max, 500.0);
+    }
 
     const StateType& stop(const std::string& reason = "力反馈关闭") {
         clear_planner();
@@ -104,18 +113,31 @@ public:
             revision_ = revision;
         }
         const int64_t stamp = *std::min_element(stamps.begin(), stamps.end());
+        auto record_timing = [&](const char* tag) {
+            char buf[192];
+            const double f0_ms = frame_stamp_valid(frame[0], now) ? (now - static_cast<int64_t>(frame[0])) * 1e-6 : -1.;
+            const double f1_ms = frame_stamp_valid(frame[1], now) ? (now - static_cast<int64_t>(frame[1])) * 1e-6 : -1.;
+            std::snprintf(buf, sizeof(buf),
+                          "%s motor=%.2fms f0=%.2fms f1=%.2fms ttl=%.0fms tick=%.2fms",
+                          tag, (now - stamp) * 1e-6, f0_ms, f1_ms, ttl_ * 1e-6,
+                          last_tick_ ? (now - last_tick_) * 1e-6 : -1.);
+            state_.last_trip_detail = buf;
+        };
         if (!finite(q) || !finite(encoder) || !fresh(stamp, now) ||
             *std::max_element(stamps.begin(), stamps.end()) > now) {
+            if (state_.active && state_.valid_sent) record_timing("enc");
             interrupt("编码器采集样本过期或不可用");
             return state_;
         }
         // double 时间戳来自原共享帧，只在已有可表示的单调时钟范围内转为 int64。
         if (frame[2] != 1. || frame.back() != static_cast<double>(revision) ||
             !frame_stamp_valid(frame[1], now) || !fresh(static_cast<int64_t>(frame[1]), now)) {
+            if (state_.active && state_.valid_sent) record_timing("sim");
             interrupt("仿真接触帧过期或不可用");
             return state_;
         }
         if (!frame_stamp_valid(frame[0], now) || !fresh(static_cast<int64_t>(frame[0]), now)) {
+            if (state_.active && state_.valid_sent) record_timing("f0");
             interrupt("仿真使用的编码器样本过期");
             return state_;
         }
@@ -143,12 +165,13 @@ public:
         }
         if (state_.active && state_.submitted_until > 0 && now >= state_.submitted_until && state_.valid_sent) {
             // 看门狗可能已卸力；新物理帧不能自动重启原来的负载。
-            std::fprintf(stderr,
-                         "[FB_TRIP] reason=mit_expired over_ms=%.2f motor_age_ms=%.2f f0_age_ms=%.2f f1_age_ms=%.2f last_tick_ms=%.2f\n",
-                         (now - state_.submitted_until) * 1e-6, (now - stamp) * 1e-6,
-                         (now - static_cast<int64_t>(frame[0])) * 1e-6, (now - simulated) * 1e-6,
-                         last_tick_ ? (now - last_tick_) * 1e-6 : -1.);
-            std::fflush(stderr);
+            char buf[160];
+            std::snprintf(buf, sizeof(buf),
+                          "over=%.2fms motor=%.2fms f0=%.2fms f1=%.2fms tick=%.2fms",
+                          (now - state_.submitted_until) * 1e-6, (now - stamp) * 1e-6,
+                          (now - static_cast<int64_t>(frame[0])) * 1e-6, (now - simulated) * 1e-6,
+                          last_tick_ ? (now - last_tick_) * 1e-6 : -1.);
+            state_.last_trip_detail = buf;
             interrupt("上一批 MIT 指令已到期");
             return state_;
         }
@@ -185,8 +208,33 @@ public:
         state_.valid_nominal = true;
         if (state_.active) {
             for (size_t i = 0; i < Dof; ++i) {
-                state_.motor[i] = std::clamp(state_.nominal[i] * ratio_[i], -motor_limit_, motor_limit_);
-                state_.motor_kd[i] = std::clamp(kernel_.damping()[i] * ratio_[i] * ratio_[i], 0., 0.28);
+                const double base_tor = std::clamp(state_.nominal[i] * ratio_[i], -motor_limit_, motor_limit_);
+                const double base_kd = std::clamp(kernel_.damping()[i] * ratio_[i] * ratio_[i], 0., 0.28);
+                double kp_out = 0.;
+                double target_out = 0.;
+                double tor_out = base_tor;
+                // 仅在有效接触门控、非快速回撤且启用本地位置阻抗时开启驱动器本地 Kp，
+                // 并从前馈力矩中扣除当前瞬时弹簧偏置，保证瞬时合力与规划一致。
+                if (local_kp_scale_ > 0. && local_kp_max_ > 0. && state_.gate[i] && state_.frame_weight[i] > 0.8 &&
+                    std::abs(base_tor) > 0.05) {
+                    const double sign_r = std::copysign(1., reaction[i]);
+                    const double retreat_speed = std::max(0., sign_r * state_.dq[i]);
+                    if (retreat_speed < 0.08) {
+                        const double r2 = ratio_[i] * ratio_[i];
+                        const double kp_cand = std::clamp(local_kp_scale_ * r2 * state_.frame_weight[i], 0., local_kp_max_);
+                        const double proxy_err = std::clamp(sim[i] - q[i], -0.15, 0.15);
+                        const double spring_tor = kp_cand * (proxy_err / ratio_[i]);
+                        if (spring_tor * base_tor >= 0.) {
+                            kp_out = kp_cand;
+                            target_out = q[i] + proxy_err;
+                            tor_out = std::clamp(base_tor - spring_tor, -motor_limit_, motor_limit_);
+                        }
+                    }
+                }
+                state_.motor[i] = tor_out;
+                state_.motor_kp[i] = kp_out;
+                state_.motor_kd[i] = base_kd;
+                state_.motor_target_rad[i] = target_out;
             }
             state_.deadline = oldest + ttl_;
             state_.need_send = true;
@@ -221,7 +269,7 @@ private:
     void clear_planner() {
         kernel_.reset();
         state_.valid_nominal = state_.valid_sent = state_.need_send = false;
-        state_.nominal = state_.motor = state_.motor_kd = state_.friction = state_.sent = state_.position = state_.mapped_contact = state_.dq = {};
+        state_.nominal = state_.motor = state_.motor_kp = state_.motor_kd = state_.motor_target_rad = state_.friction = state_.sent = state_.position = state_.mapped_contact = state_.dq = {};
         state_.gate.fill(false);
         state_.frame_weight.fill(1.);
         state_.loaded_count = state_.position_count = 0;
@@ -273,6 +321,7 @@ private:
     double motor_limit_;
     int64_t ttl_, period_;
     double ramp_s_, velocity_hz_, retreat_start_, retreat_end_;
+    double local_kp_scale_ = 0., local_kp_max_ = 25.;
     StateType state_;
     int64_t started_ = 0, ready_since_ = 0, last_tick_ = 0, last_frame_ = 0;
     int64_t revision_ = 0;

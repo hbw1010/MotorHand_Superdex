@@ -80,15 +80,15 @@ public:
 
 private:
     struct Page {
-        static constexpr uint32_t abi_version = 6;
+        static constexpr uint32_t abi_version = 7;
         uint32_t version{abi_version}, tree_size{}, dof_count{uint32_t(Dof)};
         pthread_mutex_t intent_lock{};
         Intent intent;
         Latest<1 + max_tree_size + Dof> target;
         Latest<force_size> force;
         alignas(4) std::atomic<uint32_t> force_notice{};
-        // 100 Hz 控制，16 项可覆盖一条 100 ms 指令的完整有效窗口。
-        std::array<Latest<display_size>, 16> display;
+        // 100 Hz 控制，32 项可完整覆盖 200 ms TTL 窗口。
+        std::array<Latest<display_size>, 32> display;
         std::atomic<uint64_t> display_count{};
     };
     Page* page_{};

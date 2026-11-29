@@ -61,3 +61,56 @@ foreach(pair IN ITEMS "model" "device" "feedback" "simulation" "entry" "motion" 
   set_tests_properties(sharpa_${pair}_native_test PROPERTIES WORKING_DIRECTORY "${SHARPA_ROOT}" TIMEOUT 60)
 endforeach()
 set_tests_properties(sharpa_inverse_native_test PROPERTIES WORKING_DIRECTORY "${SUPERDEX_ROOT}")
+
+# 并列构建 WujiHand2 (20-DOF) 原生控制程序与回归单测（共用 common/ 控制核与 12/16-DOF 手套驱动）
+option(MOTORHAND_WUJI_HARDWARE "启用WujiHand2官方C SDK" ON)
+set(WUJI_SDK_ROOT "${SHARPA_ROOT}/.cache/hardware-sdk/wuji/2026.8.31" CACHE PATH "Wuji C SDK 2026.8.31")
+add_library(wuji_control_core STATIC
+  "${CONTROL_ROOT}/common/driver_impedance.cpp" "${CONTROL_ROOT}/common/force_jacobian.cpp"
+  "${CONTROL_ROOT}/common/glove_output.cpp" "${CONTROL_ROOT}/common/inverse_retarget.cpp"
+  "${CONTROL_ROOT}/common/inverse_worker.cpp" "${CONTROL_ROOT}/common/jacobian_worker.cpp"
+  "${CONTROL_ROOT}/common/session.cpp" "${CONTROL_ROOT}/ve33_model.cpp" "${CONTROL_ROOT}/playback_control.cpp"
+  "${CONTROL_ROOT}/encos_driver.cpp" "${CONTROL_ROOT}/simulation/fake_glove.cpp"
+  "${CONTROL_ROOT}/simulation/wuji_device.cpp"
+  "${CONTROL_ROOT}/hands/wuji/wuji_retarget.cpp"
+  "${CONTROL_ROOT}/hands/wuji/wuji_device.cpp"
+  "${CONTROL_ROOT}/hands/wuji/wuji_identity.cpp"
+  "${CONTROL_ROOT}/hands/wuji/feedback.cpp"
+  "${CONTROL_ROOT}/hands/wuji/transport/real_hand.cpp"
+  "${CONTROL_ROOT}/hands/wuji/transport/sdk_transport.cpp")
+target_include_directories(wuji_control_core PUBLIC
+  "${CONTROL_ROOT}"
+  "${CONTROL_ROOT}/hands/wuji/transport"
+  "${MUJOCO_ROOT}/include"
+  "${SUPERDEX_ROOT}/hardware/encos_g4_gateway_12dof/vendor/include"
+  "${SUPERDEX_ROOT}/hardware/encos_g4_gateway_16dof/vendor/include")
+target_link_libraries(wuji_control_core PUBLIC
+  Eigen3::Eigen NLopt::nlopt pinocchio::pinocchio_default pinocchio::pinocchio_parsers
+  tinyxml2::tinyxml2 yaml-cpp::yaml-cpp nlohmann_json::nlohmann_json
+  Threads::Threads "${MUJOCO_LIBRARY}")
+set(WUJI_RPATH "${MUJOCO_ROOT};${WUJI_SDK_ROOT}/lib;${SHARPA_ROOT}/.pixi/envs/default/lib")
+if(MOTORHAND_WUJI_HARDWARE)
+  if(NOT EXISTS "${WUJI_SDK_ROOT}/include/wuji_sdk.h" OR NOT EXISTS "${WUJI_SDK_ROOT}/lib/libwuji_sdk_c.so")
+    message(FATAL_ERROR "缺少 WujiHand2 C SDK 2026.8.31: ${WUJI_SDK_ROOT}")
+  endif()
+  find_library(WUJI_UDEV_LIBRARY NAMES udev libudev.so.1
+    PATHS "/lib/${CMAKE_HOST_SYSTEM_PROCESSOR}-linux-gnu" "/usr/lib/${CMAKE_HOST_SYSTEM_PROCESSOR}-linux-gnu"
+    NO_CMAKE_FIND_ROOT_PATH REQUIRED)
+  target_include_directories(wuji_control_core PRIVATE "${WUJI_SDK_ROOT}/include")
+  target_link_libraries(wuji_control_core PUBLIC "${WUJI_SDK_ROOT}/lib/libwuji_sdk_c.so" "${WUJI_UDEV_LIBRARY}")
+endif()
+add_executable(motorhand_wuji "${CONTROL_ROOT}/hands/wuji/main.cpp")
+target_compile_definitions(motorhand_wuji PRIVATE MOTORHAND_PROJECT_ROOT="${SHARPA_ROOT}")
+target_link_libraries(motorhand_wuji PRIVATE wuji_control_core)
+set_target_properties(motorhand_wuji PROPERTIES BUILD_RPATH "${WUJI_RPATH}" INSTALL_RPATH "${WUJI_RPATH}")
+add_executable(wuji_retarget_probe "${CONTROL_ROOT}/hands/wuji/retarget_probe.cpp")
+target_compile_definitions(wuji_retarget_probe PRIVATE MOTORHAND_PROJECT_ROOT="${SHARPA_ROOT}")
+target_link_libraries(wuji_retarget_probe PRIVATE wuji_control_core)
+set_target_properties(wuji_retarget_probe PROPERTIES BUILD_RPATH "${WUJI_RPATH}" INSTALL_RPATH "${WUJI_RPATH}")
+add_executable(wuji_16dof_native_test "${SHARPA_ROOT}/tests/test_wuji_16dof_native.cpp")
+target_link_libraries(wuji_16dof_native_test PRIVATE wuji_control_core)
+target_compile_options(wuji_16dof_native_test PRIVATE -UNDEBUG)
+target_include_directories(wuji_16dof_native_test PRIVATE "${CONTROL_ROOT}")
+set_target_properties(wuji_16dof_native_test PROPERTIES BUILD_RPATH "${WUJI_RPATH}")
+add_test(NAME wuji_16dof_native_test COMMAND wuji_16dof_native_test)
+set_tests_properties(wuji_16dof_native_test PROPERTIES WORKING_DIRECTORY "${SHARPA_ROOT}" TIMEOUT 60)

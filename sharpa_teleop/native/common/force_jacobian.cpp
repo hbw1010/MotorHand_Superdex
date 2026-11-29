@@ -97,6 +97,7 @@ std::vector<double> CommonForceJacobianColumns<N, G>::compute_centre(const Glove
 }
 
 template class CommonForceJacobianColumns<20, 12>;
+template class CommonForceJacobianColumns<20, 16>;
 template class CommonForceJacobianColumns<22, 12>;
 template class CommonForceJacobianColumns<22, 16>;
 }  // namespace motorhand::native

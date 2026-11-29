@@ -1,10 +1,21 @@
 const taskButtons = Array.from(document.querySelectorAll('#task-tabs [data-task]'));
 const handModelButtons = Array.from(document.querySelectorAll('#hand-model-tabs [data-hand-model]'));
+const robotButtons = Array.from(document.querySelectorAll('#robot-tabs [data-robot]'));
 const taskSwitchStatus = document.querySelector('#task-switch-status');
 const statusText = document.querySelector('#sharpa-status-text');
 const badges = document.querySelector('#sharpa-badges');
 const msgEl = document.querySelector('#sharpa-message');
 const gloveHeading = document.querySelector('#sharpa-glove-heading');
+const realHeading = document.querySelector('#sharpa-real-heading');
+const handOptRight = document.querySelector('#sharpa-hand-opt-right');
+const handOptLeft = document.querySelector('#sharpa-hand-opt-left');
+const simTeleopOpt = document.querySelector('#sharpa-sim-teleop-opt');
+const dataTargetRealOpt = document.querySelector('#sharpa-data-target-real');
+const recordHint = document.querySelector('#sharpa-record-hint');
+const jointsHeading = document.querySelector('#sharpa-joints-heading');
+const jointsColName = document.querySelector('#sharpa-joints-col-name');
+const jointsColLoad = document.querySelector('#sharpa-joints-col-load');
+const logsHeading = document.querySelector('#sharpa-logs-heading');
 const demoAxesCard = document.querySelector('#sharpa-demo-axes-card');
 const demoAxesTitle = document.querySelector('#sharpa-demo-axes-title');
 const demoAxesMode = document.querySelector('#sharpa-demo-axes-mode');
@@ -52,6 +63,8 @@ let sharpaBusy = false;
 let switchingToTask = null;
 let loadedHandModel = null;
 let switchingToHandModel = null;
+let currentRobot = 'sharpa';
+let lastRenderedRobot = null;
 let lastState = null;
 let knownRecKey = '';
 let configApplied = false;
@@ -60,6 +73,72 @@ let demoAxesDof = 0;
 let demoAxisInputs = [];
 let demoAxesValues = [];
 let demoAxesSendTimer = 0;
+
+const ROBOT_UI = {
+  sharpa: {
+    label: 'Sharpa WaveSE (22-DOF)',
+    shortLabel: 'Sharpa WaveSE',
+    dof: 22,
+    binary: 'motorhand_sharpa',
+    rightLabel: '右手 (WaveSE-R-01)',
+    leftLabel: '左手 (WaveSE-L-01)',
+    defaultFirmware: '3.0.10',
+    serialPlaceholder: '点击「发现真机」或输入 SN',
+    fwPlaceholder: '3.0.10',
+    sdkBadge: 'Sharpa SDK 5.0.11 已就绪',
+    hasClearLatch: true,
+    serialRequired: true,
+    discoverHint: '未发现 Sharpa WaveSE 真机（请检查网线/供电，或点击右侧「启动仿真」测试）。',
+  },
+  wuji: {
+    label: 'WujiHand2 (20-DOF)',
+    shortLabel: 'WujiHand2',
+    dof: 20,
+    binary: 'motorhand_wuji',
+    rightLabel: '右手 (WujiHand2-R)',
+    leftLabel: '左手 (WujiHand2-L)',
+    defaultFirmware: '',
+    serialPlaceholder: '留空自动选单台 USB 设备，或手输 SN',
+    fwPlaceholder: '留空自动识别固件',
+    sdkBadge: 'WujiHand2 SDK 已就绪',
+    hasClearLatch: false,
+    serialRequired: false,
+    discoverHint: '未发现 WujiHand2 真机（请检查 USB 连接/供电，或点击右侧「启动仿真」测试）。',
+  },
+};
+
+function getRobotUi(robot) {
+  return ROBOT_UI[robot === 'wuji' ? 'wuji' : 'sharpa'];
+}
+
+function applyRobotUi(robot, {resetInputs = false} = {}) {
+  const r = robot === 'wuji' ? 'wuji' : 'sharpa';
+  const ui = getRobotUi(r);
+  currentRobot = r;
+  for (const b of robotButtons) {
+    b.setAttribute('aria-pressed', String(b.dataset.robot === r));
+  }
+  if (realHeading) realHeading.textContent = `${ui.shortLabel} 真机控制`;
+  if (handOptRight) handOptRight.textContent = ui.rightLabel;
+  if (handOptLeft) handOptLeft.textContent = ui.leftLabel;
+  if (simTeleopOpt) simTeleopOpt.textContent = `虚拟 ${ui.shortLabel} + 真实手套控制 (sim-teleop)`;
+  if (dataTargetRealOpt) dataTargetRealOpt.textContent = `${ui.shortLabel} 真机`;
+  if (jointsHeading) jointsHeading.textContent = `${ui.shortLabel} ${ui.dof} 轴实时姿态与受力反馈`;
+  if (jointsColName) jointsColName.textContent = `${ui.shortLabel} 关节`;
+  if (logsHeading) logsHeading.textContent = `运行日志（${ui.binary}）`;
+  if (recordHint) {
+    recordHint.innerHTML = `操作流程：先点 <strong>数据录制</strong> 录下 ${ui.dof} 轴动作 → 停机保存 → 选择轨迹点 <strong>数据回放</strong>（回放期手套 MIT 位置跟随 <code>kp=45</code> 同步姿态）→ 随时点 <strong>人手接管 ${ui.shortLabel}</strong>（或按 <strong>Space</strong>）无缝切入人手主导 + 位置阻抗力反馈，再按恢复回放。`;
+  }
+  if (btnClearLatch) btnClearLatch.hidden = !ui.hasClearLatch;
+  serialInput.placeholder = ui.serialPlaceholder;
+  fwInput.placeholder = ui.fwPlaceholder;
+  if (resetInputs) {
+    serialInput.value = '';
+    fwInput.value = ui.defaultFirmware;
+    jointsBody.replaceChildren();
+    knownRecKey = '';
+  }
+}
 
 const JOINT_LABELS = {
   thumb_cmc_flex: '拇指腕掌屈伸', thumb_cmc_abd: '拇指腕掌外展', thumb_mcp: '拇指掌指', thumb_ip: '拇指指间',
@@ -99,18 +178,20 @@ function applyDefaults(cfg) {
   if (typeof cfg.sim_with_object_default === 'boolean') withObjChk.checked = cfg.sim_with_object_default;
 }
 
-function updateRecordings(recordings) {
+function updateRecordings(recordings, robot = 'sharpa') {
   if (!Array.isArray(recordings)) return;
-  const key = recordings.map(r => `${r.name}:${r.size_kb}`).join('|');
+  const filtered = recordings.filter(r => !r.robot || r.robot === robot);
+  const key = `${robot}|` + filtered.map(r => `${r.name}:${r.size_kb}`).join('|');
   if (key === knownRecKey) return;
   knownRecKey = key;
   const prev = trajSel.value;
   trajSel.replaceChildren();
-  if (!recordings.length) {
-    trajSel.append(new Option('（暂无已录制轨迹）', ''));
+  const ui = getRobotUi(robot);
+  if (!filtered.length) {
+    trajSel.append(new Option(`（暂无 ${ui.shortLabel} 已录制轨迹）`, ''));
     return;
   }
-  for (const r of recordings) {
+  for (const r of filtered) {
     trajSel.append(new Option(`${r.name} (${r.size_kb} KB · ${r.mtime})`, r.path));
   }
   if (prev && [...trajSel.options].some(o => o.value === prev)) trajSel.value = prev;
@@ -119,13 +200,27 @@ function updateRecordings(recordings) {
 function render(s) {
   if (!s) return;
   lastState = s;
+  const robot = s.robot === 'wuji' ? 'wuji' : 'sharpa';
+  const ui = getRobotUi(robot);
+  if (lastRenderedRobot !== robot) {
+    applyRobotUi(robot, {resetInputs: lastRenderedRobot !== null});
+    lastRenderedRobot = robot;
+  }
   applyDefaults(s.web_config);
+  if (robot === 'wuji' && fwInput.value === '3.0.10') {
+    fwInput.value = '';
+  }
   const running = Boolean(s.running);
   const runningSim = Boolean(s.running_simulated);
   const frame = s.frame;
 
+  for (const b of robotButtons) {
+    b.setAttribute('aria-pressed', String(b.dataset.robot === robot));
+    b.disabled = sharpaBusy || Boolean(switchingToTask) || Boolean(switchingToHandModel);
+  }
+
   if (running) {
-    const kind = runningSim ? '【离线仿真】' : '【Sharpa 真机】';
+    const kind = runningSim ? `【${ui.shortLabel} 离线仿真】` : `【${ui.shortLabel} 真机】`;
     const role = s.can_takeover ? (s.takeover ? '人手实时接管中' : '数据回放中') : s.mode;
     const recTag = s.active_output ? ' · 正在录制' : '';
     statusText.textContent = `${kind}${role}${recTag}（PID ${s.pid}）`;
@@ -134,20 +229,23 @@ function render(s) {
     statusText.textContent = `已停止 · ${s.last_error}`;
     statusText.style.color = '#f6a497';
   } else {
-    statusText.textContent = s.binary_ready ? '待命 · 可选择启动离线仿真、启动真机或数据录制/回放' : '缺少 motorhand_sharpa 编译产物';
+    statusText.textContent = s.binary_ready
+      ? `待命 (${ui.label}) · 可选择启动离线仿真、启动真机或数据录制/回放`
+      : `缺少 ${ui.binary} 编译产物`;
     statusText.style.color = s.binary_ready ? '#a6bfce' : '#f6a497';
   }
 
   const modelId = s.hand_model || '12dof';
   const dof = s.dof || 12;
   const items = [];
-  items.push(makeBadge(modelId === '16dof' ? '型号: 16-DOF (Sharpa 全 22 轴自由)' : '型号: 12-DOF (VE40)', 'ok'));
-  items.push(makeBadge(s.binary_ready ? 'Sharpa SDK 5.0.11 已就绪' : '未编译真机二进制', s.binary_ready ? 'ok' : 'err'));
+  items.push(makeBadge(`灵巧手: ${ui.label}`, 'ok'));
+  items.push(makeBadge(modelId === '16dof' ? `手套: 16-DOF (${ui.shortLabel} 全 ${ui.dof} 轴自由)` : '手套: 12-DOF (VE40)', 'ok'));
+  items.push(makeBadge(s.binary_ready ? ui.sdkBadge : `未编译 ${ui.binary}`, s.binary_ready ? 'ok' : 'err'));
   items.push(makeBadge(s.glove_port ? `手套串口 ${s.glove_port.split('/').pop()}` : '手套：演示/无串口', s.glove_port ? 'ok' : 'warn'));
   if (frame) {
     items.push(makeBadge(frame.simulated ? '当前：离线仿真' : `当前：真机 ${frame.serial || ''}`, frame.simulated ? 'warn' : 'ok'));
-    items.push(makeBadge(frame.enabled ? 'Sharpa 已使能' : 'Sharpa 未使能', frame.enabled ? 'ok' : 'warn'));
-    if (frame.fault) items.push(makeBadge(`Sharpa 故障 ${frame.fault}`, 'err'));
+    items.push(makeBadge(frame.enabled ? `${ui.shortLabel} 已使能` : `${ui.shortLabel} 未使能`, frame.enabled ? 'ok' : 'warn'));
+    if (frame.fault) items.push(makeBadge(`${ui.shortLabel} 故障 ${frame.fault}`, 'err'));
     if (frame.feedback_mode) {
       const fbLabel = frame.feedback_mode === 'driver-impedance' ? '位置阻抗(Pos/Kp/Kd)'
         : frame.feedback_mode === 'torque' ? '纯力矩前馈' : '力反馈关闭';
@@ -170,7 +268,7 @@ function render(s) {
   }
   renderDemoAxes(s);
 
-  updateRecordings(s.recordings);
+  updateRecordings(s.recordings, robot);
   if (s.discovered_devices?.length && !serialInput.value) {
     serialInput.value = s.discovered_devices[0].serial || '';
   }
@@ -178,10 +276,11 @@ function render(s) {
   // 真机按钮：即使仿真正在运行，也允许直接点「启动真机」一键停仿真切入真机！
   const allowStartReal = !sharpaBusy && s.binary_ready && (!running || runningSim);
   btnDiscover.disabled = sharpaBusy || running || !s.binary_ready;
-  btnClearLatch.disabled = sharpaBusy || running || !s.binary_ready;
+  btnClearLatch.hidden = !ui.hasClearLatch;
+  btnClearLatch.disabled = sharpaBusy || running || !s.binary_ready || !ui.hasClearLatch;
   btnInspect.disabled = sharpaBusy || running || !s.binary_ready;
   btnStartReal.disabled = !allowStartReal;
-  btnStartReal.textContent = runningSim ? '停止仿真并启动真机' : '启动真机';
+  btnStartReal.textContent = runningSim ? `停止仿真并启动 ${ui.shortLabel} 真机` : `启动 ${ui.shortLabel} 真机`;
 
   // 仿真按钮 & 仿真启动后的真机切换按钮
   btnStartSim.disabled = sharpaBusy || running || !s.sim_binary_ready;
@@ -203,8 +302,14 @@ function render(s) {
   takeoverBtn.disabled = sharpaBusy || !canTakeover;
   takeoverBtn.dataset.active = taken ? 'yes' : 'no';
   takeoverBtn.textContent = !canTakeover
-    ? '人手接管 Sharpa（回放中可用）'
-    : taken ? '接管中 · 点击恢复回放 (Space)' : '人手接管 Sharpa (Space)';
+    ? `人手接管 ${ui.shortLabel}（回放中可用）`
+    : taken ? '接管中 · 点击恢复回放 (Space)' : `人手接管 ${ui.shortLabel} (Space)`;
+
+  const isAmpere = frame?.load_unit === 'ampere';
+  if (jointsColLoad) {
+    jointsColLoad.textContent = isAmpere ? '负载电流 A' : '负载力矩 N·m';
+  }
+  const loadFullScale = isAmpere ? 1.0 : 0.5;
 
   if (frame && Array.isArray(frame.joint_names)) {
     const pos = frame.position_rad || [];
@@ -214,7 +319,7 @@ function render(s) {
     const trs = frame.joint_names.map((name, idx) => {
       const tr = document.createElement('tr');
       const load = Number.isFinite(loads[idx]) ? loads[idx] : null;
-      const pct = load === null ? 0 : Math.min(100, Math.abs(load) / 0.5 * 100);
+      const pct = load === null ? 0 : Math.min(100, Math.abs(load) / loadFullScale * 100);
       const tdIdx = document.createElement('td'); tdIdx.textContent = String(idx + 1);
       const tdName = document.createElement('td'); tdName.textContent = name;
       const tdPos = document.createElement('td'); tdPos.textContent = fmt(pos[idx], 3);
@@ -269,7 +374,7 @@ function render(s) {
   }
 
   if (Array.isArray(s.logs)) {
-    logsPre.textContent = s.logs.length ? s.logs.join('\n') : '尚未启动 Sharpa 会话。';
+    logsPre.textContent = s.logs.length ? s.logs.join('\n') : `尚未启动 ${ui.shortLabel} 会话。`;
     logsPre.scrollTop = logsPre.scrollHeight;
   }
 }
@@ -325,10 +430,11 @@ function renderDemoAxes(s) {
   const canDrive = Boolean(s.running && s.running_simulated && (s.mode === 'sim' || s.mode === 'takeover'));
   demoAxesCard.hidden = !canDrive;
   if (!canDrive) return;
+  const ui = getRobotUi(s.robot || currentRobot);
   if (demoAxesTitle) {
     demoAxesTitle.textContent = dof === 16
-      ? '全 16 轴交互仿真控制（含 J13–J16 四指侧摆 → 驱动 Sharpa 全 22 轴）'
-      : '全 12 轴交互仿真控制（假手套测试）';
+      ? `全 16 轴交互仿真控制（含 J13–J16 四指侧摆 → 驱动 ${ui.shortLabel} 全 ${ui.dof} 轴）`
+      : `全 12 轴交互仿真控制（假手套测试 · ${ui.shortLabel}）`;
   }
   if (demoAxesMode) {
     demoAxesMode.textContent = s.demo_axes_active ? '手动全轴控制中' : '自动演示波形中';
@@ -417,6 +523,7 @@ async function postSharpa(payload) {
 }
 
 async function startRealHardware({recordOutput = false} = {}) {
+  const ui = getRobotUi(currentRobot);
   const mode = realModeSel.value;
   const execute = Boolean(executeChk.checked);
   if (!execute) {
@@ -424,12 +531,13 @@ async function startRealHardware({recordOutput = false} = {}) {
     return;
   }
   const switching = Boolean(lastState?.running_simulated);
-  const title = switching ? '停止当前离线仿真并启动 Sharpa 真机' : '启动 Sharpa 真机';
-  if (!confirm(`即将${title}（模式：${mode}，SN：${serialInput.value || '未填'}${recordOutput ? '，同时录制轨迹' : ''}）。\n请确认机械手与手套周围安全，随时可按 Esc 或点击红色按钮安全停机。`)) {
+  const title = switching ? `停止当前离线仿真并启动 ${ui.shortLabel} 真机` : `启动 ${ui.shortLabel} 真机`;
+  if (!confirm(`即将${title}（模式：${mode}，SN：${serialInput.value || (ui.serialRequired ? '未填' : '自动识别')}${recordOutput ? '，同时录制轨迹' : ''}）。\n请确认机械手与手套周围安全，随时可按 Esc 或点击红色按钮安全停机。`)) {
     return;
   }
   await postSharpa({
     action: 'start',
+    robot: currentRobot,
     mode,
     hand: handSel.value,
     serial: serialInput.value,
@@ -454,6 +562,7 @@ async function startSimulation({recordOutput = false} = {}) {
   }
   await postSharpa({
     action: 'start',
+    robot: currentRobot,
     mode,
     hand: handSel.value,
     hardness: Number(hardnessInput.value),
@@ -582,18 +691,33 @@ hardnessInput.addEventListener('input', () => {
 });
 btnRefreshRec.addEventListener('click', () => postSharpa({action: 'refresh'}));
 
+for (const btn of robotButtons) {
+  btn.addEventListener('click', async () => {
+    const target = btn.dataset.robot;
+    if (!target || target === currentRobot || sharpaBusy || switchingToTask || switchingToHandModel) return;
+    const ui = getRobotUi(target);
+    msgEl.textContent = `正在切换目标灵巧手至 ${ui.label}（重载 3D 与驱动链路）…`;
+    const data = await postSharpa({action: 'set_robot', robot: target});
+    if (data?.ok) {
+      msgEl.textContent = `已切换至 ${ui.label}。`;
+    }
+  });
+}
+
 btnDiscover.addEventListener('click', async () => {
-  msgEl.textContent = '正在扫描 Sharpa 真机…';
-  const data = await postSharpa({action: 'discover'});
+  const ui = getRobotUi(currentRobot);
+  msgEl.textContent = `正在扫描 ${ui.shortLabel} 真机…`;
+  const data = await postSharpa({action: 'discover', robot: currentRobot});
   if (data?.devices) {
     if (data.devices.length) {
       const d = data.devices[0];
       serialInput.value = d.serial || '';
       if (d.hand === 'left' || d.hand === 'right') handSel.value = d.hand;
       if (d.firmware) fwInput.value = d.firmware;
-      msgEl.textContent = `已发现 ${data.devices.length} 台真机：${d.serial} (${d.pn || ''} · 固件 ${d.firmware || ''})`;
+      const metaParts = [d.pn, d.firmware ? `固件 ${d.firmware}` : ''].filter(Boolean).join(' · ');
+      msgEl.textContent = `已发现 ${data.devices.length} 台 ${ui.shortLabel} 真机：${d.serial}${metaParts ? ` (${metaParts})` : ''}`;
     } else {
-      msgEl.textContent = '未发现 Sharpa 真机（请检查网线/供电，或点击右侧「启动仿真」测试）。';
+      msgEl.textContent = ui.discoverHint;
     }
   }
 });
@@ -609,16 +733,18 @@ btnClearLatch.addEventListener('click', async () => {
 });
 
 btnInspect.addEventListener('click', async () => {
-  msgEl.textContent = '正在执行 Sharpa 22 轴只读体检…';
+  const ui = getRobotUi(currentRobot);
+  msgEl.textContent = `正在执行 ${ui.shortLabel} ${ui.dof} 轴只读体检…`;
   const data = await postSharpa({
     action: 'inspect',
+    robot: currentRobot,
     serial: serialInput.value,
     hand: handSel.value,
     firmware: fwInput.value,
   });
   if (data?.inspect) {
     const info = data.inspect;
-    msgEl.textContent = `体检通过：${info.serial} · 固件 ${info.firmware} · 使能=${info.enabled ? '是' : '否'} · 故障=${info.fault}`;
+    msgEl.textContent = `体检通过 (${ui.shortLabel})：${info.serial} · 固件 ${info.firmware} · 使能=${info.enabled ? '是' : '否'} · 故障=${info.fault}`;
   }
 });
 
@@ -641,12 +767,14 @@ btnRecord.addEventListener('click', async () => {
 });
 
 btnRecordRo.addEventListener('click', async () => {
-  if (!serialInput.value.trim()) {
-    msgEl.textContent = '只读录制需要填写或发现 Sharpa SN。';
+  const ui = getRobotUi(currentRobot);
+  if (ui.serialRequired && !serialInput.value.trim()) {
+    msgEl.textContent = `只读录制需要填写或发现 ${ui.shortLabel} SN。`;
     return;
   }
   await postSharpa({
     action: 'start',
+    robot: currentRobot,
     mode: 'record',
     hand: handSel.value,
     serial: serialInput.value,
@@ -658,6 +786,7 @@ btnRecordRo.addEventListener('click', async () => {
 });
 
 btnReplay.addEventListener('click', async () => {
+  const ui = getRobotUi(currentRobot);
   const traj = trajSel.value;
   if (!traj) {
     msgEl.textContent = '请先录制并选择一条 .jsonl 轨迹。';
@@ -669,12 +798,13 @@ btnReplay.addEventListener('click', async () => {
       msgEl.textContent = '真机数据回放并允许接管前，请先勾选「确认允许真机出力 (--execute)」。';
       return;
     }
-    if (!confirm(`即将启动 Sharpa 真机数据回放（支持随时按 Space 人手接管）：\n轨迹：${traj.split('/').pop()}\nSN：${serialInput.value || '未填'}`)) {
+    if (!confirm(`即将启动 ${ui.shortLabel} 真机数据回放（支持随时按 Space 人手接管）：\n轨迹：${traj.split('/').pop()}\nSN：${serialInput.value || (ui.serialRequired ? '未填' : '自动识别')}`)) {
       return;
     }
   }
   await postSharpa({
     action: 'start',
+    robot: currentRobot,
     mode: 'takeover',
     simulation: isSim,
     fake_glove: isSim && simModeSel.value === 'sim',
