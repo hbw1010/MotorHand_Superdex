@@ -820,6 +820,139 @@ class SharpaManager:
                 pass
         return self.status()
 
+    def servo_home_glove(self, duration_s: float = 2.0) -> dict:
+        """在第三栏（真机力反馈）手动触发手套 2s 内平滑伺服回零并卸力。"""
+        duration_s = max(0.3, min(float(duration_s), 5.0))
+        was_running_real_glove = False
+        if self.is_running():
+            with self._lock:
+                was_running_real_glove = self._mode != "sim"
+            self._append_log("手动伺服回零：正在停止当前会话并回零…")
+            self.stop()
+            if was_running_real_glove:
+                self._append_log("手动伺服回零：真机链路已通过 2s 伺服回零安全退出并卸力")
+                return {"ok": True, "mode": "session_stop", "message": "已停止真机链路并完成 2s 自动伺服回零"}
+
+        port = self.glove_port
+        if not port:
+            raise ValueError("未配置手套串口，无法执行手动伺服回零")
+
+        with self._lock:
+            hand_model = self._hand_model
+            zero_path = self.zero_path
+
+        rt = get_hand_runtime(hand_model)
+        spec = rt.spec
+        mp = rt.load_mapping()
+        if zero_path is None or not Path(zero_path).is_file():
+            raise ValueError(f"未找到 {spec.label} 标零文件，请先在固定腕部页完成标零")
+        zdata = json.loads(Path(zero_path).read_text(encoding="utf-8"))
+        zmap = zdata.get("zero_deg", {})
+        if len(zmap) < spec.dof:
+            raise ValueError(f"标零文件轴数不足 ({len(zmap)}/{spec.dof})")
+
+        from g4_hardware_zero import GatewaySession
+        import math as _math
+        import struct as _struct
+
+        def _pack_servo(pos_deg: float, spd_rpm: float, cur_a: float) -> bytes:
+            pos_bits = _struct.unpack(">I", _struct.pack(">f", float(pos_deg)))[0]
+            vel = int(round(max(0.0, min(spd_rpm, 3276.7)) * 10.0)) & 0x7FFF
+            cur = int(round(max(0.0, min(cur_a, 409.5)) * 10.0)) & 0xFFF
+            word = (1 << 61) | (pos_bits << 29) | (vel << 14) | (cur << 2) | 2
+            return word.to_bytes(8, "big")
+
+        def _pack_mit_zero() -> bytes:
+            # 零增益、零力矩 MIT 软卸力帧
+            p = int(round((0.0 + 5.0) / 10.0 * 65535))
+            v = int(round((0.0 + 10.0) / 20.0 * 4095))
+            t = int(round((0.0 + 20.0) / 40.0 * 4095))
+            word = (p << 24) | (v << 12) | t
+            return word.to_bytes(8, "big")
+
+        self._append_log(f"开始 {spec.label} 手动伺服回零（{duration_s:.1f}s，端口 {port}）…")
+        gw = GatewaySession(port)
+        try:
+            gw.stop_periodic()
+            found = gw.discover_all(spec.dof)
+            if not found:
+                raise RuntimeError("未发现任何在线手套电机，请确认 24V 供电与串口连接")
+
+            ramp_s = max(0.2, duration_s * 0.875)
+            targets: dict[int, tuple[int, float, float, float, float]] = {}
+            any_far = False
+            for m in mp.motors:
+                mid = m.motor_id
+                if mid not in found or str(mid) not in zmap:
+                    continue
+                bus, cur_deg = found[mid]
+                base_zero = float(zmap[str(mid)])
+                sgn = m.sign * m.scale
+                lo_rad, hi_rad = m.model_rad_limits()
+                ctr_deg = 0.5 * (_math.degrees(lo_rad) + _math.degrees(hi_rad))
+                raw_ctr = base_zero + ctr_deg / sgn
+                k = int(round((cur_deg - raw_ctr) / 120.0))
+                target_deg = base_zero + k * 120.0
+                diff = abs(target_deg - cur_deg)
+                if diff > 180.0:
+                    continue
+                peak_rpm = (0.5 * _math.pi * diff / ramp_s) / 6.0
+                spd_rpm = max(8.0, min(peak_rpm * 1.5, 30.0))
+                cur_a = 1.2 if mid == 1 else 0.8
+                targets[mid] = (bus, cur_deg, target_deg, spd_rpm, cur_a)
+                if diff > 2.5:
+                    any_far = True
+
+            t0 = time.monotonic()
+            if any_far and targets:
+                settled_since = None
+                while True:
+                    now = time.monotonic()
+                    elapsed = now - t0
+                    if elapsed >= duration_s:
+                        break
+                    u = max(0.0, min(elapsed / ramp_s, 1.0))
+                    alpha = 0.5 * (1.0 - _math.cos(_math.pi * u))
+                    for mid, (bus, start_deg, target_deg, spd_rpm, cur_a) in targets.items():
+                        cmd_deg = start_deg + (target_deg - start_deg) * alpha
+                        gw.send(2, bus=bus, length=8, can_id=mid,
+                                data=_pack_servo(cmd_deg, spd_rpm, cur_a), aux=10)
+                    replies = gw.drain_frames(0.02)
+                    latest_deg: dict[int, float] = {}
+                    for f in replies:
+                        ang = gw.decode_angle(f)
+                        if ang is not None:
+                            latest_deg[f["can_id"]] = ang
+                    if elapsed >= 0.2 and latest_deg:
+                        all_ok = all(
+                            abs(latest_deg.get(mid, targets[mid][1]) - targets[mid][2]) <= 2.5
+                            for mid in targets
+                        )
+                        if all_ok:
+                            if settled_since is None:
+                                settled_since = now
+                            elif now - settled_since >= 0.08:
+                                break
+                        else:
+                            settled_since = None
+
+            # 无论是否移动，结束后连发 3 次全轴零力矩 MIT 软卸力
+            limp_payload = _pack_mit_zero()
+            for _ in range(3):
+                for mid, (bus, _) in found.items():
+                    gw.send(2, bus=bus, length=8, can_id=mid, data=limp_payload, aux=10)
+                gw.drain_frames(0.015)
+
+            elapsed_total = time.monotonic() - t0
+            msg = (
+                f"手动伺服回零完成：{len(targets)}/{spec.dof} 轴已归零并卸力（{elapsed_total:.2f}s）"
+                if any_far else f"手套已在零位附近（{len(targets)}/{spec.dof} 轴在线），已确认卸力"
+            )
+            self._append_log(msg)
+            return {"ok": True, "mode": "direct_servo", "axes": len(targets), "elapsed_s": round(elapsed_total, 2), "message": msg}
+        finally:
+            gw.close()
+
     def scene_snapshot(self) -> dict:
         if self._scene_bridge is None:
             return {"ready": False, "seq": 0}
@@ -1026,6 +1159,9 @@ def run_sharpa_web_host(port: int, web_control, glove_port: str | None,
                             manager.stop()
                         web_control.command(message)
                         self.reply(HTTPStatus.NO_CONTENT, b"", "text/plain")
+                    elif action == "servo_home":
+                        res = manager.servo_home_glove()
+                        self.reply_json(200, {"ok": True, "result": res, "status": manager.status()})
                     else:
                         raise ValueError("Sharpa 模式下请使用 Sharpa 控制台操作")
                 elif self.path == "/api/v1/sharpa":
@@ -1056,6 +1192,9 @@ def run_sharpa_web_host(port: int, web_control, glove_port: str | None,
                     elif action == "stop":
                         st = manager.stop()
                         self.reply_json(200, {"ok": True, "status": st})
+                    elif action == "servo_home":
+                        res = manager.servo_home_glove()
+                        self.reply_json(200, {"ok": True, "result": res, "status": manager.status()})
                     elif action == "toggle_takeover":
                         st = manager.send_control("toggle")
                         self.reply_json(200, {"ok": True, "status": st})

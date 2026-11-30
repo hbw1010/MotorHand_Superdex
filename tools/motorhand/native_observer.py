@@ -65,6 +65,7 @@ def observe_native(sample, axes, *, config=None):
                 control_sample_ns=now, control_revision=sample["revision"], diagnostic_ttl_ns=ttl,
                 force_expiry_ns=expiry if fresh else 0,
                 requested=sample["requested"], active=ctrl.active, output_error=ctrl.output_error,
+                servo_homing=bool(sample.get("servo_homing", False)),
                 feedback_rearm_required=ctrl.rearm_required,
                 feedback_message=message, feedback_interruptions=ctrl.interruption_count,
                 last_feedback_interruption=ctrl.last_interruption or None,

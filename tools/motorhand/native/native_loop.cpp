@@ -27,7 +27,7 @@ template <size_t Dof>
 struct SampleT {
     int64_t seq{}, now{}, stamp{}, scene{}, skipped{};
     double cycle_ms{}, max_cycle_ms{};
-    bool requested{}, calibrated{}, transport_online{}, requires_new_zero{};
+    bool requested{}, calibrated{}, transport_online{}, requires_new_zero{}, servo_homing{};
     unsigned reconnect_count{};
     std::array<G4Joint, Dof> joints{};
     AxesT<Dof> raw{}, current{}, q{}, encoder{};
@@ -59,6 +59,7 @@ class NativeLoopT {
     using TransportType = GatewayTransportT<Dof>;
     const bool preserve_zero_on_reconnect_;
     const double zero_unwrap_period_deg_;
+    const int64_t stop_home_duration_ns_;
     std::optional<TransportType> transport_;
     bool demo_;
     AxesType base_zero_{}, zero_{}, last_q_{}, last_raw_{};
@@ -66,6 +67,11 @@ class NativeLoopT {
     std::array<bool, Dof> has_last_raw_{}, axis_unwrap_pending_{};
     std::array<int64_t, Dof> axis_offline_since_{};
     bool calibrated_ = false, have_pose_ = false, requires_new_zero_ = false;
+    bool pending_stop_home_ = false, servo_homing_ = false;
+    int64_t servo_home_start_ns_ = 0, servo_home_settled_ns_ = 0;
+    uint32_t servo_home_mask_ = 0;
+    AxesType servo_home_start_deg_{}, servo_home_target_deg_{};
+    std::array<float, Dof> servo_home_speed_rpm_{};
     int64_t zero_capture_ns_ = 0;
     std::vector<double> target_;
     ForcePacketType last_force_{};
@@ -79,13 +85,23 @@ class NativeLoopT {
     std::atomic<bool> running_{false};
     std::thread worker_;
 
+    void cancel_servo_homing(bool do_release = true) {
+        const bool was_homing = servo_homing_;
+        pending_stop_home_ = false;
+        servo_homing_ = false;
+        servo_home_mask_ = 0;
+        servo_home_start_ns_ = 0;
+        servo_home_settled_ns_ = 0;
+        if (was_homing && do_release) release();
+    }
     void release() {
         if (transport_->handle())
             for (int i = 0; i < int(Dof); ++i) transport_->release(0, i + 1);
         control_.released();
     }
     void disarm_feedback(const char* reason, int64_t now) {
-        const bool held = control_.state().active || control_.state().submitted_until > now;
+        const bool held = control_.state().active || control_.state().submitted_until > now || servo_homing_;
+        cancel_servo_homing(false);
         control_.stop(reason);
         if (held) release(); else control_.released();
     }
@@ -93,6 +109,7 @@ class NativeLoopT {
     typename TransportType::Event poll_transport(int64_t now) {
         const auto event = transport_->poll(now);
         if (event != TransportType::Event::none) {
+            cancel_servo_homing(false);
             if (!preserve_zero_on_reconnect_ || !calibrated_) {
                 // 默认模式下串口重新枚举不得沿用旧零位；开启保留模式时仅安全卸力，保留已标定零位并重新按 120° 解卷绕。
                 requires_new_zero_ = true;
@@ -158,11 +175,39 @@ class NativeLoopT {
         poll_transport(began);
         Intent next = intent_;
         if (link_.read_intent(next)) {
-            // 即使停止和重新启用都发生在一次求解中，也必须重新建力。
-            const bool can_reset = (!control_.state().output_error && !control_.state().rearm_required) ||
-                                   next.disabled_generation != intent_.disabled_generation;
-            if (next.generation != intent_.generation && can_reset)
-                disarm_feedback("控制请求更新", began);
+            // 正常手动停止力反馈（enabled: true -> false，且非保护跳闸）或手动点击「伺服回零」时，
+            // 调度 2s 内平滑伺服回零；回零期间若用户再次点击停止/回零或重新启用，则立刻中断回零并安全卸力。
+            const bool manual_servo_home = next.servo_home_generation != intent_.servo_home_generation;
+            const bool clean_user_stop =
+                intent_.enabled && !next.enabled &&
+                !control_.state().output_error && !control_.state().rearm_required &&
+                !demo_ && calibrated_ && !requires_new_zero_ &&
+                transport_->handle() && stop_home_duration_ns_ > 0;
+            if (servo_homing_ &&
+                (next.enabled || manual_servo_home ||
+                 next.disabled_generation != intent_.disabled_generation ||
+                 next.generation != intent_.generation)) {
+                disarm_feedback("回零已急停 · 已安全卸力", began);
+            } else if (manual_servo_home) {
+                if (!demo_ && calibrated_ && !requires_new_zero_ &&
+                    transport_->handle() && stop_home_duration_ns_ > 0) {
+                    control_.stop("手动伺服回零 · 准备 2s 自动伺服回零");
+                    control_.released();
+                    pending_stop_home_ = true;
+                } else {
+                    disarm_feedback("当前状态无法执行伺服回零", began);
+                }
+            } else if (clean_user_stop) {
+                control_.stop("停止力反馈 · 准备 2s 自动伺服回零");
+                control_.released();
+                pending_stop_home_ = true;
+            } else {
+                // 即使停止和重新启用都发生在一次求解中，也必须重新建力。
+                const bool can_reset = (!control_.state().output_error && !control_.state().rearm_required) ||
+                                       next.disabled_generation != intent_.disabled_generation;
+                if (next.generation != intent_.generation && can_reset)
+                    disarm_feedback("控制请求更新", began);
+            }
             intent_ = next;
         }
         SampleType s;
@@ -193,7 +238,7 @@ class NativeLoopT {
             if (j.bus < 1 || j.bus > max_bus) { s.status[i] = -2; continue; }
             s.status[i] = 1;
         }
-        // 逐轴监控 24V 断电重启 / 串口重连 / 单拍 ±120° 固件绕回跳变，按合法行程中心无损还原零位。
+        // 逐轴监控 24V 断电重启 / 串口重连 / 单拍 ±120° 固件绕回跳变 / 区间外卡死，按合法行程中心无损还原零位。
         constexpr int64_t power_cycle_offline_ns = 250'000'000;
         bool sudden_jump_while_active = false;
         if (calibrated_ && !demo_ && zero_unwrap_period_deg_ > 0.) {
@@ -215,6 +260,26 @@ class NativeLoopT {
                     if (jump_k != 0 && std::abs(jump) >= 85. && residual <= 35.) {
                         need_unwrap = true;
                         if (control_.state().active) sudden_jump_while_active = true;
+                    }
+                }
+                // 区间外自愈：对于物理行程宽度 <= 105° 的轴（如 J03–J16，与 ±120° 跳圈区间零重叠），
+                // 若读数跑出合法行程 >15° 且平移整数倍 120° 后精准落回合法行程内，无条件自动拉回。
+                if (!need_unwrap && !servo_homing_) {
+                    const double lo_deg = lo_[i] * (180. / std::numbers::pi);
+                    const double hi_deg = hi_[i] * (180. / std::numbers::pi);
+                    const double span_deg = hi_deg - lo_deg;
+                    if (span_deg <= zero_unwrap_period_deg_ - 15.) {
+                        const double enc_deg = (s.raw[i] - zero_[i]) * ratio_[i];
+                        if (enc_deg < lo_deg - 15. || enc_deg > hi_deg + 15.) {
+                            const double center_deg = 0.5 * (lo_deg + hi_deg);
+                            const double raw_center = base_zero_[i] + center_deg / ratio_[i];
+                            const int cand_k = static_cast<int>(std::llround((s.raw[i] - raw_center) / zero_unwrap_period_deg_));
+                            const double cand_deg = (s.raw[i] - (base_zero_[i] + cand_k * zero_unwrap_period_deg_)) * ratio_[i];
+                            if (cand_k != zero_unwrap_steps_[i] && cand_deg >= lo_deg - 12. && cand_deg <= hi_deg + 12.) {
+                                need_unwrap = true;
+                                if (control_.state().active) sudden_jump_while_active = true;
+                            }
+                        }
                     }
                 }
                 if (need_unwrap) {
@@ -287,31 +352,103 @@ class NativeLoopT {
             control_.missing(ns_now(), s.requested, reason);
         }
         const int64_t t_step = ns_now();
-        if (control_.state().need_release) release();
-        if (control_.state().need_send) {
-            std::array<float, 5 * Dof> batch{};
-            const auto& st = control_.state();
-            for (int i = 0; i < int(Dof); ++i) {
-                if (disabled_mask_ & (1u << i)) continue;
-                const double kp = st.motor_kp[i];
-                if (kp > 0.) {
-                    batch[i * 5 + 0] = static_cast<float>(zero_[i] + st.motor_target_rad[i] * (180. / std::numbers::pi) / ratio_[i]);
-                    batch[i * 5 + 1] = static_cast<float>(kp);
+        if (pending_stop_home_) {
+            pending_stop_home_ = false;
+            if (!demo_ && calibrated_ && !requires_new_zero_ && transport_->handle() &&
+                !s.requested && stop_home_duration_ns_ > 0) {
+                uint32_t mask = 0;
+                bool any_far = false;
+                const double ramp_s = std::max(0.2, stop_home_duration_ns_ * 1e-9 * 0.875);
+                for (size_t i = 0; i < Dof; ++i) {
+                    if (disabled_mask_ & (1u << i)) continue;
+                    if (s.status[i] != 1 || !std::isfinite(s.raw[i]) || !std::isfinite(zero_[i])) continue;
+                    const double diff = std::abs(zero_[i] - s.raw[i]);
+                    if (diff > 180.) continue;  // 异常超距不盲转
+                    servo_home_start_deg_[i] = s.raw[i];
+                    servo_home_target_deg_[i] = zero_[i];
+                    // 余弦缓入缓出峰值角速度 = (pi/2) * diff / ramp_s，留 1.5 倍跟踪裕量并安全限速
+                    const double peak_rpm = (0.5 * std::numbers::pi * diff / ramp_s) / 6.0;
+                    servo_home_speed_rpm_[i] = static_cast<float>(std::clamp(peak_rpm * 1.5, 8.0, 30.0));
+                    mask |= (1u << i);
+                    if (diff > 2.5) any_far = true;
                 }
-                batch[i * 5 + 2] = static_cast<float>(st.motor_kd[i]);
-                batch[i * 5 + 4] = static_cast<float>(st.motor[i]);
+                if (mask && any_far) {
+                    servo_homing_ = true;
+                    servo_home_mask_ = mask;
+                    servo_home_start_ns_ = t_step;
+                    servo_home_settled_ns_ = 0;
+                } else {
+                    release();
+                }
+            } else {
+                release();
             }
-            const auto allowed = link_.if_permitted(intent_, [&] {
-                const auto& state = control_.state();
-                auto accepted = transport_->renew_mit_batch(batch.data(), int(Dof), state.deadline,
-                                                            state.valid_sent ? state.submitted_until : 0);
-                if (accepted == 1) control_.accepted(); else control_.failed(accepted == 0);
-            });
-            if (allowed == CommitPermission::changed) disarm_feedback("控制请求更新", ns_now());
-            if (control_.state().need_release) release();
-            // 命令锁暂时忙时跳过该次提交；旧批次仍仅活到原期限。
         }
+        if (servo_homing_) {
+            const int64_t elapsed = t_step - servo_home_start_ns_;
+            bool fault = !transport_->handle() || s.requested || requires_new_zero_;
+            bool all_arrived = true;
+            for (size_t i = 0; i < Dof && !fault; ++i) {
+                if (!(servo_home_mask_ & (1u << i))) continue;
+                if (s.status[i] != 1 || !std::isfinite(s.raw[i])) { fault = true; break; }
+                if (std::abs(s.raw[i] - servo_home_target_deg_[i]) > 2.5) all_arrived = false;
+            }
+            if (all_arrived && elapsed >= 200'000'000) {
+                if (servo_home_settled_ns_ == 0) servo_home_settled_ns_ = t_step;
+            } else {
+                servo_home_settled_ns_ = 0;
+            }
+            const bool settled = servo_home_settled_ns_ > 0 && (t_step - servo_home_settled_ns_) >= 80'000'000;
+            if (fault || settled || elapsed >= stop_home_duration_ns_) {
+                cancel_servo_homing(true);
+            } else {
+                const double ramp_ns = std::max(1.0, stop_home_duration_ns_ * 0.875);
+                const double u = std::clamp(double(elapsed) / ramp_ns, 0.0, 1.0);
+                const double alpha = 0.5 * (1.0 - std::cos(std::numbers::pi * u));
+                const int64_t deadline = t_step + control_.ttl_ns();
+                for (size_t i = 0; i < Dof; ++i) {
+                    if (!(servo_home_mask_ & (1u << i))) continue;
+                    const float cmd_deg = static_cast<float>(
+                        servo_home_start_deg_[i] + (servo_home_target_deg_[i] - servo_home_start_deg_[i]) * alpha);
+                    const float cur_a = (i == 0) ? 1.2f : 0.8f;
+                    transport_->set_servo(0, uint32_t(i + 1), cmd_deg, servo_home_speed_rpm_[i], cur_a, deadline);
+                }
+            }
+        } else {
+            if (control_.state().need_release) release();
+            if (control_.state().need_send) {
+                std::array<float, 5 * Dof> batch{};
+                const auto& st = control_.state();
+                for (int i = 0; i < int(Dof); ++i) {
+                    if (disabled_mask_ & (1u << i)) continue;
+                    const double kp = st.motor_kp[i];
+                    if (kp > 0.) {
+                        batch[i * 5 + 0] = static_cast<float>(zero_[i] + st.motor_target_rad[i] * (180. / std::numbers::pi) / ratio_[i]);
+                        batch[i * 5 + 1] = static_cast<float>(kp);
+                    }
+                    batch[i * 5 + 2] = static_cast<float>(st.motor_kd[i]);
+                    batch[i * 5 + 4] = static_cast<float>(st.motor[i]);
+                }
+                const auto allowed = link_.if_permitted(intent_, [&] {
+                    const auto& state = control_.state();
+                    auto accepted = transport_->renew_mit_batch(batch.data(), int(Dof), state.deadline,
+                                                                state.valid_sent ? state.submitted_until : 0);
+                    if (accepted == 1) control_.accepted(); else control_.failed(accepted == 0);
+                });
+                if (allowed == CommitPermission::changed) disarm_feedback("控制请求更新", ns_now());
+                if (control_.state().need_release) release();
+                // 命令锁暂时忙时跳过该次提交；旧批次仍仅活到原期限。
+            }
+        }
+        s.servo_homing = servo_homing_;
         s.control = control_.state();
+        if (servo_homing_) {
+            char hbuf[96];
+            std::snprintf(hbuf, sizeof(hbuf), "停止力反馈 · 伺服回零中 (%.1fs / %.1fs，再按停止可急停)",
+                          std::max(0.0, (t_step - servo_home_start_ns_) * 1e-9),
+                          stop_home_duration_ns_ * 1e-9);
+            s.control.message = hbuf;
+        }
         s.now = ns_now(); s.cycle_ms = (s.now - began) * 1e-6;
         if (s.cycle_ms > max_cycle_ms_) {
             max_cycle_ms_ = s.cycle_ms;
@@ -393,11 +530,14 @@ public:
     NativeLoopT(KinType& kin, const ControlType& control, LinkType& link, const std::string& port,
                 AxesType ratio, AxesType lo, AxesType hi, AxesType amplitude, int64_t period_ns,
                 uint32_t disabled_mask = 0, bool preserve_zero_on_reconnect = false,
-                double zero_unwrap_period_deg = 0.)
+                double zero_unwrap_period_deg = 0., double stop_home_duration_s = 2.0)
         : kin_(kin), control_(control), link_(link), ratio_(ratio), lo_(lo), hi_(hi), amplitude_(amplitude),
           period_(period_ns), disabled_mask_(disabled_mask),
           preserve_zero_on_reconnect_(preserve_zero_on_reconnect),
           zero_unwrap_period_deg_(std::isfinite(zero_unwrap_period_deg) && zero_unwrap_period_deg > 0. ? zero_unwrap_period_deg : 0.),
+          stop_home_duration_ns_(std::isfinite(stop_home_duration_s) && stop_home_duration_s > 0.
+                                 ? static_cast<int64_t>(std::llround(std::min(stop_home_duration_s, 10.0) * 1e9))
+                                 : 0),
           demo_(port.empty()), target_(link.target_size()) {
         if (period_ <= 0 || period_ > 100'000'000) throw std::invalid_argument("无效控制周期");
         for (size_t i = 0; i < Dof; ++i)
@@ -430,6 +570,7 @@ public:
             link_.disarm();
         }
         zero_capture_ns_ = 0;
+        cancel_servo_homing(false);
         calibrated_ = !requires_new_zero_ && !zero.empty();
         zero_unwrap_steps_.fill(0);
         has_last_raw_.fill(false);
@@ -449,6 +590,7 @@ public:
         std::lock_guard lock(lifecycle_lock_);
         running_ = false;
         if (worker_.joinable()) worker_.join();
+        cancel_servo_homing(true);
         zero_capture_ns_ = 0;
     }
     nb::list raw_for_zero() {
@@ -503,6 +645,7 @@ public:
             d["missed_ticks"] = s.skipped; d["calibrated"] = s.calibrated;
             d["transport_online"] = s.transport_online; d["reconnect_count"] = s.reconnect_count;
             d["requires_new_zero"] = s.requires_new_zero;
+            d["servo_homing"] = s.servo_homing;
             d["requested"] = s.requested; d["raw"] = s.raw; d["q"] = s.q; d["encoder"] = s.encoder;
             d["stamps"] = s.stamps; d["axis_status"] = s.status; d["current"] = s.current;
             d["zero_unwrap_steps"] = s.zero_unwrap_steps;
@@ -538,11 +681,14 @@ void bind_native_loop_for(nb::module_& m, const char* link_name, const char* loo
         .def("publish_force", &Link::publish_force)
         .def("invalidate_force", &Link::invalidate_force)
         .def("command", &Link::command)
-        .def("command_demo_axes", &Link::command_demo_axes);
+        .def("command_demo_axes", &Link::command_demo_axes)
+        .def("disarm", &Link::disarm)
+        .def("request_servo_home", &Link::request_servo_home);
     nb::class_<Loop>(m, loop_name)
-        .def(nb::init<Kin&, const Ctrl&, Link&, const std::string&, Ax, Ax, Ax, Ax, int64_t, uint32_t, bool, double>(),
+        .def(nb::init<Kin&, const Ctrl&, Link&, const std::string&, Ax, Ax, Ax, Ax, int64_t, uint32_t, bool, double, double>(),
              "kin"_a, "control"_a, "link"_a, "port"_a, "ratio"_a, "lo"_a, "hi"_a, "amplitude"_a, "period_ns"_a,
              "disabled_mask"_a = 0, "preserve_zero_on_reconnect"_a = false, "zero_unwrap_period_deg"_a = 0.,
+             "stop_home_duration_s"_a = 2.0,
              nb::keep_alive<1, 2>(), nb::keep_alive<1, 4>())
         .def("start", &Loop::start, "zero"_a, "fresh_zero"_a = false)
         .def("stop", &Loop::stop, nb::call_guard<nb::gil_scoped_release>())

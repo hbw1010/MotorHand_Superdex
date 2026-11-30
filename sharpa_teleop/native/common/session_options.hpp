@@ -24,7 +24,10 @@ struct ControlOptionsT {
     bool zero_aligned_start = false;
     bool home_hand_on_enable = false;
     bool skip_glove_home = false;
+    bool home_glove_on_stop = true;
+    double stop_home_duration_s = 2.0;
     const std::atomic<bool>* stop_requested = nullptr;
+    const std::atomic<bool>* force_stop_requested = nullptr;
     std::uint64_t transition_ns = 500'000'000;
     bool inverse_follows_command = true;
     double takeover_offset_motion_rad = 0.10;

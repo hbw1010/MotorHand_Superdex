@@ -83,6 +83,8 @@ class FakeGateway16:
         self.seen_buses: set[int] = set()
         self.seen_poll_controls: list[int] = []
         self.mit_frames: dict[int, int] = {}
+        self.servo_frames: dict[int, list[tuple[float, float, float]]] = {}
+        self.follow_servo = False
         self._lock = threading.Lock()
         self._thread = threading.Thread(target=self._run, daemon=True)
         self._thread.start()
@@ -134,6 +136,15 @@ class FakeGateway16:
                     self.seen_buses.add(bus)
                     if length == 8 and (payload[0] >> 5) == 0:  # MIT frame
                         self.mit_frames[can_id] = self.mit_frames.get(can_id, 0) + 1
+                    elif length == 8:
+                        w = int.from_bytes(payload, "big")
+                        if (w >> 61) == 1 and (w & 3) == 2:
+                            pos_deg = struct.unpack(">f", ((w >> 29) & 0xFFFFFFFF).to_bytes(4, "big"))[0]
+                            spd = ((w >> 14) & 0x7FFF) / 10.0
+                            cur = ((w >> 2) & 0xFFF) / 10.0
+                            self.servo_frames.setdefault(can_id, []).append((pos_deg, spd, cur))
+                            if self.follow_servo and self.topology.get(can_id) == bus:
+                                self.angles_deg[can_id] = pos_deg
                 expected_bus = self.topology.get(can_id)
                 if expected_bus == bus:
                     with self._lock:
@@ -390,6 +401,142 @@ class G4Gateway16DofPtyTest(unittest.TestCase):
                             math.degrees(sample2["encoder"][i]), true_model_deg[i], delta=0.05,
                             msg=f"24V 重启后 J{i+1} 还原角度误差超限",
                         )
+                finally:
+                    loop.close()
+        finally:
+            fake.disconnect_master()
+
+    def test_native_loop_16dof_stop_feedback_servo_homes_within_2s(self) -> None:
+        """验证停止力反馈后在 2s 内平滑伺服回零并自动卸力，且支持二次停止急停与区间外 120° 自愈。"""
+        import tempfile
+
+        sys.path.insert(0, str(ROOT / "tools"))
+        from motorhand.hand_profiles import get_hand_runtime
+
+        rt = get_hand_runtime("16dof")
+        mp = rt.load_mapping()
+        axes = {m.motor_id: (m.model_joint, m) for m in mp.motors}
+        kin = rt.create_kinematics(mp)
+        ctrl = rt.create_feedback_control(axes, "nominal-fingers")
+
+        zero_deg = [0.0] * 16
+        # 初始手指弯曲 45°（侧摆 10°）
+        init_angles = {}
+        for i, m in enumerate(mp.motors):
+            sgn = m.sign * m.scale
+            init_angles[m.motor_id] = (45.0 if i < 12 else 10.0) / sgn
+        topology = {mid: (3 if mid <= 4 else (2 if mid <= 8 or mid in (13, 14) else 1)) for mid in range(1, 17)}
+        fake = FakeGateway16(topology, angles_deg=init_angles)
+        fake.follow_servo = True
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                link = rt.create_shared_link(Path(td) / "stophome16.shm", len(kin.joint_names))
+                cfg = dict(rt.load_feedback_config())
+                cfg["stop_home_duration_s"] = 0.8  # 加速单测验证平滑轨迹与超时卸力
+                loop = rt.create_native_loop(
+                    kin, ctrl, link, fake.slave_path, axes,
+                    preserve_zero_on_reconnect=True, config=cfg,
+                )
+                try:
+                    loop.start(zero_deg)
+                    deadline = time.monotonic() + 3.0
+                    while time.monotonic() < deadline:
+                        batch = loop.samples(0, True)
+                        if batch and batch[-1]["axis_status"].count(1) == 16:
+                            break
+                        time.sleep(0.02)
+                    # 先启用力反馈再手动停止 -> 应自动进入伺服回零
+                    link.command(True, 0, -1.0)
+                    time.sleep(0.08)
+                    with fake._lock:
+                        fake.servo_frames.clear()
+                    t_stop = time.monotonic()
+                    link.command(False, 0, -1.0)
+                    saw_homing = False
+                    finished_at = None
+                    while time.monotonic() - t_stop < 2.5:
+                        batch = loop.samples(0, True)
+                        if batch:
+                            sh = bool(batch[-1].get("servo_homing"))
+                            if sh:
+                                saw_homing = True
+                            elif saw_homing:
+                                finished_at = time.monotonic() - t_stop
+                                break
+                        time.sleep(0.02)
+                    self.assertTrue(saw_homing, "停止力反馈后未进入自动伺服回零状态")
+                    self.assertIsNotNone(finished_at, "自动伺服回零未按期完成并卸力")
+                    self.assertLessEqual(finished_at, 1.3, f"伺服回零耗时过长: {finished_at:.2f}s")
+                    with fake._lock:
+                        self.assertEqual(len(fake.servo_frames), 16, "未向全部 16 轴下发伺服回零指令")
+                        for mid in range(1, 17):
+                            self.assertAlmostEqual(fake.angles_deg[mid], 0.0, delta=2.5, msg=f"J{mid} 未回到零位")
+                            # 验证平滑渐变（多步伺服目标而非单步突变）
+                            self.assertGreaterEqual(len(fake.servo_frames[mid]), 5)
+                            self.assertLessEqual(fake.servo_frames[mid][-1][2], 1.25)
+
+                    # 验证区间外 ±120° 零漏检自愈：即使分两步各跳 60° 避开单拍 85° 检测，J08/J10 也能自愈
+                    with fake._lock:
+                        fake.angles_deg[8] -= 60.0
+                    time.sleep(0.06)
+                    with fake._lock:
+                        fake.angles_deg[8] -= 60.0  # 总跳变 -120°，现处于合法行程外
+                    deadline_heal = time.monotonic() + 1.5
+                    healed = False
+                    while time.monotonic() < deadline_heal:
+                        batch = loop.samples(0, True)
+                        if batch and batch[-1]["zero_unwrap_steps"][7] == -1:
+                            healed = True
+                            break
+                        time.sleep(0.02)
+                    self.assertTrue(healed, "J08 区间外 -120° 卡死未能触发区间外自愈")
+
+                    # 验证伺服回零期间二次停止（disarm）立即急停中断
+                    with fake._lock:
+                        fake.follow_servo = False
+                        fake.angles_deg[5] = 60.0
+                    link.command(True, 0, -1.0)
+                    time.sleep(0.08)
+                    link.command(False, 0, -1.0)
+                    wait_start = time.monotonic()
+                    while time.monotonic() - wait_start < 0.4:
+                        batch = loop.samples(0, True)
+                        if batch and batch[-1].get("servo_homing"):
+                            break
+                        time.sleep(0.01)
+                    t_abort = time.monotonic()
+                    link.disarm()
+                    aborted = False
+                    while time.monotonic() - t_abort < 0.3:
+                        batch = loop.samples(0, True)
+                        if batch and not batch[-1].get("servo_homing"):
+                            aborted = True
+                            break
+                        time.sleep(0.01)
+                    self.assertTrue(aborted, "二次停止急停未能立即中断伺服回零")
+
+                    # 验证关闭力反馈待机状态下，直接点击全局「手动伺服回零」也能在 2s 内平滑回零并卸力
+                    with fake._lock:
+                        fake.follow_servo = True
+                        fake.servo_frames.clear()
+                        fake.angles_deg[5] = 40.0
+                    t_manual = time.monotonic()
+                    link.request_servo_home()
+                    saw_manual = False
+                    manual_done = False
+                    while time.monotonic() - t_manual < 2.0:
+                        batch = loop.samples(0, True)
+                        if batch:
+                            sh = bool(batch[-1].get("servo_homing"))
+                            if sh:
+                                saw_manual = True
+                            elif saw_manual:
+                                manual_done = True
+                                break
+                        time.sleep(0.02)
+                    self.assertTrue(saw_manual and manual_done, "手动伺服回零按钮未能触发并完成回零")
+                    with fake._lock:
+                        self.assertAlmostEqual(fake.angles_deg[5], 0.0, delta=2.5)
                 finally:
                     loop.close()
         finally:

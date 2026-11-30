@@ -249,8 +249,11 @@ int g4_12dof_homing_mit_batch(void* h, const float* commands, int count, uint32_
 }
 
 void g4_12dof_set_servo(void* h, uint32_t bus, uint32_t id, float deg, float spd, float cur, int64_t deadline_ns) {
+    if (!h || !std::isfinite(deg) || !std::isfinite(spd) || !std::isfinite(cur)) return;
     auto* shim = static_cast<Shim12*>(h);
     std::lock_guard<std::mutex> lock(shim->mutex);
+    if (shim->client.TransportLost()) return;
+    if (id >= 1 && id <= lqs::HandClientG4_12dof::kAxisCount && (shim->disabled_mask & (1u << (id - 1)))) return;
     const uint8_t b = bus == 0 ? shim->client.BusForId(uint16_t(id)) : uint8_t(bus);
     shim->client.SetServoCommand(b, uint16_t(id), deg, spd, cur);
     const size_t s = Slot12(b, uint16_t(id));

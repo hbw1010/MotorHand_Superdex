@@ -60,7 +60,7 @@ template<size_t N> struct alignas(64) Latest {
 };
 
 struct Intent {
-    uint64_t generation{}, disabled_generation{};
+    uint64_t generation{}, disabled_generation{}, servo_home_generation{};
     int64_t revision{};
     bool enabled{};
     double grip{-1.};
@@ -80,7 +80,7 @@ public:
 
 private:
     struct Page {
-        static constexpr uint32_t abi_version = 7;
+        static constexpr uint32_t abi_version = 8;
         uint32_t version{abi_version}, tree_size{}, dof_count{uint32_t(Dof)};
         pthread_mutex_t intent_lock{};
         Intent intent;
@@ -223,6 +223,12 @@ public:
         lock(true); Unlock unlock{&page_->intent_lock};
         page_->intent.enabled = false;
         page_->intent.disabled_generation = ++page_->intent.generation;
+    }
+    void request_servo_home() {
+        lock(true); Unlock unlock{&page_->intent_lock};
+        page_->intent.enabled = false;
+        page_->intent.disabled_generation = ++page_->intent.generation;
+        ++page_->intent.servo_home_generation;
     }
     template<typename F> CommitPermission if_permitted(const Intent& i, F send) {
         if (!lock(false)) return CommitPermission::busy;

@@ -226,9 +226,13 @@ class WebControl:
                     raise ValueError("正在标零或自动回零")
                 self.requested.set()
             elif action == "disable":
+                was_requested = self.requested.is_set()
                 self.requested.clear()
                 if self.home.is_set():
                     self.cancel_home.set()
+                # 若此时已处于停止状态（例如正在 2s 自动伺服回零中），再按一次停止触发 disarm 立即急停卸力。
+                if not was_requested and self._native_link is not None:
+                    self._native_link.disarm()
             elif action == "align" and self.align is not None and not self.is_local_grasp():
                 self.align.set()
             elif action == "switch_task" and self.task_names:
@@ -323,6 +327,22 @@ class WebControl:
                         raise ValueError("请求与当前网关、标零文件或轴映射不同")
                 self.zero.set()
                 self.requested.clear()
+            elif action == "servo_home":
+                if self.demo_grip is not None:
+                    raise ValueError("演示模式没有真机伺服回零")
+                if self.zero.is_set() or self.home.is_set():
+                    raise ValueError("正在标零或自动回零")
+                current = self.read()
+                if not current.get("transport_online") or not current.get("calibrated"):
+                    raise ValueError("需先连接真机并完成标零后才能伺服回零")
+                self.requested.clear()
+                self._publish_native_intent()
+                if self._native_link is not None:
+                    if current.get("servo_homing"):
+                        self._native_link.disarm()
+                    else:
+                        self._native_link.request_servo_home()
+                return
             elif action == "home":
                 if self.demo_grip is not None:
                     raise ValueError("演示模式没有真机自动回零")

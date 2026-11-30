@@ -19,6 +19,8 @@ header{display:flex;gap:14px;align-items:center;justify-content:space-between;fl
 .model-tab{background:transparent;color:var(--soft);border:none;border-radius:7px;padding:7px 12px;font-weight:600;cursor:pointer;font-size:14px}
 .model-tab:hover:not(:disabled){color:var(--bright);background:#1f3b52}
 .model-tab[aria-pressed="true"]{background:#8fe7cf;color:#08251e;font-weight:700}
+.global-home-btn{background:#f4ca89;color:#1d1607;border:1px solid #c59b52;font-size:14px;padding:7px 13px;font-weight:700;cursor:pointer}
+.global-home-btn[data-active="yes"]{background:#f6a497;color:#26161a;border-color:#d26e62}
 #task-switch-status{font-size:14px;color:#f4ca89}
 h1{font-size:clamp(22px,4vw,32px);margin:0;letter-spacing:.025em}
 button,select{font:inherit;border:1px solid var(--border);border-radius:7px;padding:9px 13px;background:#20384b;color:var(--bright)}
@@ -65,6 +67,7 @@ th:nth-child(2),td:nth-child(2){text-align:left}tbody tr:hover{background:#1b304
       <button type="button" class="model-tab" data-hand-model="12dof" aria-pressed="true">12-DOF (VE40)</button>
       <button type="button" class="model-tab" data-hand-model="16dof" aria-pressed="false">16-DOF</button>
     </nav>
+    <button type="button" id="global-servo-home" class="global-home-btn" data-control="servo_home" disabled title="在 2 秒内以柔顺限流模式将真机手套平滑伺服回到标定零位并自动卸力">手动伺服回零 (2s)</button>
     <span id="task-switch-status" role="status"></span>
   </div>
   <button id="start" disabled>进入头显场景</button>

@@ -89,6 +89,12 @@ public:
         else return g4_12dof_homing_mit_batch(device_, commands, count, active_mask, deadline_ns);
     }
 
+    void set_servo(uint32_t bus, uint32_t id, float deg, float spd, float cur, int64_t deadline_ns) {
+        if (!device_) return;
+        if constexpr (Dof == 16) g4_16dof_set_servo(device_, bus, id, deg, spd, cur, deadline_ns);
+        else g4_12dof_set_servo(device_, bus, id, deg, spd, cur, deadline_ns);
+    }
+
 private:
     static void* open_driver(const char* port) {
         if constexpr (Dof == 16) return g4_16dof_open(port, 921600, default_hz);

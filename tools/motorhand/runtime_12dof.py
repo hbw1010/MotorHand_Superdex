@@ -76,6 +76,7 @@ class HandRuntime12(HandRuntimeBase):
             disabled_mask,
             bool(preserve_zero_on_reconnect),
             float(cfg.get("zero_unwrap_period_deg", 120.0)),
+            float(cfg.get("stop_home_duration_s", 2.0)),
         )
 
     def create_grasp_physics(self, scene, actor, links, tree_indices, motor_indices, palm_index: int):

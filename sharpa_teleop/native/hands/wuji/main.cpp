@@ -34,7 +34,11 @@ namespace sim = motorhand::native::simulation;
 using Clock = std::chrono::steady_clock;
 using Json = nlohmann::json;
 std::atomic<bool> stopped{false};
-void signal_stop(int) { stopped.store(true); }
+std::atomic<bool> force_stopped{false};
+void signal_stop(int sig) {
+    stopped.store(true);
+    if (sig == SIGTERM) force_stopped.store(true);
+}
 std::uint64_t now_ns() { return std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now().time_since_epoch()).count(); }
 std::string failure_text(const std::exception_ptr& p) {
     try { std::rethrow_exception(p); } catch (const std::exception& e) { return e.what(); } catch (...) { return "未知异常"; }
@@ -282,6 +286,7 @@ int run_for_glove(const wj::EntryOptions& a) {
     o.home_hand_on_enable = true;
     o.skip_glove_home = a.skip_glove_home;
     o.stop_requested = &stopped;
+    o.force_stop_requested = &force_stopped;
 
     std::unique_ptr<HandFeedback<20, G>> feedback;
     if (a.feedback) {

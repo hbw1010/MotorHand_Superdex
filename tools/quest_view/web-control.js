@@ -40,7 +40,7 @@ const demoAxesTitle = document.querySelector('#demo-axes-title');
 const demoAxesMode = document.querySelector('#demo-axes-mode');
 const demoAxesGrid = document.querySelector('#demo-axes-grid');
 const demoPresetButtons = demoAxesPanel ? Array.from(demoAxesPanel.querySelectorAll('[data-demo-preset]')) : [];
-const buttons = Array.from(panel.querySelectorAll('[data-control]'));
+const buttons = Array.from(document.querySelectorAll('[data-control]'));
 let busy = false, timer = 0;
 let sceneRevision;
 let loadedTask = null, switchingToTask = null;
@@ -333,7 +333,7 @@ function show(state) {
   showWristOffset(state);
   showGrasp(state);
   const mode = state.diagnostic_stale ? '状态待更新' : state.feedback_rearm_required ? '保护停止'
-    : state.active ? '输出中' : state.requested ? '待命' : '关闭';
+    : state.servo_homing ? '伺服回零中' : state.active ? '输出中' : state.requested ? '待命' : '关闭';
   const lastPause = state.last_feedback_interruption
     ? ` · 中断 ${state.feedback_interruptions} 次 · 上次 ${state.last_feedback_interruption}` : '';
   const handoff = state.feedback_handoffs
@@ -363,9 +363,17 @@ function show(state) {
   rows.replaceChildren(...contents);
   for (const button of buttons) {
     const action = button.dataset.control;
+    if (action === 'servo_home') {
+      const homingNow = Boolean(state.servo_homing);
+      button.dataset.active = homingNow ? 'yes' : 'no';
+      button.textContent = homingNow ? '急停回零' : '手动伺服回零 (2s)';
+      button.disabled = busy || state.calibrating || state.homing || state.demo ||
+        !state.transport_online || !state.calibrated || state.diagnostic_stale;
+      continue;
+    }
     button.disabled = busy || (state.calibrating && !(action === 'disable' && state.homing)) ||
       (action === 'enable' && (!state.can_feedback || state.requested || state.diagnostic_stale)) ||
-      (action === 'disable' && !(state.requested || state.active || state.homing || state.diagnostic_stale)) ||
+      (action === 'disable' && !(state.requested || state.active || state.homing || state.servo_homing || state.diagnostic_stale)) ||
       (action === 'align' && !state.can_align) ||
       ((action === 'zero' || action === 'home') && state.can_zero === false);
   }

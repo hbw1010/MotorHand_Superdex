@@ -22,6 +22,8 @@ header{display:flex;gap:14px;align-items:center;justify-content:space-between;fl
 .robot-tab{background:transparent;color:var(--soft);border:none;border-radius:7px;padding:7px 14px;font-weight:600;cursor:pointer;font-size:14px}
 .robot-tab:hover:not(:disabled){color:var(--bright);background:#1f3b52}
 .robot-tab[aria-pressed="true"]{background:#f4ca89;color:#1d1607;font-weight:700}
+.global-home-btn{background:#f4ca89;color:#1d1607;border:1px solid #c59b52;font-size:14px;padding:7px 13px;font-weight:700;cursor:pointer}
+.global-home-btn[data-active="yes"]{background:#f6a497;color:#26161a;border-color:#d26e62}
 .demo-axes-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(225px,1fr));gap:8px 14px;margin-top:10px}
 .demo-axis-item{display:flex;flex-direction:column;gap:4px;padding:8px 10px;border:1px solid #293e50;border-radius:8px;background:#101d2b;font-size:13px}
 .demo-axis-item.abd-axis{border-color:#3a7d8f;background:#102533}
@@ -93,6 +95,7 @@ tbody tr:hover{background:#1b3040}
       <button type="button" class="model-tab" data-hand-model="12dof" aria-pressed="true">12-DOF (VE40)</button>
       <button type="button" class="model-tab" data-hand-model="16dof" aria-pressed="false">16-DOF</button>
     </nav>
+    <button type="button" id="global-servo-home" class="global-home-btn" title="在 2 秒内以柔顺限流模式将真机手套平滑伺服回到标定零位并自动卸力">手动伺服回零 (2s)</button>
     <span id="task-switch-status" role="status"></span>
   </div>
   <button type="button" id="sharpa-stop" class="sharpa-btn-danger" disabled>安全停止并卸力 (Esc)</button>

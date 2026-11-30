@@ -27,8 +27,12 @@ using Json = nlohmann::json;
 using Clock = std::chrono::steady_clock;
 namespace {
 std::atomic<bool> stopped{false};
+std::atomic<bool> force_stopped{false};
 static_assert(std::atomic<bool>::is_always_lock_free);
-void signal_stop(int) { stopped.store(true); }
+void signal_stop(int sig) {
+    stopped.store(true);
+    if (sig == SIGTERM) force_stopped.store(true);
+}
 std::uint64_t now_ns() { return std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now().time_since_epoch()).count(); }
 std::string failure_text(std::exception_ptr error) { try { std::rethrow_exception(error); } catch (const std::exception& e) { return e.what(); } catch (...) { return "未知错误"; } }
 class Publisher {
@@ -238,6 +242,7 @@ int run_for_glove(const sh::EntryOptions& a) {
         o.takeover_motor_deadband_rad = 0.002;
     } else o.takeover_offset_motion_rad = 0;
     o.home_hand_on_enable = true; o.skip_glove_home = a.skip_glove_home; o.stop_requested = &stopped;
+    o.force_stop_requested = &force_stopped;
     std::unique_ptr<HandFeedback<22, G>> feedback;
     if (a.feedback) feedback = std::make_unique<sh::FeedbackT<G>>(
         feedback_path, wuji_feedback, linear, calibration, descriptor.load_source, replay ? 0 : o.transition_ns);

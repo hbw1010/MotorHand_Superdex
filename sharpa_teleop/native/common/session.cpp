@@ -563,6 +563,17 @@ template <std::size_t N, std::size_t G>
 void ControlSession<N, G>::stop() {
     auto& s = *impl_;
     if (s.closed) return;
+    if (!s.fault && s.connected && s.glove && s.options.home_glove_on_stop &&
+        std::isfinite(s.options.stop_home_duration_s) && s.options.stop_home_duration_s > 0.0) {
+        if (s.output_worker) {
+            try { s.output_worker->close(); } catch (...) {}
+            s.output_worker.reset();
+        }
+        try {
+            s.glove->home_soft(s.options.stop_home_duration_s, 0.045, s.options.force_stop_requested);
+            s.glove_output_started = true;
+        } catch (...) {}
+    }
     const auto errors = s.cleanup();
     if (!errors.empty()) { s.fault = true; throw std::runtime_error("session shutdown: " + errors); }
 }

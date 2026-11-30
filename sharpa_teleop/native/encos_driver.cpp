@@ -718,6 +718,81 @@ void EncosDriverT<G>::home(double tolerance_rad, double timeout_s) {
     } catch (...) { disable(); throw; }
 }
 template <std::size_t G>
+void EncosDriverT<G>::home_soft(double duration_s, double tolerance_rad,
+                                const std::atomic<bool>* abort_requested) {
+    if (!std::isfinite(duration_s) || duration_s <= 0.0) return;
+    duration_s = std::min(duration_s, 10.0);
+    if (!std::isfinite(tolerance_rad) || tolerance_rad <= 0.0) tolerance_rad = 0.045;
+    auto& d = *impl_;
+    std::array<double, Impl::kDof> start_deg{}, target_deg{}, speed_rpm{}, cur_limit{};
+    std::array<bool, Impl::kDof> active{};
+    bool any_far = false;
+    const double ramp_s = std::max(0.2, duration_s * 0.875);
+    {
+        std::lock_guard<std::mutex> lock(d.mutex);
+        if (!d.connected || !d.calibrated || !d.running.load() || d.output_latched || !d.channel_error.empty() ||
+            d.submitting)
+            return;
+        for (int i = 0; i < Impl::kDof; ++i) {
+            const auto& m = d.motors[i];
+            const double cur = d.feedback[i].angle;
+            if (!d.feedback[i].stamp || !std::isfinite(cur) || !std::isfinite(m.zero)) continue;
+            if (m.zero < m.min || m.zero > m.max) continue;
+            const double diff = std::abs(m.zero - cur);
+            if (diff > 180.0) continue;  // 异常超距不盲转
+            start_deg[i] = cur;
+            target_deg[i] = m.zero;
+            const double peak_rpm = (0.5 * pi * diff / ramp_s) / 6.0;
+            speed_rpm[i] = std::clamp(peak_rpm * 1.5, 8.0, 30.0);
+            cur_limit[i] = std::min(d.home_current[i], i == 0 ? 1.2 : 0.8);
+            active[i] = true;
+            if (diff * pi / 180.0 > tolerance_rad) any_far = true;
+        }
+        if (!any_far) return;
+        d.force = false;
+        d.owned = true;
+    }
+    const auto begin_ns = now_ns();
+    const auto end_ns = begin_ns + static_cast<std::uint64_t>(duration_s * 1e9);
+    std::uint64_t settled_since = 0;
+    try {
+        while (true) {
+            if (abort_requested && abort_requested->load()) break;
+            const auto now = now_ns();
+            if (now >= end_ns) break;
+            const double elapsed_s = static_cast<double>(now - begin_ns) * 1e-9;
+            const double u = std::clamp(elapsed_s / ramp_s, 0.0, 1.0);
+            const double alpha = 0.5 * (1.0 - std::cos(pi * u));
+            bool all_arrived = true;
+            {
+                std::lock_guard<std::mutex> lock(d.mutex);
+                if (!d.connected || !d.running.load() || d.output_latched || !d.channel_error.empty() || !d.owned)
+                    break;
+                for (int i = 0; i < Impl::kDof; ++i) {
+                    auto& c = d.commands[i];
+                    if (!active[i]) { c.enabled = false; continue; }
+                    if (std::abs(d.feedback[i].angle - target_deg[i]) * pi / 180.0 > tolerance_rad)
+                        all_arrived = false;
+                    const double cmd_deg = start_deg[i] + (target_deg[i] - start_deg[i]) * alpha;
+                    c.generation = 0;
+                    c.stop = false;
+                    c.data = servo(cmd_deg, speed_rpm[i], cur_limit[i]);
+                    c.deadline = std::min(end_ns, now + std::uint64_t{250000000});
+                    c.enabled = true;
+                }
+            }
+            if (all_arrived && elapsed_s >= 0.2) {
+                if (settled_since == 0) settled_since = now;
+                else if (now - settled_since >= 80'000'000ULL) break;
+            } else {
+                settled_since = 0;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        }
+    } catch (...) {}
+    try { disable(); } catch (...) {}
+}
+template <std::size_t G>
 void EncosDriverT<G>::mark_homed() {
     auto& d = *impl_; std::lock_guard<std::mutex> lock(d.mutex);
     d.require_calibrated(); d.require_unlatched(); d.frame_locked();

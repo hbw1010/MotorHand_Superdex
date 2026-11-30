@@ -17,6 +17,8 @@ public:
     virtual std::array<EncosMotorCalibration, G> calibration() const = 0;
     virtual std::array<std::uint64_t, G> last_command_write_ns() const = 0;
     virtual void home() = 0;
+    virtual void home_soft(double /*duration_s*/ = 2.0, double /*tolerance_rad*/ = 0.045,
+                           const std::atomic<bool>* /*abort_requested*/ = nullptr) {}
     virtual void mark_homed() { home(); }
     virtual void enable_force() = 0;
     virtual VecG write_position(const VecG&, std::uint64_t original_deadline_ns) = 0;
@@ -42,6 +44,10 @@ public:
     std::array<EncosMotorCalibration, G> calibration() const override { return driver_->calibration(); }
     std::array<std::uint64_t, G> last_command_write_ns() const override { return driver_->last_command_write_ns(); }
     void home() override { driver_->home(); }
+    void home_soft(double duration_s = 2.0, double tolerance_rad = 0.045,
+                   const std::atomic<bool>* abort_requested = nullptr) override {
+        driver_->home_soft(duration_s, tolerance_rad, abort_requested);
+    }
     void mark_homed() override { driver_->mark_homed(); }
     void enable_force() override { driver_->enable_force(); }
     VecG write_position(const VecG& v, std::uint64_t until) override { return driver_->write_position(v, until); }

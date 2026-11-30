@@ -1,6 +1,7 @@
 #pragma once
 
 #include "types.hpp"
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <memory>
@@ -48,6 +49,8 @@ public:
     std::array<EncosMotorCalibration, G> calibration() const;
     std::array<std::uint64_t, G> last_command_write_ns() const;
     void home(double tolerance_rad = 0.15, double timeout_s = 45.0);
+    void home_soft(double duration_s = 2.0, double tolerance_rad = 0.045,
+                   const std::atomic<bool>* abort_requested = nullptr);
     void mark_homed();
     void enable_force();
     VecG write_position(const VecG& motor_rad, std::uint64_t deadline_ns);

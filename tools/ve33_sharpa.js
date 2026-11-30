@@ -23,6 +23,7 @@ const demoAxesGrid = document.querySelector('#sharpa-demo-axes-grid');
 const demoPresetButtons = Array.from(document.querySelectorAll('[data-sharpa-preset]'));
 
 const btnStop = document.querySelector('#sharpa-stop');
+const btnGlobalServoHome = document.querySelector('#global-servo-home');
 const handSel = document.querySelector('#sharpa-hand');
 const hardnessInput = document.querySelector('#sharpa-hardness');
 const hardnessOut = document.querySelector('#sharpa-hardness-val');
@@ -288,6 +289,9 @@ function render(s) {
   btnSimToReal.disabled = !allowStartReal;
 
   btnStop.disabled = sharpaBusy || !running;
+  if (btnGlobalServoHome) {
+    btnGlobalServoHome.disabled = sharpaBusy || (!s.glove_port && !running);
+  }
   handSel.disabled = serialInput.disabled = fwInput.disabled = realModeSel.disabled = simModeSel.disabled = running && !runningSim;
 
   // 数据录制 / 数据回放 / 接管按钮
@@ -752,6 +756,25 @@ btnStartReal.addEventListener('click', () => startRealHardware({recordOutput: fa
 btnSimToReal.addEventListener('click', () => startRealHardware({recordOutput: false}));
 btnStartSim.addEventListener('click', () => startSimulation({recordOutput: false}));
 btnStop.addEventListener('click', () => postSharpa({action: 'stop'}));
+if (btnGlobalServoHome) {
+  btnGlobalServoHome.addEventListener('click', async () => {
+    btnGlobalServoHome.dataset.active = 'yes';
+    btnGlobalServoHome.textContent = '伺服回零中 (2s)…';
+    if (taskSwitchStatus) taskSwitchStatus.textContent = '正在执行手套 2s 平滑伺服回零…';
+    try {
+      const data = await postSharpa({action: 'servo_home'});
+      if (data?.result?.message) {
+        msgEl.textContent = data.result.message;
+        if (taskSwitchStatus) taskSwitchStatus.textContent = data.result.message;
+      } else if (data?.error && taskSwitchStatus) {
+        taskSwitchStatus.textContent = data.error;
+      }
+    } finally {
+      btnGlobalServoHome.dataset.active = 'no';
+      btnGlobalServoHome.textContent = '手动伺服回零 (2s)';
+    }
+  });
+}
 
 btnRecord.addEventListener('click', async () => {
   if (lastState?.running && lastState?.active_output) {
