@@ -21,9 +21,16 @@ public:
 
     enum class Event { none, lost, restored };
 
-    explicit GatewayTransportT(const std::string& port) : port_(port) {
-        if (!port_.empty() && !(device_ = open_driver(port_.c_str())))
-            throw std::runtime_error(Dof == 16 ? "无法打开 16-DOF G4 网关" : "无法打开 12-DOF G4 网关");
+    explicit GatewayTransportT(const std::string& port, bool allow_offline = true) : port_(port) {
+        if (!port_.empty()) {
+            device_ = open_driver(port_.c_str());
+            if (!device_ && !allow_offline)
+                throw std::runtime_error(Dof == 16 ? "无法打开 16-DOF G4 网关" : "无法打开 12-DOF G4 网关");
+            if (!device_) {
+                delay_ = initial_delay;
+                retry_at_ = 0;
+            }
+        }
     }
     GatewayTransportT(const GatewayTransportT&) = delete;
     GatewayTransportT& operator=(const GatewayTransportT&) = delete;

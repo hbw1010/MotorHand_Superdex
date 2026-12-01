@@ -4,6 +4,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 
 const container = document.querySelector("#sharpa-preview");
+const leftLabelEl = document.querySelector("#sharpa-3d-left-label");
 const statusEl = document.querySelector("#sharpa-3d-status");
 const resetBtn = document.querySelector("#sharpa-reset-cam");
 
@@ -13,69 +14,71 @@ function robotDisplayName(robot) {
 
 function gloveDisplayName(gloveModel, robot) {
   if (gloveModel === "16dof") {
-    return robot === "wuji" ? "16-DOF (全 20 轴自由)" : "16-DOF (全 22 轴自由)";
+    return robot === "wuji" ? "16-DOF" : "16-DOF";
   }
   return "12-DOF (VE40)";
 }
 
+function buildStageScene(bgHex, envTex, { addStudioLights = false } = {}) {
+  const s = new THREE.Scene();
+  s.background = new THREE.Color(bgHex);
+  s.environment = envTex;
+
+  const grid = new THREE.GridHelper(0.6, 12, 0x2e4a69, 0x1e3045);
+  grid.position.y = 0;
+  s.add(grid);
+
+  if (addStudioLights) {
+    const keyLight = new THREE.DirectionalLight(0xfffaf0, 1.1);
+    keyLight.position.set(1.1, 2.0, 1.6);
+    s.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0x8fd6f0, 0.45);
+    rimLight.position.set(-0.6, 1.2, -1.6);
+    s.add(rimLight);
+  }
+
+  const centerGroup = new THREE.Group();
+  const worldGroup = new THREE.Group();
+  worldGroup.rotation.x = -Math.PI / 2;
+  centerGroup.add(worldGroup);
+  s.add(centerGroup);
+
+  return { scene: s, centerGroup, worldGroup };
+}
+
 if (container) {
-  const scene = new THREE.Scene();
-  scene.background = new THREE.Color("#131e2b");
-
-  const world = new THREE.Group();
-  world.rotation.x = -Math.PI / 2;
-  scene.add(world);
-
-  const grid = new THREE.GridHelper(0.9, 18, 0x2b4564, 0x1c2d42);
-  grid.position.y = -0.02;
-  scene.add(grid);
-
-  const camera = new THREE.PerspectiveCamera(45, 16 / 8, 0.01, 20);
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.08;
+  renderer.toneMappingExposure = 1.02;
   container.append(renderer.domElement);
 
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  pmrem.dispose();
+
+  // 左视口：MotorHand（背景色与纯 RoomEnvironment IBL 与固定腕部/VR 两栏完全一致）；右视口：Sharpa WaveSE / WujiHand2
+  const leftStage = buildStageScene("#182331", envTex, { addStudioLights: false });
+  const rightStage = buildStageScene("#162130", envTex, { addStudioLights: true });
+
+  // 两视口共享同一相机与 OrbitControls：任意一侧旋转、缩放、平移 1:1 实时同步
+  const camera = new THREE.PerspectiveCamera(38, 1, 0.01, 20);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
-  controls.minDistance = 0.2;
-  controls.maxDistance = 1.8;
+  controls.dampingFactor = 0.08;
+  controls.minDistance = 0.14;
+  controls.maxDistance = 1.4;
 
   const resetCamera = () => {
-    camera.position.set(0, 0.28, 0.62);
-    controls.target.set(0, 0.16, 0);
+    camera.position.set(0.24, 0.22, 0.34);
+    controls.target.set(0, 0.13, 0);
     controls.update();
   };
   resetCamera();
   if (resetBtn) {
     resetBtn.addEventListener("click", resetCamera);
   }
-
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  pmrem.dispose();
-
-  const keyLight = new THREE.DirectionalLight(0xffffff, 1.3);
-  keyLight.position.set(1.2, 2.0, 1.5);
-  scene.add(keyLight);
-
-  const fillLight = new THREE.DirectionalLight(0x86e0bd, 0.45);
-  fillLight.position.set(-1.2, 0.8, -1.0);
-  scene.add(fillLight);
-
-  const sphereBaseRadius = 0.035;
-  const sphereGeo = new THREE.SphereGeometry(sphereBaseRadius, 32, 24);
-  const sphereMat = new THREE.MeshStandardMaterial({
-    color: 0xd95f2b,
-    roughness: 0.42,
-    metalness: 0.1,
-    transparent: true,
-    opacity: 0.92,
-  });
-  const sphereMesh = new THREE.Mesh(sphereGeo, sphereMat);
-  sphereMesh.visible = false;
-  world.add(sphereMesh);
 
   const bodyNodes = new Map();
   const bodyMaterials = new Map();
@@ -84,16 +87,30 @@ if (container) {
   let currentRobot = "sharpa";
   let lastSeq = -1;
   let polling = false;
+  let needsCentering = false;
+  let viewWidth = 640;
+  let viewHeight = 360;
 
   const resize = () => {
-    const w = Math.max(200, container.clientWidth);
-    const h = Math.max(200, container.clientHeight);
-    renderer.setSize(w, h, false);
-    camera.aspect = w / h;
+    viewWidth = Math.max(240, container.clientWidth);
+    viewHeight = Math.max(200, container.clientHeight);
+    renderer.setSize(viewWidth, viewHeight, false);
+    const halfW = Math.max(120, Math.floor(viewWidth / 2));
+    camera.aspect = halfW / viewHeight;
     camera.updateProjectionMatrix();
   };
   resize();
   new ResizeObserver(resize).observe(container);
+
+  function centerStageGroup(stage) {
+    stage.centerGroup.position.set(0, 0, 0);
+    stage.centerGroup.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(stage.worldGroup);
+    if (box.isEmpty()) return;
+    const c = box.getCenter(new THREE.Vector3());
+    // 水平居中到各自半屏原点，手腕底部对齐在网格上方 2 cm 处
+    stage.centerGroup.position.set(-c.x, 0.02 - box.min.y, -c.z);
+  }
 
   function applySceneFrame(data) {
     if (!data || !data.bodies) return;
@@ -104,12 +121,11 @@ if (container) {
         node.quaternion.set(pose[3], pose[4], pose[5], pose[6]);
       }
     }
-    if (Array.isArray(data.object_pos) && data.object_pos.length === 3) {
-      sphereMesh.position.set(data.object_pos[0], data.object_pos[1], data.object_pos[2]);
+    if (needsCentering) {
+      centerStageGroup(leftStage);
+      centerStageGroup(rightStage);
+      needsCentering = false;
     }
-    const radius = Number(data.object_radius) || sphereBaseRadius;
-    sphereMesh.scale.setScalar(radius / sphereBaseRadius);
-    sphereMesh.visible = !!data.show_object;
 
     const contacts = new Set(Array.isArray(data.contact_fingers) ? data.contact_fingers : []);
     for (const [name, mats] of bodyMaterials.entries()) {
@@ -130,27 +146,31 @@ if (container) {
       }
     }
 
+    const gloveLabel = gloveDisplayName(currentGlove, currentRobot);
+    const robotLabel = robotDisplayName(currentRobot);
+    if (leftLabelEl) {
+      leftLabelEl.textContent = `左：MotorHand ${gloveLabel}`;
+    }
     if (statusEl) {
-      const gloveLabel = gloveDisplayName(currentGlove, currentRobot);
-      const robotLabel = robotDisplayName(currentRobot);
       const modeText = data.running
         ? data.simulated
-          ? "离线仿真同步中"
+          ? "仿真 Teleop 同步中"
           : "真机实时同步中"
-        : "待命预览（启动仿真或真机后实时驱动）";
-      const contactText = contacts.size ? ` · 接触受力: ${[...contacts].join(", ")}` : "";
-      statusEl.textContent = `左：MotorHand ${gloveLabel} ｜ 右：${robotLabel} · ${modeText}${contactText}`;
+        : "待命预览";
+      const contactText = contacts.size ? ` · 受力: ${[...contacts].join(", ")}` : "";
+      statusEl.textContent = `右：${robotLabel} · ${modeText}${contactText}`;
     }
   }
 
   async function loadSceneGlb(robot, hand, gloveModel) {
     const gloveLabel = gloveModel === "16dof" ? "16-DOF" : "12-DOF (VE40)";
     const robotLabel = robotDisplayName(robot);
-    if (statusEl) {
-      statusEl.textContent = `正在加载 MotorHand ${gloveLabel} + ${robotLabel} 3D 模型…`;
-    }
+    if (leftLabelEl) leftLabelEl.textContent = `左：正在加载 MotorHand ${gloveLabel}…`;
+    if (statusEl) statusEl.textContent = `右：正在加载 ${robotLabel}…`;
+
     for (const node of bodyNodes.values()) {
-      world.remove(node);
+      leftStage.worldGroup.remove(node);
+      rightStage.worldGroup.remove(node);
     }
     bodyNodes.clear();
     bodyMaterials.clear();
@@ -175,21 +195,46 @@ if (container) {
         bodyMaterials.set(key, mats);
       }
     });
-    for (const node of bodyNodes.values()) {
-      world.add(node);
+    for (const [key, node] of bodyNodes.entries()) {
+      if (key.startsWith("sharpa_") || key.startsWith("wuji_")) {
+        rightStage.worldGroup.add(node);
+      } else {
+        leftStage.worldGroup.add(node);
+      }
     }
     loadedKey = `${robot}:${hand}:${gloveModel}`;
     currentGlove = gloveModel;
     currentRobot = robot;
-    if (statusEl) {
-      statusEl.textContent = `3D 并排视图就绪 · 左：MotorHand ${gloveLabel} ｜ 右：${robotLabel}`;
-    }
+    needsCentering = true;
+    if (leftLabelEl) leftLabelEl.textContent = `左：MotorHand ${gloveLabel}`;
+    if (statusEl) statusEl.textContent = `右：${robotLabel} · 就绪`;
   }
 
   function animate() {
     requestAnimationFrame(animate);
     controls.update();
-    renderer.render(scene, camera);
+
+    const leftW = Math.floor(viewWidth / 2);
+    const rightW = viewWidth - leftW;
+    const h = viewHeight;
+
+    renderer.setScissorTest(true);
+
+    // 渲染左视口：MotorHand
+    camera.aspect = Math.max(1, leftW) / Math.max(1, h);
+    camera.updateProjectionMatrix();
+    renderer.setViewport(0, 0, leftW, h);
+    renderer.setScissor(0, 0, leftW, h);
+    renderer.render(leftStage.scene, camera);
+
+    // 渲染右视口：Sharpa WaveSE / WujiHand2（共享同一相机实现 1:1 实时同步缩放/旋转/平移）
+    camera.aspect = Math.max(1, rightW) / Math.max(1, h);
+    camera.updateProjectionMatrix();
+    renderer.setViewport(leftW, 0, rightW, h);
+    renderer.setScissor(leftW, 0, rightW, h);
+    renderer.render(rightStage.scene, camera);
+
+    renderer.setScissorTest(false);
   }
 
   async function pollScene() {

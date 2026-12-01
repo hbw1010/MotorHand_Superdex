@@ -236,7 +236,7 @@ def load_web_config() -> dict:
         "default_hardness": 0.3,
         "default_rate_hz": 50,
         "skip_glove_home_default": True,
-        "sim_with_object_default": True,
+        "sim_with_object_default": False,
         "glove_driver": 2,
     }
     if WEB_CONFIG_PATH.is_file():
@@ -453,29 +453,89 @@ class SharpaManager:
         with self._lock:
             return self._proc is not None and self._proc.poll() is None
 
-    def discover(self, robot: str | None = None) -> list[dict]:
-        if self.is_running():
-            raise ValueError("控制会话运行期间不能执行设备发现，请先安全停止")
-        if robot and normalize_robot(robot) != self._robot:
-            self.set_robot(robot)
-        meta = ROBOT_META[self._robot]
-        binary = self._binary(simulation=False)
+    def _discover_single_robot(self, robot_id: str) -> list[dict]:
+        meta = ROBOT_META[robot_id]
+        binary = resolve_robot_binary(robot_id, simulation=False)
+        if binary is None:
+            return []
         proc = subprocess.run(
             [str(binary), "discover", "--root", str(SHARPA_ROOT)],
             capture_output=True, text=True, timeout=10, check=False,
         )
         if proc.returncode != 0:
-            err = (proc.stderr or proc.stdout or "设备发现失败").strip()
+            err = (proc.stderr or proc.stdout or f"{meta['short_label']} 设备发现失败").strip()
+            raise RuntimeError(err)
+        raw = _extract_json_from_stdout(proc.stdout, list)
+        out = []
+        for item in raw:
+            if not isinstance(item, dict):
+                continue
+            entry = dict(item)
+            entry["robot"] = robot_id
+            entry["robot_label"] = meta["short_label"]
+            entry.setdefault("address", "")
+            entry.setdefault("hand", "right")
+            entry.setdefault("firmware", meta["default_firmware"])
+            out.append(entry)
+        return out
+
+    def discover(self, robot: str | None = None) -> list[dict]:
+        if self.is_running():
+            raise ValueError("控制会话运行期间不能执行设备发现，请先安全停止")
+        from concurrent.futures import ThreadPoolExecutor
+
+        mode = str(robot or "auto").strip().lower()
+        if mode in ("auto", "all"):
+            targets = [r for r in AVAILABLE_ROBOTS if resolve_robot_binary(r, simulation=False) is not None]
+            if not targets:
+                raise RuntimeError("未找到 Sharpa 或 WujiHand2 真机二进制产物")
+        else:
+            r = normalize_robot(mode)
+            if r != self._robot:
+                self.set_robot(r)
+            targets = [r]
+
+        found: list[dict] = []
+        errors: list[str] = []
+        with ThreadPoolExecutor(max_workers=len(targets)) as pool:
+            futs = {r: pool.submit(self._discover_single_robot, r) for r in targets}
+            for r, fut in futs.items():
+                try:
+                    found.extend(fut.result())
+                except Exception as exc:
+                    errors.append(f"{ROBOT_META[r]['short_label']}: {exc}")
+
+        if not found and errors and len(targets) == 1:
+            err = errors[0]
             with self._lock:
                 self._last_error = err
             self._append_log(f"discover 失败: {err}")
             raise RuntimeError(err)
-        payload = _extract_json_from_stdout(proc.stdout, list)
+
         with self._lock:
-            self._discovered = payload
+            self._discovered = found
             self._last_error = None
-        self._append_log(f"发现 {len(payload)} 台 {meta['short_label']} 设备")
-        return payload
+            if len(found) == 1:
+                only = found[0]
+                self._hand = only["hand"] if only.get("hand") in ("right", "left") else self._hand
+                self._serial = str(only.get("serial") or "")
+
+        if len(found) == 1:
+            only = found[0]
+            if only["robot"] != self._robot:
+                self.set_robot(only["robot"])
+                with self._lock:
+                    self._discovered = found
+                    self._hand = only["hand"] if only.get("hand") in ("right", "left") else self._hand
+                    self._serial = str(only.get("serial") or "")
+            elif self._scene_bridge is not None:
+                self._scene_bridge.glb_bytes(hand=self._hand, glove_model=self._hand_model, robot=self._robot)
+            ip_tag = f" · {only['address']}" if only.get("address") else ""
+            hand_cn = "左手" if only.get("hand") == "left" else "右手"
+            self._append_log(f"自动识别到唯一设备：{only['robot_label']} {hand_cn} (SN={only.get('serial')}{ip_tag})")
+        else:
+            self._append_log(f"自动扫描完成：共发现 {len(found)} 台网口灵巧手")
+        return found
 
     def clear_link_latch(self, serial: str) -> dict:
         if self.is_running():
@@ -541,7 +601,7 @@ class SharpaManager:
             running_sim = self._mode in SIM_MODES or (self._latest_frame or {}).get("simulated", False)
         if is_running:
             if replace_running and running_sim:
-                self._append_log("自动停止离线仿真，准备切换至真机模式…")
+                self._append_log("自动停止当前离线仿真，切换至新任务…")
                 self.stop()
             else:
                 raise ValueError("当前真机力反馈会话正在运行，请先安全停止")
@@ -560,8 +620,29 @@ class SharpaManager:
         if hand not in ("right", "left"):
             raise ValueError("手侧必须为 right 或 left")
         serial = str(options.get("serial", "")).strip()
-        if not simulation and meta["serial_required"] and not serial:
-            raise ValueError(f"真机模式必须填写或先发现 {meta['short_label']} 序列号 (SN)")
+        if not simulation and not serial:
+            # 优先从最近自动识别列表中匹配当前灵巧手（若多台则按手侧匹配），否则现场自动扫描一次
+            with self._lock:
+                cached = [d for d in self._discovered if d.get("robot", self._robot) == self._robot]
+            if not cached:
+                try:
+                    cached = self.discover(robot=self._robot)
+                except Exception:
+                    cached = []
+            by_hand = [d for d in cached if d.get("hand") == hand]
+            pool = by_hand if by_hand else cached
+            if len(pool) == 1:
+                picked = pool[0]
+                serial = str(picked.get("serial") or "").strip()
+                if picked.get("hand") in ("right", "left"):
+                    hand = picked["hand"]
+                if not str(options.get("firmware", "")).strip() and picked.get("firmware"):
+                    options = dict(options)
+                    options["firmware"] = str(picked["firmware"])
+            elif meta["serial_required"]:
+                if len(pool) > 1:
+                    raise ValueError(f"检测到多台 {meta['short_label']}，请先在页面下拉选择目标设备")
+                raise ValueError(f"网口未检测到在线 {meta['short_label']}，请检查网线/供电后重试")
         execute = bool(options.get("execute", False))
         feedback = bool(options.get("feedback", mode in ("force-contact", "force-linear", "takeover")))
         needs_execute = (not simulation and mode in HARDWARE_OUTPUT_MODES) or (mode == "sim-teleop" and feedback)
@@ -635,7 +716,7 @@ class SharpaManager:
             cmd.append("--feedback")
         if simulation and bool(options.get("with_object", True)):
             cmd.append("--with-object")
-        if bool(options.get("skip_glove_home", True)) and not simulation:
+        if bool(options.get("skip_glove_home", True)) and not bool(options.get("fake_glove", False)):
             cmd.append("--no-glove-home")
         if trajectory:
             cmd += ["--trajectory", trajectory]
@@ -734,7 +815,8 @@ class SharpaManager:
             self._exit_code = code
             bin_name = ROBOT_META[self._robot]["binary"]
             if code not in (0, -signal.SIGINT, -signal.SIGTERM) and not self._last_error:
-                tail = list(self._logs)[-1] if self._logs else f"进程异常退出 ({code})"
+                err_lines = [ln for ln in self._logs if ("失败" in ln or "错误" in ln or "ERROR" in ln)]
+                tail = err_lines[-1] if err_lines else (list(self._logs)[-1] if self._logs else f"进程异常退出 ({code})")
                 self._last_error = tail
         self._append_log(f"{bin_name} 已退出 (code={code})")
 

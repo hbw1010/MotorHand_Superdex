@@ -245,6 +245,8 @@ class SharpaWebIntegrationTest(unittest.TestCase):
         self.assertNotIn('sharpa真机力反馈', sharpa_html)
         self.assertIn('data-robot="sharpa"', sharpa_html)
         self.assertIn('data-robot="wuji"', sharpa_html)
+        self.assertIn('src="/sharpa-control.js"', sharpa_html)
+        self.assertIn('src="/sharpa-viewer.js"', sharpa_html)
 
 
 if __name__ == "__main__":

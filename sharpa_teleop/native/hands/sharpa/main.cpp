@@ -145,8 +145,31 @@ HandDescriptor<22> describe(sh::Model& model, const sh::EntryOptions& a) {
 }
 std::unique_ptr<HandDevice<22>> create_device(const sh::EntryOptions& a, const HandDescriptor<22>& d) {
     if (a.simulation) return std::make_unique<sim::SharpaDevice>(a.project_root / "assets/sharpa-hand", d, a.object);
-    if (a.serial.empty()) throw std::invalid_argument("真机必须显式指定--serial；先运行sharpa-discover");
     sh::DeviceOptions o; o.serial = a.serial; o.left = a.left; o.expected_pn = a.pn; o.approved_firmware = a.firmware;
+    if (o.serial.empty()) {
+        auto transport = sh::make_sdk_transport();
+        std::vector<sh::DeviceInfo> hands;
+        const auto until = Clock::now() + std::chrono::seconds(3);
+        do {
+            hands.clear();
+            for (const auto& info : transport->discover()) {
+                if (info.is_hand) hands.push_back(info);
+            }
+            if (!hands.empty() || stopped.load()) break;
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        } while (Clock::now() < until);
+        if (hands.empty()) throw std::runtime_error("网口未发现任何 Sharpa WaveSE 设备，请检查网线与供电");
+        std::vector<sh::DeviceInfo> matched;
+        for (const auto& info : hands) {
+            if (info.left == a.left) matched.push_back(info);
+        }
+        const auto& pool = matched.empty() ? hands : matched;
+        if (pool.size() != 1) throw std::runtime_error("发现多台 Sharpa WaveSE，请在网页选择对应设备或指定 --serial");
+        o.serial = pool[0].serial;
+        o.left = pool[0].left;
+        if (o.expected_pn.empty()) o.expected_pn = pool[0].pn;
+        if (o.approved_firmware.empty()) o.approved_firmware = pool[0].firmware;
+    }
     return std::make_unique<sh::Device>(o, d);
 }
 Json state_json(const HandState<22>& s) {
@@ -428,7 +451,7 @@ int main(int argc, char** argv) {
             do {
                 devices = Json::array();
                 for (const auto& d : transport->discover())
-                    if (d.is_hand) devices.push_back({{"serial", d.serial}, {"pn", d.pn}, {"firmware", d.firmware}, {"hand", d.left ? "left" : "right"}});
+                    if (d.is_hand) devices.push_back({{"serial", d.serial}, {"address", d.address}, {"pn", d.pn}, {"firmware", d.firmware}, {"hand", d.left ? "left" : "right"}});
                 if (!devices.empty() || stopped.load()) break;
                 std::this_thread::sleep_for(std::chrono::milliseconds(50));
             } while (Clock::now() < until);

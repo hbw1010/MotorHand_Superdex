@@ -1,19 +1,20 @@
-"""用 SuperDex 刚体位姿显示 VE33 的独立 CAD 零件及材质。"""
+"""用 SuperDex 刚体位姿显示 MotorHand (12-DOF / 16-DOF) 的独立 CAD 零件及统一 PBR 材质。"""
 
-import json
-from pathlib import PureWindowsPath
 from xml.etree import ElementTree
 
 import numpy as np
 from scipy.spatial.transform import Rotation
 import vtk
 
+from motorhand.materials import (
+    classify_motorhand_part,
+    load_cad_components,
+    motorhand_material_spec,
+)
+
 
 def is_metal(component):
-    part = PureWindowsPath(component["source_part"]).stem
-    # CAD 中的“指节3-模型”为安装在指节上的圆柱电机组件。
-    return ("connecting_rod" in component["link"] or "drive_link" in component["link"]
-            or "连杆" in part or "动子" in part or "定子" in part or part == "指节3-模型")
+    return classify_motorhand_part(component) != "nylon_black"
 
 
 class MaterialView:
@@ -50,12 +51,12 @@ class MaterialView:
         self.scene.UseImageBasedLightingOn()
         self.scene.SetEnvironmentTexture(lighting)
 
-        parts = json.loads((directory / "config/cad_components.json").read_text())
-        by_mesh = {part["mesh"]: part for part in parts}
+        by_mesh, _, has_explicit_motors = load_cad_components(directory)
         groups = {}
         for link in ElementTree.parse(directory / "hand_tree_only.urdf").findall("link"):
+            lname = link.attrib["name"]
             group = vtk.vtkAssembly()
-            groups[link.attrib["name"]] = group
+            groups[lname] = group
             self.scene.AddActor(group)
             for visual in link.findall("visual"):
                 mesh = visual.find("geometry/mesh")
@@ -71,14 +72,14 @@ class MaterialView:
                 part.SetMapper(mapper)
                 material = part.GetProperty()
                 material.SetInterpolationToPBR()
-                if is_metal(by_mesh[path.name]):
-                    material.SetColor(0.83, 0.84, 0.86)
-                    material.SetMetallic(0.97)
-                    material.SetRoughness(0.34)
-                else:
-                    material.SetColor(0.018, 0.021, 0.025)
-                    material.SetMetallic(0)
-                    material.SetRoughness(0.80)
+                r, g, b, _a, metallic, roughness = motorhand_material_spec(
+                    by_mesh.get(path.name),
+                    link_name=lname,
+                    has_explicit_motor_parts=has_explicit_motors,
+                )
+                material.SetColor(r, g, b)
+                material.SetMetallic(metallic)
+                material.SetRoughness(roughness)
                 transform = np.eye(4)
                 origin = visual.find("origin")
                 if origin is not None:

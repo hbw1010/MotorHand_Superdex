@@ -217,9 +217,21 @@ function pollScene(t, interval) {
       const frame = await response.json();
       if (session === sessionSent && frame?.version === 1) {
         if (latest && frame.frame === latest.frame && frame.time_monotonic_s === latest.time_monotonic_s) return;
+        const sameRev = Boolean(
+          latest &&
+          latest.scene_revision === frame.scene_revision &&
+          latest.grasp_object?.contact_revision === frame.grasp_object?.contact_revision
+        );
+        if (frame.motor_feedback) {
+          const remaining = frame.motor_feedback.remaining_ms;
+          feedbackExpiresAt = receivedAt + (Number.isFinite(remaining) ? remaining : 100);
+        } else if (sameRev && latest.motor_feedback && receivedAt < feedbackExpiresAt) {
+          // 中间物理帧已被新帧覆盖而未生成同时间戳显示包时，在原反馈 TTL 内短时保持，避免 HUD 闪烁为“等待有效反馈帧”。
+          frame.motor_feedback = latest.motor_feedback;
+        } else {
+          feedbackExpiresAt = Infinity;
+        }
         latest = frame;
-        const remaining = frame.motor_feedback?.remaining_ms;
-        feedbackExpiresAt = receivedAt + (Number.isFinite(remaining) ? remaining : 100);
       }
     })
     .catch(() => {}).finally(() => { polling = false; });
