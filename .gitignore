@@ -40,3 +40,4 @@ __pycache__/
 sharpa_teleop/.pixi/
 sharpa_teleop/.cache/
 sharpa_teleop/recordings/*.jsonl
+MUJOCO_LOG.TXT
