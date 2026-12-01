@@ -248,6 +248,24 @@ class SharpaWebIntegrationTest(unittest.TestCase):
         self.assertIn('src="/sharpa-control.js"', sharpa_html)
         self.assertIn('src="/sharpa-viewer.js"', sharpa_html)
 
+    def test_motorhand_materials_three_tier_classification(self):
+        from motorhand.materials import classify_motorhand_part, load_cad_components
+
+        root = Path(__file__).resolve().parents[2]
+        cases = [
+            (root / "assets/hand_motor_ve40/hand_motor_ve40_R", 16),
+            (root / "assets/hand_motor_16dof_R", 24),
+        ]
+        for model_dir, expected_motor_parts in cases:
+            by_mesh, _, has_explicit = load_cad_components(model_dir)
+            self.assertTrue(has_explicit)
+            cats = {m: classify_motorhand_part(c, has_explicit_motor_parts=has_explicit) for m, c in by_mesh.items()}
+            self.assertEqual(sum(1 for k in cats.values() if k == "motor_silver"), expected_motor_parts)
+            self.assertEqual(cats["thumb_cmc_abd_link.stl"], "nylon_black")
+            self.assertEqual(cats["index_mcp_link.stl"], "nylon_black")
+            self.assertEqual(cats["index_mcp_link_part_2.stl"], "motor_silver")
+            self.assertEqual(cats["index_mcp_drive_link.stl"], "linkage_black_metal")
+
 
 if __name__ == "__main__":
     unittest.main()

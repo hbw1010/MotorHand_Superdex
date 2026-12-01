@@ -1,0 +1,5 @@
+WARNING Tue Dec  1 21:39:30 2026: Attach conflict when attaching 'wujihand2-right', policy is 'warning'
+tolerance: parent has 1e-08 (default), child has 1e-10, keeping parent value
+iterations: parent has 100 (default), child has 50, keeping parent value
+jacobian: parent has 2 (default), child has 1, keeping parent value
+

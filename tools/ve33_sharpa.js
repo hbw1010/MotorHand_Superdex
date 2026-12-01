@@ -213,6 +213,98 @@ function updateRecordings(recordings, robot = 'sharpa') {
   if (prev && [...trajSel.options].some(o => o.value === prev)) trajSel.value = prev;
 }
 
+function resolveStatusPresentation(s, ui, running, runningSim) {
+  if (running) {
+    const envLabel = runningSim ? '仿真 Teleop' : '真机力反馈';
+    let role = envLabel;
+    if (s.can_takeover) role = s.takeover ? '人手接管中' : '回放中';
+    const recTag = s.active_output ? ' · 录制中' : '';
+    let color = '#f4ca89';
+    if (runningSim) color = '#9ec5ff';
+    else if (s.takeover || !s.can_takeover) color = '#8fe7cf';
+    return {text: `${ui.shortLabel} · ${role}${recTag}`, color};
+  }
+  if (s.last_error) {
+    return {text: `已停止 · ${s.last_error}`, color: '#f6a497'};
+  }
+  return {
+    text: s.binary_ready ? `待命 · ${ui.shortLabel}` : `缺少 ${ui.binary}`,
+    color: s.binary_ready ? '#9cb7c7' : '#f6a497',
+  };
+}
+
+function resolveRecordLabel(isRecording, canStartRecWhileSim) {
+  if (isRecording) return '停止录制并保存';
+  if (canStartRecWhileSim) return '开始仿真录制';
+  return '数据录制';
+}
+
+function resolveTakeoverLabel(canTakeover, taken) {
+  if (!canTakeover) return '人手接管 (Space)';
+  return taken ? '接管中 · 恢复回放 (Space)' : '人手接管 (Space)';
+}
+
+function renderJointRows(frame, running) {
+  const isAmpere = frame?.load_unit === 'ampere';
+  if (jointsColLoad) jointsColLoad.textContent = isAmpere ? '负载电流 A' : '负载力矩 N·m';
+  if (!frame || !Array.isArray(frame.joint_names)) {
+    if (!running) jointsBody.replaceChildren();
+    return;
+  }
+  const loadFullScale = isAmpere ? 1.0 : 0.5;
+  const pos = frame.position_rad || [];
+  const tgt = frame.hand_target_rad || [];
+  const loads = frame.load_nm || [];
+  const contacts = frame.contact || [];
+  const trs = frame.joint_names.map((name, idx) => {
+    const tr = document.createElement('tr');
+    const load = Number.isFinite(loads[idx]) ? loads[idx] : null;
+    const pct = load === null ? 0 : Math.min(100, Math.abs(load) / loadFullScale * 100);
+    const tdIdx = document.createElement('td'); tdIdx.textContent = String(idx + 1);
+    const tdName = document.createElement('td'); tdName.textContent = name;
+    const tdPos = document.createElement('td'); tdPos.textContent = fmt(pos[idx], 3);
+    const tdTgt = document.createElement('td'); tdTgt.textContent = fmt(tgt[idx], 3);
+    const tdLoad = document.createElement('td');
+    const wrap = document.createElement('span'); wrap.className = 'sharpa-bar-wrap';
+    const val = document.createElement('span'); val.textContent = load === null ? '—' : load.toFixed(3);
+    const bg = document.createElement('span'); bg.className = 'sharpa-bar-bg';
+    const fill = document.createElement('span');
+    fill.className = 'sharpa-bar-fill' + (contacts[idx] ? ' hot' : '');
+    fill.style.width = `${pct.toFixed(0)}%`;
+    bg.append(fill); wrap.append(val, bg); tdLoad.append(wrap);
+    const tdHit = document.createElement('td');
+    tdHit.textContent = contacts[idx] ? '● 接触' : '—';
+    tdHit.style.color = contacts[idx] ? '#f4ca89' : '#9cb7c7';
+    tr.append(tdIdx, tdName, tdPos, tdTgt, tdLoad, tdHit);
+    return tr;
+  });
+  jointsBody.replaceChildren(...trs);
+}
+
+function renderGloveRows(frame, jointKeys, running) {
+  if (!frame || !Array.isArray(frame.glove_motor_rad)) {
+    if (!running) gloveBody.replaceChildren();
+    return;
+  }
+  const gPos = frame.glove_motor_rad || [];
+  const gTgt = frame.glove_driver_target_rad || [];
+  const gKp = frame.glove_driver_kp || [];
+  const gKd = frame.glove_driver_kd || [];
+  const gNm = frame.glove_applied_nm || [];
+  const trs = gPos.map((ang, i) => {
+    const tr = document.createElement('tr');
+    const label = JOINT_LABELS[jointKeys[i] || ''] || `J${i + 1}`;
+    const cells = [label, fmt(ang, 3), fmt(gTgt[i], 3), fmt(gKp[i], 1), fmt(gKd[i], 2), fmt(gNm[i], 2)];
+    for (const text of cells) {
+      const td = document.createElement('td');
+      td.textContent = text;
+      tr.append(td);
+    }
+    return tr;
+  });
+  gloveBody.replaceChildren(...trs);
+}
+
 function render(s) {
   if (!s) return;
   lastState = s;
@@ -232,32 +324,20 @@ function render(s) {
     b.disabled = sharpaBusy || Boolean(switchingToTask) || Boolean(switchingToHandModel);
   }
 
-  if (running) {
-    const envLabel = runningSim ? '仿真 Teleop' : '真机力反馈';
-    const role = s.can_takeover ? (s.takeover ? '人手接管中' : '回放中') : envLabel;
-    const recTag = s.active_output ? ' · 录制中' : '';
-    statusText.textContent = `${ui.shortLabel} · ${role}${recTag}`;
-    statusText.style.color = runningSim ? '#9ec5ff' : (s.takeover || !s.can_takeover ? '#8fe7cf' : '#f4ca89');
-  } else if (s.last_error) {
-    statusText.textContent = `已停止 · ${s.last_error}`;
-    statusText.style.color = '#f6a497';
-  } else {
-    statusText.textContent = s.binary_ready ? `待命 · ${ui.shortLabel}` : `缺少 ${ui.binary}`;
-    statusText.style.color = s.binary_ready ? '#9cb7c7' : '#f6a497';
-  }
+  const badge = resolveStatusPresentation(s, ui, running, runningSim);
+  statusText.textContent = badge.text;
+  statusText.style.color = badge.color;
 
-  const dof = s.dof || 12;
   if (gloveHeading) {
-    gloveHeading.textContent = `MotorHand ${dof} 轴位置阻抗力反馈`;
+    gloveHeading.textContent = `MotorHand ${s.dof || 12} 轴位置阻抗力反馈`;
   }
 
   updateRecordings(s.recordings, robot);
   updateDiscoveredDevices(s.discovered_devices || []);
 
-  const allowStartReal = !sharpaBusy && s.binary_ready && (!running || runningSim);
   btnDiscover.disabled = sharpaBusy || running || !s.binary_ready;
   btnStartSim.disabled = sharpaBusy || running || !s.sim_binary_ready;
-  btnStartReal.disabled = !allowStartReal;
+  btnStartReal.disabled = sharpaBusy || !s.binary_ready || (running && !runningSim);
   btnStartReal.textContent = runningSim ? '切真机' : '启动真机';
   btnStop.disabled = sharpaBusy || !running;
   if (btnGlobalServoHome) {
@@ -268,76 +348,17 @@ function render(s) {
   const canStartRecWhileSim = running && runningSim && !isRecording && !s.can_takeover;
   const canReplayWhileSim = running && runningSim && dataTarget === 'sim' && !isRecording;
   btnRecord.disabled = sharpaBusy || (running && !isRecording && !canStartRecWhileSim) || !s.sim_binary_ready;
-  btnRecord.textContent = isRecording ? '停止录制并保存' : (canStartRecWhileSim ? '开始仿真录制' : '数据录制');
+  btnRecord.textContent = resolveRecordLabel(isRecording, canStartRecWhileSim);
   btnReplay.disabled = sharpaBusy || (running && !canReplayWhileSim) || !s.sim_binary_ready || !trajSel.value;
 
   const canTakeover = Boolean(s.can_takeover);
   const taken = Boolean(s.takeover);
   takeoverBtn.disabled = sharpaBusy || !canTakeover;
   takeoverBtn.dataset.active = taken ? 'yes' : 'no';
-  takeoverBtn.textContent = !canTakeover
-    ? '人手接管 (Space)'
-    : taken ? '接管中 · 恢复回放 (Space)' : '人手接管 (Space)';
+  takeoverBtn.textContent = resolveTakeoverLabel(canTakeover, taken);
 
-  const isAmpere = frame?.load_unit === 'ampere';
-  if (jointsColLoad) jointsColLoad.textContent = isAmpere ? '负载电流 A' : '负载力矩 N·m';
-  const loadFullScale = isAmpere ? 1.0 : 0.5;
-
-  if (frame && Array.isArray(frame.joint_names)) {
-    const pos = frame.position_rad || [];
-    const tgt = frame.hand_target_rad || [];
-    const loads = frame.load_nm || [];
-    const contacts = frame.contact || [];
-    const trs = frame.joint_names.map((name, idx) => {
-      const tr = document.createElement('tr');
-      const load = Number.isFinite(loads[idx]) ? loads[idx] : null;
-      const pct = load === null ? 0 : Math.min(100, Math.abs(load) / loadFullScale * 100);
-      const tdIdx = document.createElement('td'); tdIdx.textContent = String(idx + 1);
-      const tdName = document.createElement('td'); tdName.textContent = name;
-      const tdPos = document.createElement('td'); tdPos.textContent = fmt(pos[idx], 3);
-      const tdTgt = document.createElement('td'); tdTgt.textContent = fmt(tgt[idx], 3);
-      const tdLoad = document.createElement('td');
-      const wrap = document.createElement('span'); wrap.className = 'sharpa-bar-wrap';
-      const val = document.createElement('span'); val.textContent = load === null ? '—' : load.toFixed(3);
-      const bg = document.createElement('span'); bg.className = 'sharpa-bar-bg';
-      const fill = document.createElement('span');
-      fill.className = 'sharpa-bar-fill' + (contacts[idx] ? ' hot' : '');
-      fill.style.width = `${pct.toFixed(0)}%`;
-      bg.append(fill); wrap.append(val, bg); tdLoad.append(wrap);
-      const tdHit = document.createElement('td');
-      tdHit.textContent = contacts[idx] ? '● 接触' : '—';
-      tdHit.style.color = contacts[idx] ? '#f4ca89' : '#9cb7c7';
-      tr.append(tdIdx, tdName, tdPos, tdTgt, tdLoad, tdHit);
-      return tr;
-    });
-    jointsBody.replaceChildren(...trs);
-  } else if (!running) {
-    jointsBody.replaceChildren();
-  }
-
-  if (frame && Array.isArray(frame.glove_motor_rad)) {
-    const gPos = frame.glove_motor_rad || [];
-    const gTgt = frame.glove_driver_target_rad || [];
-    const gKp = frame.glove_driver_kp || [];
-    const gKd = frame.glove_driver_kd || [];
-    const gNm = frame.glove_applied_nm || [];
-    const jointKeys = Array.isArray(s.demo_axes_joints) ? s.demo_axes_joints : [];
-    const trs = gPos.map((ang, i) => {
-      const tr = document.createElement('tr');
-      const key = jointKeys[i] || '';
-      const label = JOINT_LABELS[key] || `J${i + 1}`;
-      const cells = [label, fmt(ang, 3), fmt(gTgt[i], 3), fmt(gKp[i], 1), fmt(gKd[i], 2), fmt(gNm[i], 2)];
-      for (const text of cells) {
-        const td = document.createElement('td');
-        td.textContent = text;
-        tr.append(td);
-      }
-      return tr;
-    });
-    gloveBody.replaceChildren(...trs);
-  } else if (!running) {
-    gloveBody.replaceChildren();
-  }
+  renderJointRows(frame, running);
+  renderGloveRows(frame, Array.isArray(s.demo_axes_joints) ? s.demo_axes_joints : [], running);
 
   if (Array.isArray(s.logs)) {
     logsPre.textContent = s.logs.length ? s.logs.join('\n') : '尚未启动控制会话。';

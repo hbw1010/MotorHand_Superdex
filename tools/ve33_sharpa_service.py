@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -482,7 +483,6 @@ class SharpaManager:
     def discover(self, robot: str | None = None) -> list[dict]:
         if self.is_running():
             raise ValueError("控制会话运行期间不能执行设备发现，请先安全停止")
-        from concurrent.futures import ThreadPoolExecutor
 
         mode = str(robot or "auto").strip().lower()
         if mode in ("auto", "all"):
@@ -594,6 +594,31 @@ class SharpaManager:
         self._append_log(f"体检通过 ({meta['short_label']}): {data.get('serial')} ({data.get('firmware')}) fault={data.get('fault')}")
         return data
 
+    def _resolve_auto_device(self, hand: str, options: dict, meta: dict) -> tuple[str, str, dict]:
+        """真机启动未指定 SN 时，优先匹配缓存或现场扫描的唯一在线灵巧手。"""
+        with self._lock:
+            cached = [d for d in self._discovered if d.get("robot", self._robot) == self._robot]
+        if not cached:
+            try:
+                cached = self.discover(robot=self._robot)
+            except Exception:
+                cached = []
+        by_hand = [d for d in cached if d.get("hand") == hand]
+        pool = by_hand if by_hand else cached
+        if len(pool) == 1:
+            picked = pool[0]
+            serial = str(picked.get("serial") or "").strip()
+            resolved_hand = picked["hand"] if picked.get("hand") in ("right", "left") else hand
+            resolved_opts = options
+            if not str(options.get("firmware", "")).strip() and picked.get("firmware"):
+                resolved_opts = {**options, "firmware": str(picked["firmware"])}
+            return serial, resolved_hand, resolved_opts
+        if meta["serial_required"]:
+            if len(pool) > 1:
+                raise ValueError(f"检测到多台 {meta['short_label']}，请先在页面下拉选择目标设备")
+            raise ValueError(f"网口未检测到在线 {meta['short_label']}，请检查网线/供电后重试")
+        return "", hand, options
+
     def start(self, options: dict) -> dict:
         replace_running = bool(options.get("replace_running", False))
         with self._lock:
@@ -621,33 +646,12 @@ class SharpaManager:
             raise ValueError("手侧必须为 right 或 left")
         serial = str(options.get("serial", "")).strip()
         if not simulation and not serial:
-            # 优先从最近自动识别列表中匹配当前灵巧手（若多台则按手侧匹配），否则现场自动扫描一次
-            with self._lock:
-                cached = [d for d in self._discovered if d.get("robot", self._robot) == self._robot]
-            if not cached:
-                try:
-                    cached = self.discover(robot=self._robot)
-                except Exception:
-                    cached = []
-            by_hand = [d for d in cached if d.get("hand") == hand]
-            pool = by_hand if by_hand else cached
-            if len(pool) == 1:
-                picked = pool[0]
-                serial = str(picked.get("serial") or "").strip()
-                if picked.get("hand") in ("right", "left"):
-                    hand = picked["hand"]
-                if not str(options.get("firmware", "")).strip() and picked.get("firmware"):
-                    options = dict(options)
-                    options["firmware"] = str(picked["firmware"])
-            elif meta["serial_required"]:
-                if len(pool) > 1:
-                    raise ValueError(f"检测到多台 {meta['short_label']}，请先在页面下拉选择目标设备")
-                raise ValueError(f"网口未检测到在线 {meta['short_label']}，请检查网线/供电后重试")
+            serial, hand, options = self._resolve_auto_device(hand, options, meta)
         execute = bool(options.get("execute", False))
         feedback = bool(options.get("feedback", mode in ("force-contact", "force-linear", "takeover")))
         needs_execute = (not simulation and mode in HARDWARE_OUTPUT_MODES) or (mode == "sim-teleop" and feedback)
         if needs_execute and not execute:
-            raise ValueError("真机出力前请先勾选「确认允许真机出力 (--execute)」")
+            raise ValueError("真机出力需显式确认 (--execute)")
 
         hardness = float(options.get("hardness", 0.3))
         if not 0.0 <= hardness <= 1.0:

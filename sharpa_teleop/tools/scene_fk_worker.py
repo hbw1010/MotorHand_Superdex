@@ -258,7 +258,7 @@ _WUJI_RENDER_FILES: dict[str, tuple[str, ...]] = {
 
 
 def _style_material(rgba: tuple[float, float, float, float], bname: str, gname: str) -> tuple[float, float, float, float, float, float]:
-    """按部件类别补全真实工业 PBR 配色与金属/粗糙度（MotorHand、Sharpa WaveSE、WujiHand2 降级回退）。"""
+    """按灵巧手部件类别补全 PBR 配色与金属/粗糙度（Sharpa WaveSE 与 WujiHand2 STL 降级回退）。"""
     r, g, b, a = [float(x) for x in rgba]
     low = f"{bname} {gname}".lower()
     if bname.startswith("sharpa_"):
@@ -279,18 +279,7 @@ def _style_material(rgba: tuple[float, float, float, float], bname: str, gname: 
         if "distal" in low:
             return (0.76, 0.79, 0.83, 1.0, 0.82, 0.28)
         return (0.72, 0.75, 0.79, 1.0, 0.85, 0.34)
-    # MotorHand 12-DOF / 16-DOF 外骨骼手套 PBR 金属材质
-    if r > 0.70 and g > 0.50 and b < 0.45:
-        # 阳极香槟金电机/驱动连杆
-        return (0.85, 0.67, 0.30, a, 0.74, 0.28)
-    if r < 0.35 and g < 0.38 and b < 0.42:
-        # 曜石炭黑电机壳与指套
-        return (0.17, 0.21, 0.26, a, 0.28, 0.50)
-    if "mount_link" in low and any(f in low for f in ("index", "middle", "ring", "pinky")):
-        # 16-DOF 四指侧摆基座：钛青金属点缀
-        return (0.28, 0.72, 0.86, a, 0.58, 0.32)
-    # 阳极氧化银灰蓝结构件
-    return (0.68, 0.78, 0.86, a, 0.60, 0.34)
+    return (r, g, b, a, 0.45, 0.40)
 
 
 def _write_glb(out_path: Path, body_primitives: list[tuple[str, list[tuple[np.ndarray, np.ndarray, np.ndarray, tuple[float, float, float, float, float, float]]]]]) -> None:
@@ -532,6 +521,33 @@ def _load_dexterous_hand_spec(robot: str, hand: str):
     return hand_spec, orig, prefix, hand_pos, hand_quat, object_pos, object_radius
 
 
+def _index_dexterous_joints(model, orig, prefix: str) -> tuple[dict[str, int], np.ndarray]:
+    """建立灵巧手关节名与 qpos 数组索引映射，供 12-DOF/16-DOF 场景共用。"""
+    by_name: dict[str, int] = {}
+    qpos_idx = np.empty(orig.nq, dtype=int)
+    for j in range(orig.njnt):
+        jname = orig.joint(j).name
+        addr = int(model.joint(prefix + jname).qposadr[0])
+        by_name[jname] = addr
+        qpos_idx[orig.jnt_qposadr[j]] = addr
+    return by_name, qpos_idx
+
+
+def _apply_dexterous_qpos(data, req: dict, qpos_idx: np.ndarray, by_name: dict[str, int]) -> None:
+    """将遥测帧中的灵巧手关节角写入 MuJoCo qpos。"""
+    qpos = req.get("qpos")
+    if req.get("simulated") and isinstance(qpos, list) and len(qpos) == len(qpos_idx):
+        data.qpos[qpos_idx] = qpos
+        return
+    names = req.get("joint_names")
+    pos = req.get("position_rad")
+    if isinstance(names, list) and isinstance(pos, list) and len(names) == len(pos):
+        for n, v in zip(names, pos):
+            addr = by_name.get(n)
+            if addr is not None:
+                data.qpos[addr] = v
+
+
 def _mujoco_body_poses(model, data, body_ids: list[int]) -> dict[str, list[float]]:
     out = {}
     for bid in body_ids:
@@ -589,13 +605,7 @@ class CombinedScene12:
         closure = yaml.safe_load((glove_dir / "config/loop_closures.yaml").read_text(encoding="utf-8"))
         tree_names = closure["independent"] + closure["dependent"]
         self.glove_idx = np.array([int(self.model.joint("glove_" + n).qposadr[0]) for n in tree_names], dtype=int)
-        self.sharpa_by_name = {}
-        self.sharpa_idx = np.empty(orig.nq, dtype=int)
-        for j in range(orig.njnt):
-            jname = orig.joint(j).name
-            addr = int(self.model.joint(prefix + jname).qposadr[0])
-            self.sharpa_by_name[jname] = addr
-            self.sharpa_idx[orig.jnt_qposadr[j]] = addr
+        self.sharpa_by_name, self.sharpa_idx = _index_dexterous_joints(self.model, orig, prefix)
 
         _, glove_cad_by_stem, glove_has_explicit = load_cad_components(glove_dir)
         self.object_pos = object_pos
@@ -615,17 +625,7 @@ class CombinedScene12:
         tree = req.get("glove_tree_rad")
         if isinstance(tree, list) and len(tree) == len(self.glove_idx):
             self.data.qpos[self.glove_idx] = tree
-        qpos = req.get("qpos")
-        if req.get("simulated") and isinstance(qpos, list) and len(qpos) == len(self.sharpa_idx):
-            self.data.qpos[self.sharpa_idx] = qpos
-        else:
-            names = req.get("joint_names")
-            pos = req.get("position_rad")
-            if isinstance(names, list) and isinstance(pos, list) and len(names) == len(pos):
-                for n, v in zip(names, pos):
-                    addr = self.sharpa_by_name.get(n)
-                    if addr is not None:
-                        self.data.qpos[addr] = v
+        _apply_dexterous_qpos(self.data, req, self.sharpa_idx, self.sharpa_by_name)
         mujoco.mj_forward(self.model, self.data)
         return self.bodies()
 
@@ -719,13 +719,7 @@ class CombinedScene16:
         self.sharpa_model = spec.compile()
         self.sharpa_data = mujoco.MjData(self.sharpa_model)
         mujoco.mj_forward(self.sharpa_model, self.sharpa_data)
-        self.sharpa_by_name = {}
-        self.sharpa_idx = np.empty(orig.nq, dtype=int)
-        for j in range(orig.njnt):
-            jname = orig.joint(j).name
-            addr = int(self.sharpa_model.joint(prefix + jname).qposadr[0])
-            self.sharpa_by_name[jname] = addr
-            self.sharpa_idx[orig.jnt_qposadr[j]] = addr
+        self.sharpa_by_name, self.sharpa_idx = _index_dexterous_joints(self.sharpa_model, orig, prefix)
 
         self.object_pos = object_pos
         self.object_radius = object_radius
@@ -763,17 +757,7 @@ class CombinedScene16:
                 else:
                     q[idx] = v
             self._pin.framesForwardKinematics(self.pin_model, self.pin_data, q)
-        qpos = req.get("qpos")
-        if req.get("simulated") and isinstance(qpos, list) and len(qpos) == len(self.sharpa_idx):
-            self.sharpa_data.qpos[self.sharpa_idx] = qpos
-        else:
-            names = req.get("joint_names")
-            pos = req.get("position_rad")
-            if isinstance(names, list) and isinstance(pos, list) and len(names) == len(pos):
-                for n, v in zip(names, pos):
-                    addr = self.sharpa_by_name.get(n)
-                    if addr is not None:
-                        self.sharpa_data.qpos[addr] = v
+        _apply_dexterous_qpos(self.sharpa_data, req, self.sharpa_idx, self.sharpa_by_name)
         mujoco.mj_forward(self.sharpa_model, self.sharpa_data)
         return self.bodies()
 

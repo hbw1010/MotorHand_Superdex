@@ -12,11 +12,8 @@ function robotDisplayName(robot) {
   return robot === "wuji" ? "WujiHand2 (20-DOF)" : "Sharpa WaveSE (22-DOF)";
 }
 
-function gloveDisplayName(gloveModel, robot) {
-  if (gloveModel === "16dof") {
-    return robot === "wuji" ? "16-DOF" : "16-DOF";
-  }
-  return "12-DOF (VE40)";
+function gloveDisplayName(gloveModel) {
+  return gloveModel === "16dof" ? "16-DOF" : "12-DOF (VE40)";
 }
 
 function buildStageScene(bgHex, envTex, { addStudioLights = false } = {}) {
@@ -146,7 +143,7 @@ if (container) {
       }
     }
 
-    const gloveLabel = gloveDisplayName(currentGlove, currentRobot);
+    const gloveLabel = gloveDisplayName(currentGlove);
     const robotLabel = robotDisplayName(currentRobot);
     if (leftLabelEl) {
       leftLabelEl.textContent = `左：MotorHand ${gloveLabel}`;
@@ -163,7 +160,7 @@ if (container) {
   }
 
   async function loadSceneGlb(robot, hand, gloveModel) {
-    const gloveLabel = gloveModel === "16dof" ? "16-DOF" : "12-DOF (VE40)";
+    const gloveLabel = gloveDisplayName(gloveModel);
     const robotLabel = robotDisplayName(robot);
     if (leftLabelEl) leftLabelEl.textContent = `左：正在加载 MotorHand ${gloveLabel}…`;
     if (statusEl) statusEl.textContent = `右：正在加载 ${robotLabel}…`;

@@ -143,21 +143,25 @@ HandDescriptor<22> describe(sh::Model& model, const sh::EntryOptions& a) {
     if (a.simulation) { d.identity.serial = a.left ? "SIM-SHARPA-LEFT" : "SIM-SHARPA-RIGHT"; d.identity.firmware = "mujoco-4.0.0"; }
     return d;
 }
+std::vector<sh::DeviceInfo> discover_hands_with_timeout(std::chrono::seconds timeout = std::chrono::seconds(3)) {
+    auto transport = sh::make_sdk_transport();
+    std::vector<sh::DeviceInfo> hands;
+    const auto until = Clock::now() + timeout;
+    do {
+        hands.clear();
+        for (const auto& info : transport->discover()) {
+            if (info.is_hand) hands.push_back(info);
+        }
+        if (!hands.empty() || stopped.load()) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    } while (Clock::now() < until);
+    return hands;
+}
 std::unique_ptr<HandDevice<22>> create_device(const sh::EntryOptions& a, const HandDescriptor<22>& d) {
     if (a.simulation) return std::make_unique<sim::SharpaDevice>(a.project_root / "assets/sharpa-hand", d, a.object);
     sh::DeviceOptions o; o.serial = a.serial; o.left = a.left; o.expected_pn = a.pn; o.approved_firmware = a.firmware;
     if (o.serial.empty()) {
-        auto transport = sh::make_sdk_transport();
-        std::vector<sh::DeviceInfo> hands;
-        const auto until = Clock::now() + std::chrono::seconds(3);
-        do {
-            hands.clear();
-            for (const auto& info : transport->discover()) {
-                if (info.is_hand) hands.push_back(info);
-            }
-            if (!hands.empty() || stopped.load()) break;
-            std::this_thread::sleep_for(std::chrono::milliseconds(50));
-        } while (Clock::now() < until);
+        const auto hands = discover_hands_with_timeout();
         if (hands.empty()) throw std::runtime_error("网口未发现任何 Sharpa WaveSE 设备，请检查网线与供电");
         std::vector<sh::DeviceInfo> matched;
         for (const auto& info : hands) {
@@ -447,14 +451,10 @@ int main(int argc, char** argv) {
         if (a.project_root.empty()) a.project_root = MOTORHAND_PROJECT_ROOT;
         a.project_root = std::filesystem::absolute(a.project_root);
         if (a.command == "discover") {
-            auto transport = sh::make_sdk_transport(); Json devices = Json::array(); const auto until = Clock::now() + std::chrono::seconds(3);
-            do {
-                devices = Json::array();
-                for (const auto& d : transport->discover())
-                    if (d.is_hand) devices.push_back({{"serial", d.serial}, {"address", d.address}, {"pn", d.pn}, {"firmware", d.firmware}, {"hand", d.left ? "left" : "right"}});
-                if (!devices.empty() || stopped.load()) break;
-                std::this_thread::sleep_for(std::chrono::milliseconds(50));
-            } while (Clock::now() < until);
+            Json devices = Json::array();
+            for (const auto& d : discover_hands_with_timeout()) {
+                devices.push_back({{"serial", d.serial}, {"address", d.address}, {"pn", d.pn}, {"firmware", d.firmware}, {"hand", d.left ? "left" : "right"}});
+            }
             std::cout << devices.dump() << '\n'; return 0;
         }
         if (a.command == "clear-link-latch") {
