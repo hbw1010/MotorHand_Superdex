@@ -16,6 +16,14 @@ from pathlib import Path
 import time
 # 每帧闭链求解是小矩阵运算，单线程 BLAS 避免与实时仿真抢占。
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+# 双显卡主机（on-demand 模式）下优先把 OpenGL/EGL/Vulkan 渲染卸载到 NVIDIA 独显，避免打满核显。
+if Path("/dev/nvidia0").exists():
+    os.environ.setdefault("__NV_PRIME_RENDER_OFFLOAD", "1")
+    os.environ.setdefault("__NV_PRIME_RENDER_OFFLOAD_PROVIDER", "NVIDIA-G0")
+    os.environ.setdefault("__GLX_VENDOR_LIBRARY_NAME", "nvidia")
+    os.environ.setdefault("__VK_LAYER_NV_optimus", "NVIDIA_only")
+    if Path("/usr/share/glvnd/egl_vendor.d/10_nvidia.json").is_file():
+        os.environ.setdefault("__EGL_VENDOR_LIBRARY_FILENAMES", "/usr/share/glvnd/egl_vendor.d/10_nvidia.json")
 import numpy as np
 from scipy.spatial.transform import Rotation
 from tempfile import NamedTemporaryFile, TemporaryDirectory
@@ -585,8 +593,9 @@ def render(tree_names, motor_names, pending, displayed, stop, debugger, quest_po
                 collection = "objects"
                 view.window.SetWindowName(f"MotorHand · 本地掌心球 Ø{ball_size_mm:g} mm")
             elif tabletop:
-                from ve33_tabletop import Tabletop
-                environment = Tabletop(sdp, scene, view)
+                from ve33_tabletop import DEFAULT_TABLETOP_TASK, Tabletop
+                initial_tt_task = web_control.current_tabletop_task() if web_control is not None else DEFAULT_TABLETOP_TASK
+                environment = Tabletop(sdp, scene, view, task=initial_tt_task)
                 collection = "objects"
             else:
                 switchable = web_control is not None and web_control.cube_fixed is not None
@@ -607,7 +616,7 @@ def render(tree_names, motor_names, pending, displayed, stop, debugger, quest_po
                                       model_dir=model_dir, mapping_path=spec.mapping_path,
                                       motor_joints=spec.motor_joints)
             drive = HandContactDrive(sdp, actor, info, motor_names, fixed_wrist=fixed_wrist)
-            contact_targets = environment.dynamic_actors if tabletop else environment.contact_actors
+            contact_targets = environment.task_contact_actors if tabletop else environment.contact_actors
             contacts = ShellContacts(sdp, scene, actor, contact_targets)
             if local_grasp:
                 drive.set_free_grip(True)
@@ -654,7 +663,7 @@ def render(tree_names, motor_names, pending, displayed, stop, debugger, quest_po
             bridge = WristBridge(controller_offset=wrist_offset, controller_to_hand=wrist_pose)
             if not fixed_wrist and (collection == "puzzle_cube" or tabletop):
                 from ve33_left_hand import LeftHandSupport
-                left_shells = environment.dynamic_actors if tabletop else environment.contact_actors
+                left_shells = environment.task_contact_actors if tabletop else environment.contact_actors
                 left_support = LeftHandSupport(sdp, scene, left_shells)
             from ve33_contact_guard import CubeContactGuard
             guard = None
@@ -679,11 +688,14 @@ def render(tree_names, motor_names, pending, displayed, stop, debugger, quest_po
                                                     ttl_ns=live_ttl_ns)
             services.enter_context(wrist_server(
                 bridge, quest_port, glb, control=web_control, scene_feedback=scene_feedback,
-                offset_config_path=spec.feedback_path))
+                offset_config_path=spec.feedback_path,
+                vr_https_port=(quest_port + 1 if quest_port < 65535 else None)))
             # 启动后提前预热一次微步，完成宽相/求解器与预烘焙 SDF 初始化，彻底消除首步卡顿。
             scene.step(1e-6)
         frame_id = 0
-        scene_revision = 0
+        scene_revision = (web_control.scene_revision.value
+                          if (tabletop and web_control is not None and web_control.scene_revision is not None)
+                          else 0)
         last_view = 0.
         palm_contact = False
         was_cube_free = False
@@ -716,8 +728,22 @@ def render(tree_names, motor_names, pending, displayed, stop, debugger, quest_po
                         cube_fixed, revision = web_control.scene_request()
                     if scene_revision != revision:
                         static_objects = puzzle_table
+                        switching_tt_task = False
                         if local_grasp:
                             reset_grasp = True
+                        elif tabletop:
+                            if shared_link is not None:
+                                shared_link.invalidate_force()
+                            requested_tt = web_control.current_tabletop_task()
+                            if requested_tt != environment.task_id:
+                                switching_tt_task = True
+                                environment.load_task(requested_tt)
+                            else:
+                                environment.reset()
+                            contacts.shells = environment.task_contact_actors
+                            contacts.set_grip_surfaces(sdp, scene, True)
+                            if left_support is not None:
+                                left_support.surfaces = [a for _, a in environment.task_contact_actors]
                         elif hasattr(environment, "reset"):
                             environment.reset()
                         else:
@@ -725,7 +751,9 @@ def render(tree_names, motor_names, pending, displayed, stop, debugger, quest_po
                         if static_objects is not None:
                             for (_, prop), transform in zip(static_objects.contact_actors, static_objects.transforms):
                                 prop.set_root_transform(transform)
-                        bridge.reset_scene()
+                        if not switching_tt_task:
+                            bridge.reset_scene()
+                            last_registration = None
                         fingers.reset(np.asarray(read_target()[1]) if shared_link is not None else target_tree)
                         if left_support is not None:
                             left_support.update(None, 1 / 240)
@@ -734,7 +762,6 @@ def render(tree_names, motor_names, pending, displayed, stop, debugger, quest_po
                         if shared_link is not None and not local_grasp:
                             shared_link.invalidate_force()
                         palm_contact = False
-                        last_registration = None
                         scene_revision = revision
                     if cube_fixed is not None:
                         environment.set_fixed(cube_fixed)
@@ -1011,6 +1038,8 @@ def render(tree_names, motor_names, pending, displayed, stop, debugger, quest_po
                         if shared_link is not None and environment.prefab is not None:
                             environment.prefab.center = np.asarray(grasp_physics.motion_center())
                         frame["grasp_object"] = environment.packet()
+                    elif tabletop:
+                        frame["tabletop_scene"] = environment.packet()
                     if shared_link is not None:
                         frame["physics_frame_ns"] = int(grasp_physics.last_contact_frame_ns()) if stamp else 0
                         input_ms, step_ms, publish_ms = grasp_physics.last_timing_ms()

@@ -1,10 +1,11 @@
-"""固定腕部抓握场景可加载的 SuperDex 官方物体。"""
+"""固定腕部抓握场景可加载的 SuperDex 官方与本地定制物体。"""
 
 from dataclasses import dataclass
 from functools import lru_cache
 import json
 from pathlib import Path
 
+import h5py
 import numpy as np
 from scipy.spatial.transform import Rotation
 
@@ -16,31 +17,39 @@ ASSET_ROOT = Path(__file__).resolve().parents[1] / "assets/prefabs"
 class GraspAsset:
     label: str
     file: str
+    palm_rotation: tuple[float, float, float, float] | None = None
+    default_hardness: float | None = None
 
 
+# 掌心基础姿态（腕部坐标系四元数 [qx, qy, qz, qw]）：
+# - _PALM_ACROSS_FINGERS = Rx(-90°)：使物体 +Z 轴沿手掌横轴（小指→拇指），与掌心法线垂直，适合圆柱体四指包络抓握。
+# - _PALM_UPRIGHT = wrist_rotation.inv()：使物体 +Z 轴沿世界竖直向上（腕→指尖），同样与掌心法线垂直，适合直立梨。
+# - _PALM_DUCK_SIDE = Ry(+90°) * Rz(180°)：使小黄鸭头顶竖直向上、鸭嘴横向朝拇指侧、鸭子侧面严格平行于掌面。
+_PALM_ACROSS_FINGERS = (-0.7071067811865475, 0.0, 0.0, 0.7071067811865476)
+_PALM_UPRIGHT = (0.5, 0.5, 0.5, 0.5)
+_PALM_DUCK_SIDE = (0.7071067811865475, 0.0, 0.7071067811865476, 0.0)
+
+# Demo 1（固定腕部抓握）下拉列表可见的 5 个统一资产（不再区分 SuperDex 资产与其他资产）。
+# 海绵与小黄鸭切换时默认切入软体模量 0.25（仍可手动调至 1.0 变刚体）；梨/易拉罐/玻璃罐默认刚体 1.0。
 GRASP_ASSETS = {
-    "official_sphere": GraspAsset("官方刚性球", "sphere/sphere"),
-    "official_block_blue": GraspAsset("蓝色小方块", "box_and_blocks/block_blue"),
-    "official_block_green": GraspAsset("绿色小方块", "box_and_blocks/block_green"),
-    "official_block_red": GraspAsset("红色小方块", "box_and_blocks/block_red"),
-    "official_block_yellow": GraspAsset("黄色小方块", "box_and_blocks/block_yellow"),
-    "official_paper_cup": GraspAsset("单个纸杯", "paper_cups/paper_cup"),
-    "official_duck_lamp": GraspAsset("软体鸭灯", "duck_lamp/duck_lamp_recumbent"),
-    "official_peg": GraspAsset("独立插销", "functional_dexterity_test/fdt_peg"),
-    "official_chain": GraspAsset("链条", "chain/chain"),
-    "official_fidget_box": GraspAsset("Fidget Box", "fidget_box/fidget_box"),
-    "official_puzzle_cube": GraspAsset("二阶魔方 · 原版", "puzzle_cube/puzzle_cube"),
-    "official_quest_cube": GraspAsset("二阶魔方 · Quest 版", "puzzle_cube_quest/puzzle_cube"),
-    "official_box_and_blocks": GraspAsset("分隔盒与方块", "box_and_blocks/box_and_blocks"),
-    "official_cup_pyramid": GraspAsset("纸杯金字塔", "paper_cups/paper_cup_pyramid"),
-    "official_pegboard": GraspAsset("灵巧度插销板", "functional_dexterity_test/functional_dexterity_test"),
-    "official_nine_hole": GraspAsset("九孔插销板", "nine_hole_peg_test/nine_hole_peg_test"),
-    "official_shape_box": GraspAsset("形状配对盒", "shape_box/shape_box"),
+    "official_sponge": GraspAsset("海绵", "kitchen/sponge/sponge_soft.mochi_prefab", default_hardness=.25),
+    "official_rubber_duck": GraspAsset("小黄鸭", "rubber_duck/rubber_duck.superdex_prefab",
+                                       palm_rotation=_PALM_DUCK_SIDE, default_hardness=.25),
+    "official_pear": GraspAsset("梨", "pear/pear.mochi_prefab", palm_rotation=_PALM_UPRIGHT, default_hardness=1.),
+    "official_cola_can": GraspAsset("易拉罐", "cola_can/cola_can.mochi_prefab",
+                                    palm_rotation=_PALM_ACROSS_FINGERS, default_hardness=1.),
+    "official_jar": GraspAsset("玻璃罐", "kitchen/jar/jar.mochi_prefab",
+                               palm_rotation=_PALM_ACROSS_FINGERS, default_hardness=1.),
 }
 
-# 四个独立色块共用相同的刚体碰撞 SDF，组合场景另有内部部件。
-STANDALONE_BLOCKS = frozenset(GRASP_ASSETS[f"official_block_{color}"]
-                              for color in ("blue", "green", "red", "yellow"))
+# Demo 2（VR 桌面多物体）内部使用的 3 个组合场景资产，不暴露在 Demo 1 抓握下拉菜单中。
+TABLETOP_PREFAB_ASSETS = {
+    "official_cup_pyramid": GraspAsset("纸杯金字塔", "paper_cups/paper_cup_pyramid.mochi_prefab"),
+    "official_shape_box": GraspAsset("形状配对盒", "shape_box/shape_box.mochi_prefab"),
+    "official_pegboard": GraspAsset("灵巧度插销板", "functional_dexterity_test/functional_dexterity_test.mochi_prefab"),
+}
+
+ALL_PREFAB_ASSETS = {**GRASP_ASSETS, **TABLETOP_PREFAB_ASSETS}
 
 
 def catalog():
@@ -48,37 +57,96 @@ def catalog():
 
 
 def prefab_path(asset):
-    return ASSET_ROOT / f"{asset.file}.mochi_prefab"
+    file = asset.file
+    if file.endswith((".mochi_prefab", ".superdex_prefab")):
+        return ASSET_ROOT / file
+    for suffix in (".mochi_prefab", ".superdex_prefab"):
+        candidate = ASSET_ROOT / f"{file}{suffix}"
+        if candidate.is_file():
+            return candidate
+    return ASSET_ROOT / f"{file}.mochi_prefab"
 
 
 @lru_cache(maxsize=None)
-def render_models(path):
-    """按 prefab 生成的 actor 路径关联原版 GLB 和渲染缩放。"""
+def _render_model_specs(path):
+    """按 prefab 生成的 actor 路径关联原版 GLB、渲染缩放和可选旋转。"""
     source = json.loads(path.read_text())
     models = {}
     for reference in source.get("prefabs", ()):
         child = (path.parent / reference["path"]).resolve()
-        for name, (model, scale) in render_models(child).items():
-            models[f"{reference['name']}/{name}"] = model, scale * reference.get("scale", 1.)
+        for name, (model, scale, rot) in _render_model_specs(child).items():
+            models[f"{reference['name']}/{name}"] = (model, scale * reference.get("scale", 1.), rot)
     actors = source.get("actors", {})
     links = [(actor["name"], actor, 1.) for actor in actors.get("rigid", ())]
+    links.extend((actor["name"], actor, 1.) for actor in actors.get("soft", ()))
     links.extend((f"{actor['name']}/{link['name']}", link, actor.get("scale", 1.))
                  for actor in actors.get("articulated", ()) for link in actor["links"])
     for name, link, scale in links:
         if link.get("renderModel"):
             model = (path.parent / link["renderModel"]).resolve().relative_to(ASSET_ROOT)
-            models[name] = model.as_posix(), np.array(link.get("renderModelScale", (1., 1., 1.))) * scale
+            rot = tuple(float(v) for v in link["renderModelRotation"]) if link.get("renderModelRotation") else None
+            models[name] = (model.as_posix(), np.array(link.get("renderModelScale", (1., 1., 1.))) * scale, rot)
     return models
+
+
+@lru_cache(maxsize=None)
+def render_models(path):
+    """按 prefab 生成的 actor 路径关联原版 GLB 和渲染缩放（兼容 Tabletop 解包）。"""
+    return {name: (model, scale) for name, (model, scale, _rot) in _render_model_specs(path).items()}
+
+
+@lru_cache(maxsize=None)
+def render_model_rotations(path):
+    """按 prefab 生成的 actor 路径返回非单位 renderModelRotation 四元数。"""
+    return {name: list(rot) for name, (_model, _scale, rot) in _render_model_specs(path).items() if rot is not None}
+
+
+@lru_cache(maxsize=None)
+def soft_tet_shapes(path):
+    """按 prefab 生成的 soft actor 路径返回相对 ASSET_ROOT 的 .mochi.h5 路径。"""
+    source = json.loads(path.read_text())
+    shapes = {}
+    for reference in source.get("prefabs", ()):
+        child = (path.parent / reference["path"]).resolve()
+        for name, rel in soft_tet_shapes(child).items():
+            shapes[f"{reference['name']}/{name}"] = rel
+    for actor in source.get("actors", {}).get("soft", ()):
+        if actor.get("shape"):
+            rel = (path.parent / actor["shape"]).resolve().relative_to(ASSET_ROOT).as_posix()
+            shapes[actor["name"]] = rel
+    return shapes
 
 
 @lru_cache(maxsize=1)
 def render_model_files():
-    return {model: ASSET_ROOT / model for asset in GRASP_ASSETS.values()
+    return {model: ASSET_ROOT / model for asset in ALL_PREFAB_ASSETS.values()
             for model, _ in render_models(prefab_path(asset)).values()}
 
 
 def render_model_path(name):
     return render_model_files().get(name)
+
+
+@lru_cache(maxsize=1)
+def soft_tet_files():
+    return {rel: ASSET_ROOT / rel for asset in ALL_PREFAB_ASSETS.values()
+            for rel in soft_tet_shapes(prefab_path(asset)).values()}
+
+
+@lru_cache(maxsize=None)
+def soft_tet_data(name):
+    """读取白名单内的软体四面体网格（未缩放物理局部坐标），供前端 GLB 蒙皮变形。"""
+    path = soft_tet_files().get(name)
+    if path is None or not path.is_file():
+        return None
+    with h5py.File(path, "r") as f:
+        coords = np.asarray(f["mesh/coordinates"][:], dtype=np.float64).reshape(-1, 3)
+        tets = np.asarray(f["mesh/connectivity"][:], dtype=np.int32).reshape(-1, 4)
+    payload = {
+        "nodes": coords.round(6).ravel().tolist(),
+        "tets": tets.ravel().tolist(),
+    }
+    return json.dumps(payload, separators=(",", ":")).encode()
 
 
 def nested_parts(sdp, scene, actor):
@@ -91,24 +159,45 @@ def contact_stiffness(hardness):
     return 1e7 * 10. ** (4. * hardness)
 
 
+@lru_cache(maxsize=None)
+def _has_soft_actors(path):
+    source = json.loads(path.read_text())
+    return bool(source.get("actors", {}).get("soft"))
+
+
 def instantiate(sdp, scene, path, *, hardness=None, **placement):
     params = sdp.prefab.PrefabParams(apply_scene_settings=False, **placement)
-    if path == prefab_path(GRASP_ASSETS["official_duck_lamp"]):
-        # 鸭灯只有一个软体。先缩放网格和原点，再加载形状以保留本地接触积分。
+    if _has_soft_actors(path):
+        # 含软体的 prefab 在修改模量/转为刚体时须先在 JSON 内缩放网格和平移，再以 scale=1 加载。
         data = json.loads(path.read_text())
-        duck = data["actors"]["soft"][0]
-        duck["scale"] = (np.array(duck["scale"]) * params.scale).tolist()
-        duck["translation"] = (np.array(duck["translation"]) * params.scale).tolist()
-        duck["boundaryElementType"] = "P1Q1"
-        if hardness == 1.:
-            del duck["material"]
-            data["actors"] = {"rigid": [duck]}
-        elif hardness is not None:
-            # 0.25 对应鸭灯原始材料，随后按与基础软体相同的倍率变化。
-            duck["material"]["neoHookean"]["youngsModulus"] *= 16. ** (hardness - .25)
-            # 原有四面体负责形变，接触蒙皮绑定在同一组体网格节点上。
-            duck["shape"] = "./duck_lamp_hand_contact.mochi.h5"
-            duck["useContactSkin"] = True
+        scale = float(params.scale)
+        for group in ("rigid", "soft"):
+            for actor in data.get("actors", {}).get(group, ()):
+                actor["scale"] = (np.array(actor.get("scale", [1., 1., 1.]), dtype=float) * scale).tolist()
+                actor["translation"] = (np.array(actor.get("translation", [0., 0., 0.]), dtype=float) * scale).tolist()
+        has_constraints = bool(data.get("constraints"))
+        remaining_soft = []
+        for sactor in data.get("actors", {}).get("soft", ()):
+            sactor["boundaryElementType"] = "P1Q1"
+            if hardness == 1. and not has_constraints:
+                # 纯软体在硬度 1.0 时切换为刚体（使用内建 SDF），移除软体专属字段。
+                sactor.pop("material", None)
+                sactor.pop("useContactSkin", None)
+                data["actors"].setdefault("rigid", []).append(sactor)
+            else:
+                mat = sactor.get("material", {}).get("neoHookean")
+                if mat is not None:
+                    if hardness == 1.:
+                        # 含刚柔绑定约束的复合资产（如海绵）保持软体节点绑定不变，大幅提高模量模拟刚性手感。
+                        mat["youngsModulus"] *= 64.
+                    elif hardness is not None:
+                        # 0.25 对应原始标定模量，随滑条按相同指数倍率软硬可调。
+                        mat["youngsModulus"] *= 16. ** (hardness - .25)
+                remaining_soft.append(sactor)
+        if remaining_soft:
+            data["actors"]["soft"] = remaining_soft
+        else:
+            data["actors"].pop("soft", None)
         prefab = sdp.prefab.load_from_json_string(json.dumps(data), str(path.parent))
         params.scale = 1.
         return sdp.prefab.add_to_scene(prefab, scene, params)
@@ -198,13 +287,17 @@ class GraspPrefab:
         # size_mm 为初始姿态下整组碰撞包围盒的最长边。
         scale = settings["size_mm"] / (1000. * np.max(span))
         half_span = span * scale / 2.
-        self.half_span = half_span
         yaw = Rotation.from_euler("z", settings["angle_deg"], degrees=True)
         if settings["layout"] == "palm":
-            palm_center = self.palm_center(half_span, settings["angle_deg"], open_surface)
-            rotation = wrist_rotation * yaw
+            base_rot = Rotation.from_quat(asset.palm_rotation) if asset.palm_rotation is not None else Rotation.identity()
+            palm_half = abs(base_rot.as_matrix()) @ half_span
+            self.half_span = palm_half
+            palm_center = self.palm_center(palm_half, settings["angle_deg"], open_surface)
+            rotation = wrist_rotation * yaw * base_rot
             self.center = wrist_rotation.apply(palm_center)
+            yaw_axis = wrist_rotation.apply([0., 0., 1.])
         else:
+            self.half_span = half_span
             extent = abs(yaw.as_matrix()) @ half_span
             rotation = yaw
             self.center = np.array([.11, -.025 - extent[1], .045])
@@ -213,12 +306,14 @@ class GraspPrefab:
                 footprint = (abs(x) <= extent[0] + .008) & (abs(z) <= extent[2] + .008)
                 if footprint.any():
                     self.center[1] += min(0., float(y[footprint].min() - extent[1] - .008))
+            yaw_axis = rotation.apply([0., 0., 1.])
         translation = self.center - rotation.apply((low + high) * (scale / 2.))
         prefix = f"grasp{revision}"
-        hardness = settings.get("hardness", .25)
+        hardness = settings.get("hardness", 1.)
         self.instance = instantiate(sdp, scene, path, hardness=hardness, name=prefix, scale=scale,
                                     rotation=rotation.as_quat(), translation=translation)
         self.parts = []
+        self.soft_parts = []
         self.contacts = []
         self.roots = []
         self.position_pins = []
@@ -226,30 +321,31 @@ class GraspPrefab:
         self.static_roots = []
         self.angle = settings["angle_deg"]
         self.was_free = False
-        self.yaw_axis = rotation.apply([0., 0., 1.])
+        self.yaw_axis = yaw_axis
         self.soft = None
-        self.surface_actor = None
+        self.node = -1
+        self.rest_node = None
         self.soft_rotation = None
         models = render_models(path)
+        rotations = render_model_rotations(path)
+        tet_shapes = soft_tet_shapes(path)
+
         for actor in self.instance.actors:
-            leaves = nested_parts(sdp, scene, actor)
-            if asset == GRASP_ASSETS["official_duck_lamp"]:
-                self.surface_actor = actor
-                surface = actor.get_surface_mesh()
-                self.rest_surface = np.asarray(surface.coordinates).copy().reshape(-1, 3)
-                self.indices = list(surface.connectivity)
+            if actor.get_type() == sdp.ActorType.SOFT:
+                name = actor.get_name().removeprefix(prefix + "/")
+                actor.register_query_and_compute(sdp.QueryType.NODE_POSITIONS)
+                actor.register_query(sdp.QueryType.SURFACE_NODE_POSITIONS)
+                actor.set_contact_layer("GraspSoft")
                 self.contacts.append(("grasp_object", actor))
-                if actor.get_type() == sdp.ActorType.SOFT:
-                    self.soft = actor
-                    actor.register_query_and_compute(sdp.QueryType.NODE_POSITIONS)
-                    actor.register_query(sdp.QueryType.SURFACE_NODE_POSITIONS)
-                    nodes = np.asarray(actor.get_mesh().coordinates).reshape(-1, 3)
-                    self.node = int(np.argmin(np.linalg.norm(nodes - nodes.mean(axis=0), axis=1)))
-                    self.rest_node = nodes[self.node].copy()
-                    self.soft_rotation = SoftRotationPins(scene, actor, nodes, self.node)
-                else:
-                    self.roots.append(actor)
+                rest_nodes = np.asarray(actor.get_mesh().coordinates, dtype=np.float64).copy().reshape(-1, 3)
+                if name in models:
+                    model, model_scale = models[name]
+                    self.soft_parts.append((
+                        actor, model, (scale * model_scale).tolist(),
+                        rotations.get(name), tet_shapes.get(name), rest_nodes,
+                    ))
                 continue
+            leaves = nested_parts(sdp, scene, actor)
             root = leaves[0]
             if not root.is_static():
                 self.roots.append(root)
@@ -260,39 +356,36 @@ class GraspPrefab:
                 if name not in models:
                     continue
                 model, model_scale = models[name]
-                self.parts.append((part, model, (scale * model_scale).tolist()))
+                self.parts.append((part, model, (scale * model_scale).tolist(), rotations.get(name)))
                 self.contacts.append(("grasp_object", part))
+
+        # 仅对无刚体/静态根的纯软体（如小黄鸭）启用软体中心节点锚定；
+        # 复合资产（如海绵）由刚体底座钉住，软体通过内部 deformableNodeToRigid 随动。
+        if not self.roots and not self.static_roots and self.soft_parts:
+            primary_soft = self.soft_parts[0][0]
+            nodes = self.soft_parts[0][5]
+            self.soft = primary_soft
+            self.node = int(np.argmin(np.linalg.norm(nodes - nodes.mean(axis=0), axis=1)))
+            self.rest_node = nodes[self.node].copy()
+            self.soft_rotation = SoftRotationPins(scene, primary_soft, nodes, self.node)
+
         for _, part in self.contacts:
             params = part.get_contact_params()
             params.penalty_coefficient = contact_stiffness(hardness)
             part.set_contact_params(params)
-        rigid_duck = asset == GRASP_ASSETS["official_duck_lamp"] and hardness == 1.
-        if asset in STANDALONE_BLOCKS or rigid_duck:
-            # 手部查询原刚体 SDF；软鸭灯无 SDF，必须保留其表面点对手的查询。
-            layer = "MotorHandRigidDuck" if rigid_duck else "MotorHandBlock"
-            for _, part in self.contacts:
+
+        # 软体表面采样点查询手部碰撞面；刚体 SDF 由手部采样点查询物体 SDF，避免反向遍历高密手部网格。
+        if self.soft_parts:
+            scene.enable_layer_contact_asymmetric("RightHand", "GraspSoft", False)
+        sdf_parts = [part for _, part in self.contacts
+                     if part.get_type() != sdp.ActorType.SOFT
+                     and part.get_collider_type() == sdp.ColliderType.SDF
+                     and part.get_contact_layer() in ("", "default")]
+        if sdf_parts:
+            layer = "MotorHandRigidPrefab"
+            for part in sdf_parts:
                 part.set_contact_layer(layer)
             scene.enable_layer_contact_asymmetric(layer, "RightHand", False)
-        elif asset == GRASP_ASSETS["official_puzzle_cube"]:
-            # 原版用 8 个自由角块和精细 SDF 的相互接触维持机构。
-            # 仅改变与手套的查询方向，保留部件之间原有的双向碰撞。
-            core, shell = "MotorHandCubeCore", "MotorHandCubeShell"
-            for _, part in self.contacts:
-                part.set_contact_layer(shell if part.get_name().endswith("/corner_shell_link") else core)
-            scene.enable_layer_contact_symmetric(core, "RightHand", False)
-            scene.enable_layer_contact_asymmetric(shell, "RightHand", False)
-        else:
-            # 其他带 SDF 碰撞体的官方刚体同样改为由手部采样点查询物体 SDF，
-            # 避免物体反向遍历 73 段手部三角网格导致百毫秒级求解停顿和超期断联。
-            sdf_parts = [part for _, part in self.contacts
-                         if part.get_type() != sdp.ActorType.SOFT
-                         and part.get_collider_type() == sdp.ColliderType.SDF
-                         and part.get_contact_layer() in ("", "default")]
-            if sdf_parts:
-                layer = "MotorHandRigidPrefab"
-                for part in sdf_parts:
-                    part.set_contact_layer(layer)
-                scene.enable_layer_contact_asymmetric(layer, "RightHand", False)
         self.asset_scale = float(scale)
 
     def release_pins(self):
@@ -373,16 +466,30 @@ class GraspPrefab:
             self.soft_rotation.update(step_rotation, self.center + self.position_pins[-1][1])
 
     def packet(self):
-        result = {"asset": True, "asset_scale": self.asset_scale, "desk_only": False,
-                  "pose": [*self.center, 0., 0., 0., 1.]}
-        if self.surface_actor is not None:
-            points = (np.asarray(self.soft.get_surface_mesh_node_positions_local()).reshape(-1, 3)
-                      if self.soft is not None else self.rest_surface)
-            pose = self.surface_actor.get_root_transform()
-            world = Rotation.from_quat(list(pose.rotation)).apply(points if len(points) else self.rest_surface)
-            world += np.asarray(pose.translation)
-            result.update(vertices=world.round(6).ravel().tolist(), indices=self.indices)
-        else:
-            result["parts"] = [{"model": model, "scale": scale, "pose": pose_values(part.get_root_transform())}
-                               for part, model, scale in self.parts]
-        return result
+        parts = []
+        for part, model, scale, rot in self.parts:
+            entry = {"model": model, "scale": scale, "pose": pose_values(part.get_root_transform())}
+            if rot is not None:
+                entry["rotation"] = rot
+            parts.append(entry)
+        for actor, model, scale, rot, shape_key, rest_nodes in self.soft_parts:
+            current = np.asarray(actor.get_node_positions_local(), dtype=np.float64).reshape(-1, 3)
+            nodes = current if len(current) == len(rest_nodes) else rest_nodes
+            entry = {
+                "model": model,
+                "scale": scale,
+                "pose": pose_values(actor.get_root_transform()),
+            }
+            if rot is not None:
+                entry["rotation"] = rot
+            if shape_key is not None:
+                entry["soft_key"] = shape_key
+                entry["soft_nodes"] = nodes.round(5).ravel().tolist()
+            parts.append(entry)
+        return {
+            "asset": True,
+            "asset_scale": self.asset_scale,
+            "desk_only": False,
+            "pose": [*self.center, 0., 0., 0., 1.],
+            "parts": parts,
+        }

@@ -92,3 +92,16 @@ target_include_directories(wuji_16dof_native_test PRIVATE "${CONTROL_ROOT}")
 set_target_properties(wuji_16dof_native_test PROPERTIES BUILD_RPATH "${WUJI_RPATH}")
 add_test(NAME wuji_16dof_native_test COMMAND wuji_16dof_native_test)
 set_tests_properties(wuji_16dof_native_test PROPERTIES WORKING_DIRECTORY "${TELEOP_ROOT}" TIMEOUT 60)
+
+add_executable(encos_16dof_protocol_test
+  "${TELEOP_ROOT}/tests/test_encos_16dof_protocol.cpp"
+  "${CONTROL_ROOT}/encos_driver.cpp")
+target_compile_definitions(encos_16dof_protocol_test PRIVATE MOTORHAND_ENCOS_OFFLINE_TEST)
+target_compile_options(encos_16dof_protocol_test PRIVATE -UNDEBUG)
+target_include_directories(encos_16dof_protocol_test PRIVATE
+  "${CONTROL_ROOT}"
+  "${SUPERDEX_ROOT}/hardware/encos_g4_gateway_12dof/vendor/include"
+  "${SUPERDEX_ROOT}/hardware/encos_g4_gateway_16dof/vendor/include")
+target_link_libraries(encos_16dof_protocol_test PRIVATE nlohmann_json::nlohmann_json Threads::Threads util)
+add_test(NAME encos_16dof_protocol_test COMMAND encos_16dof_protocol_test)
+set_tests_properties(encos_16dof_protocol_test PROPERTIES WORKING_DIRECTORY "${TELEOP_ROOT}" TIMEOUT 30)

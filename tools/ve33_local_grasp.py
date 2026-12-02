@@ -16,7 +16,7 @@ from ve33_grasp_assets import GRASP_ASSETS, GraspPrefab, SoftRotationPins, conta
 GRASP_KINDS = ("none", "ball", "box", "cylinder")
 LEGACY_PRESETS = {f"{shape}_{material}": (shape, hardness) for shape in ("ball", "box", "cylinder")
                   for material, hardness in (("soft", .25), ("hard", 1.))}
-DEFAULT_GRASP = {"kind": "none", "size_mm": 45., "hardness": .25,
+DEFAULT_GRASP = {"kind": "none", "size_mm": 45., "hardness": 1.,
                  "layout": "palm", "locked": True, "angle_deg": 0., "drag": None}
 # 沿用参考仿真朝向，手的 +X 指向世界 +Z，掌面 -Z 指向世界 -Y。
 UPRIGHT_WRIST_POSE = (0., 0., 0., -.5, -.5, -.5, .5)
@@ -41,6 +41,10 @@ def grasp_settings(current, changes):
         for key in ("layout", "locked"):
             if key not in changes:
                 result[key] = DEFAULT_GRASP[key]
+        if "hardness" not in changes:
+            asset = GRASP_ASSETS.get(kind)
+            if asset is not None and asset.default_hardness is not None:
+                result["hardness"] = asset.default_hardness
     if result["layout"] not in ("palm", "desk") or type(result["locked"]) is not bool:
         raise ValueError("无效的场景或锁定状态")
     for key, low, high in (("size_mm", 20., 150.), ("hardness", 0., 1.), ("angle_deg", -180., 180.)):

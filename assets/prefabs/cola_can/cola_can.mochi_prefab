@@ -1,0 +1,18 @@
+{
+  "_comment": "Red Cola Can (120 mm tall rigid SDF prefab).",
+  "actors": {
+    "rigid": [
+      {
+        "name": "cola_can",
+        "shape": "./collision/cola_can.mochi.h5",
+        "renderModel": "./render/cola_can.glb",
+        "colliderType": "Sdf",
+        "density": 950.0,
+        "contact": {
+          "coulombFrictionCoefficient": 0.5,
+          "penaltyCoefficient": 100000000000.0
+        }
+      }
+    ]
+  }
+}

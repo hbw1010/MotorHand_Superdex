@@ -497,7 +497,7 @@ InverseResultT<G> CommonInverseRetarget<N, G>::solve(const JointArray<N>& actual
             const Vector step = normal.ldlt().solve(rhs);
             if (step.allFinite()) {
                 GloveVec<G> predicted = q;
-                const double scale = std::max(1.0, step.cwiseAbs().maxCoeff() / 0.04);
+                const double scale = std::max(1.0, step.cwiseAbs().maxCoeff() / 0.10);
                 for (unsigned i = 0; i < kJoints; ++i)
                     predicted[i] = std::clamp(q[i] + step[i] / scale, lower[i], upper[i]);
                 if (predicted != q && eval.evaluate(predicted.data()) &&
@@ -524,7 +524,9 @@ InverseResultT<G> CommonInverseRetarget<N, G>::solve(const JointArray<N>& actual
         if (setup >= 0) setup = nlopt_set_upper_bounds(opt, upper.data());
         if (setup >= 0) setup = nlopt_set_min_objective(opt, objective_t<G>, &eval);
         if (setup >= 0) setup = nlopt_add_inequality_mconstraint(opt, kConstraints, constraints_t<G>, &eval, tolerance.data());
-        if (setup >= 0) setup = nlopt_set_ftol_abs(opt, 1e-6);
+        // 2e-5 目标容差 + 2e-4 rad 步长容差（对齐 Encos 16-bit MIT 量化步进 1.5e-4 rad），消除握拳并发运动时无意义的微米级过拟合迭代。
+        if (setup >= 0) setup = nlopt_set_ftol_abs(opt, 2e-5);
+        if (setup >= 0) setup = nlopt_set_xtol_abs1(opt, 2e-4);
         if (setup >= 0) setup = nlopt_set_maxeval(opt, 120);
         if (setup < 0) {
             result.optimizer_status = static_cast<int>(setup);

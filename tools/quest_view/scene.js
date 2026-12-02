@@ -5,6 +5,8 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {ForceDiagnostics, LeftHandView} from './diagnostics.js';
 import {CalibrationGuide} from './calibration-guide.js';
 import {LocalGraspView} from './local-grasp.js';
+import {TabletopSceneView} from './tabletop-scene.js';
+import {setHeadsetBrowserMode} from './vr-connect.js';
 import './web-control.js';
 
 const button = document.querySelector('#start');
@@ -26,7 +28,7 @@ let previewPlaced = false;
 let overlayPlaced = false, overlayAutoChecked = false;
 let lastRightCtrlPose = null, overlayLocalWarning = '';
 let mode = 'controller';
-let diagnostics, calibrationGuide, leftView, graspView, controls, shown, lastPoll = 0, polling = false;
+let diagnostics, calibrationGuide, leftView, graspView, tabletopView, controls, shown, lastPoll = 0, polling = false;
 let leftXPrev = false, leftYPrev = false, lastCalActionMs = 0;
 const _tmpPos = new THREE.Vector3();
 const _tmpQuat = new THREE.Quaternion();
@@ -258,6 +260,9 @@ function applyFrame() {
     graspView.update(latest.grasp_object);
     groups.objects.get('table').visible = latest.grasp_object.layout === 'desk';
   }
+  if (tabletopView) {
+    tabletopView.update(latest.tabletop_scene, !overlayActive);
+  }
   shown = latest;
   world.visible = true;
   invalidateDesktop();
@@ -401,25 +406,35 @@ async function prepare() {
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(env, .04).texture;
   env.dispose(); pmrem.dispose();
-  const model = await new GLTFLoader().loadAsync(`/api/v1/model.glb?v=${Date.now()}`);
+  const [model, initialScene] = await Promise.all([
+    new GLTFLoader().loadAsync(`/api/v1/model.glb?v=${Date.now()}`),
+    fetch('/api/v1/scene', {signal: AbortSignal.timeout(2500)}).then(r => (r.ok ? r.json() : null)).catch(() => null),
+  ]);
   world.add(model.scene);
   model.scene.traverse(node => {
     for (const [group, nodes] of Object.entries(groups)) {
       if (!node.isMesh && node.name.startsWith(group + '__')) nodes.set(node.name.slice(group.length + 2), node);
     }
   });
-  const tabletop = groups.objects.has('table') && groups.objects.has('test_box');
-  const palmTest = groups.objects.has('palm_ball');
-  const localGrasp = groups.objects.has('table') && !tabletop && !groups.puzzle_cube.size;
+  const sceneKind = initialScene?.scene_kind;
+  const tabletop = sceneKind === 'tabletop' || (groups.objects.has('table') && groups.objects.has('test_box'));
+  const palmTest = sceneKind === 'palm_test' || groups.objects.has('palm_ball');
+  const localGrasp = sceneKind === 'local_grasp' || (groups.objects.has('table') && !tabletop && !groups.puzzle_cube.size);
   const handLinkCount = groups.right_hand.size;
   const is16Dof = handLinkCount === 81;
   if ((handLinkCount !== 73 && handLinkCount !== 81) || (!tabletop && !palmTest && !localGrasp && groups.puzzle_cube.size !== 16)) throw Error('模型链接不完整');
   const modelTag = is16Dof ? '16-DOF' : '12-DOF';
-  document.querySelector('h1').textContent = palmTest ? `MotorHand ${modelTag} 掌心测试` : tabletop ? `MotorHand ${modelTag} 桌面测试` : `右手与二阶魔方 (${modelTag})`;
+  document.querySelector('h1').textContent = palmTest ? `MotorHand ${modelTag} 掌心测试` : tabletop ? `MotorHand ${modelTag} VR 桌面任务` : `右手与二阶魔方 (${modelTag})`;
   diagnostics = new ForceDiagnostics(scene, groups.right_hand, {localGrasp});
   if (!localGrasp) {
     calibrationGuide = new CalibrationGuide(scene, world);
     leftView = new LeftHandView(world);
+  }
+  if (tabletop) {
+    camera.position.set(.42, .32, .48);
+    controls.target.set(0, .04, -.14);
+    controls.update();
+    tabletopView = new TabletopSceneView(world, invalidateDesktop);
   }
   if (localGrasp) {
     button.hidden = sourceSelect.closest('label').hidden = document.querySelector('#xr-hint').hidden = true;
@@ -429,15 +444,24 @@ async function prepare() {
     controls.update();
     graspView = new LocalGraspView(world, camera, renderer.domElement, controls, invalidateDesktop);
   }
+  if (initialScene?.version === 1) {
+    latest = initialScene;
+    applyFrame();
+  }
   startDesktop();
   if (localGrasp) {
-    status.textContent = '固定腕部已就绪。桌面模式可拖动抓握物体。';
+    setHeadsetBrowserMode(false);
+    status.textContent = '固定腕部已就绪。';
     return;
   }
   if (!navigator.xr || !await navigator.xr.isSessionSupported('immersive-ar')) {
-    status.textContent = '桌面预览已连接。头显交互需要支持沉浸 AR 的浏览器。';
+    button.hidden = true;
+    setHeadsetBrowserMode(false);
+    status.textContent = '桌面预览已连接。请点击右上角「连接 VR」接入 Meta Quest 头显。';
     return;
   }
+  setHeadsetBrowserMode(true);
+  button.hidden = false;
   status.textContent = palmTest ? '固定腕部与掌心球已就绪。' : tabletop ? '桌面与测试方块已就绪。' : '手部与魔方已就绪。';
   button.disabled = false; button.onclick = enter;
 }

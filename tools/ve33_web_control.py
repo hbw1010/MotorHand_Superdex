@@ -56,6 +56,9 @@ class WebControl:
         self.task.value = default_task.encode()
         self.requested_task = context.Array("c", 32)
         self.requested_task.value = b""
+        from ve33_tabletop import DEFAULT_TABLETOP_TASK
+        self.tabletop_task = context.Array("c", 32)
+        self.tabletop_task.value = DEFAULT_TABLETOP_TASK.encode()
         self.hand_model = context.Array("c", 16)
         self.hand_model.value = str(initial_hand_model).encode()
         self.requested_hand_model = context.Array("c", 16)
@@ -106,6 +109,10 @@ class WebControl:
 
     def current_task(self):
         return self.task.value.decode()
+
+    def current_tabletop_task(self):
+        from ve33_tabletop import DEFAULT_TABLETOP_TASK
+        return self.tabletop_task.value.decode() or DEFAULT_TABLETOP_TASK
 
     def current_hand_model(self):
         return self.hand_model.value.decode() or "12dof"
@@ -307,6 +314,15 @@ class WebControl:
                     self.cube_fixed.clear()
                 else:
                     raise ValueError("魔方模式必须是固定中心或自由抓取")
+            elif action == "set_tabletop_task" and self.scene_revision is not None:
+                from ve33_tabletop import normalize_tabletop_task
+                target = normalize_tabletop_task(message.get("tabletop_task") or message.get("task"))
+                if self.zero.is_set() or self.home.is_set():
+                    raise ValueError("标零或自动回零期间不能切换桌面场景任务")
+                if target != self.current_tabletop_task():
+                    self.requested.clear()
+                    self.tabletop_task.value = target.encode()
+                    self.scene_revision.value += 1
             elif action == "reset_scene" and self.scene_revision is not None:
                 if self.cube_fixed is not None:
                     self.cube_fixed.set()

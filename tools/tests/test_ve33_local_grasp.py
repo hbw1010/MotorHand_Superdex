@@ -75,7 +75,7 @@ class LocalGraspTest(unittest.TestCase):
             read("wrist", {"space": "xr", "seq": 1, "pose": [0, 0, 0, 0, 0, 0, 1]})
         self.assertEqual(err.exception.code, 404)
         read("control", {"action": "demo_grip", "value": 0})
-        read("control", {"action": "configure_grasp", "values": {"kind": "ball"}})
+        read("control", {"action": "configure_grasp", "values": {"kind": "ball", "hardness": .25}})
         read("control", {"action": "reset_scene"})
         for _ in range(60):
             frame = read("scene")
@@ -168,13 +168,13 @@ class LocalGraspTest(unittest.TestCase):
         self.assertGreater(len(csv.splitlines()), 13)
 
         read("control", {"action": "configure_grasp", "values": {
-            "kind": "official_quest_cube", "layout": "palm", "locked": True}})
+            "kind": "official_cola_can", "layout": "palm", "size_mm": 90, "locked": True}})
         for _ in range(100):
-            if read("scene")["grasp_object"]["kind"] == "official_quest_cube":
+            if read("scene")["grasp_object"]["kind"] == "official_cola_can":
                 break
             time.sleep(.05)
         else:
-            self.fail("官方魔方未完成加载")
+            self.fail("易拉罐未完成加载")
         read("control", {"action": "reset_scene"})
         time.sleep(.4)
         for grip in (.17, .34, .51, .68, .85):
@@ -232,6 +232,8 @@ class LocalGraspTest(unittest.TestCase):
         self.assertEqual(set(GRASP_KINDS), {"none", "ball", "box", "cylinder"})
         self.assertEqual(DEFAULT_GRASP["kind"], "none")
         self.assertEqual(DEFAULT_GRASP["size_mm"], 45)
+        self.assertEqual(DEFAULT_GRASP["hardness"], 1.)
+        self.assertEqual(grasp_settings(DEFAULT_GRASP, {"kind": "cylinder_soft"})["hardness"], .25)
         self.assertEqual(grasp_settings(DEFAULT_GRASP, {"kind": "cylinder_hard"})["hardness"], 1.)
         for patch in ({"size_mm": 19}, {"size_mm": 150.1}, {"hardness": float("nan")}, {"locked": 1},
                       {"kind": "other"}, {"drag": [0., 0., -100.]}):
@@ -261,7 +263,7 @@ class LocalGraspTest(unittest.TestCase):
         from ve33_local_grasp import DEFAULT_GRASP, grasp_settings
 
         self.assertTrue(DEFAULT_GRASP["locked"])
-        for kind in ("official_chain", "official_pegboard", "box_soft"):
+        for kind in ("official_sponge", "official_rubber_duck", "official_pear", "box_soft"):
             selected = grasp_settings({**DEFAULT_GRASP, "locked": False}, {"kind": kind})
             self.assertTrue(selected["locked"])
             unlocked = grasp_settings(DEFAULT_GRASP, {"kind": kind, "locked": False})
@@ -275,7 +277,7 @@ class LocalGraspTest(unittest.TestCase):
         try:
             scene = sdp.create_scene("软球连续旋转")
             scene.set_gravity([0., 0., 0.])
-            env = LocalGrasp(sdp, scene, {**DEFAULT_GRASP, "kind": "ball", "layout": "desk"})
+            env = LocalGrasp(sdp, scene, {**DEFAULT_GRASP, "kind": "ball", "hardness": .25, "layout": "desk"})
             dt = 1 / 240
             def advance(steps):
                 for _ in range(steps):
@@ -294,10 +296,17 @@ class LocalGraspTest(unittest.TestCase):
 
     def test_official_prefabs_load_step_and_switch_in_one_scene(self):
         import superdex.physics as sdp
-        from ve33_grasp_assets import GRASP_ASSETS, render_model_path
+        from ve33_grasp_assets import GRASP_ASSETS, render_model_path, soft_tet_data
         from ve33_local_grasp import DEFAULT_GRASP, UPRIGHT_WRIST_POSE, LocalGrasp, grasp_settings
 
-        self.assertEqual(len(GRASP_ASSETS), 17)
+        self.assertEqual(len(GRASP_ASSETS), 5)
+        for required in ("official_sponge", "official_rubber_duck", "official_pear",
+                         "official_cola_can", "official_jar"):
+            self.assertIn(required, GRASP_ASSETS)
+        for removed in ("official_duck_lamp", "official_fidget_box", "official_chain", "official_puzzle_cube",
+                        "official_dispenser", "official_brick", "official_ethernet", "official_plate",
+                        "official_paper_cup", "official_cup_pyramid", "official_shape_box", "official_pegboard"):
+            self.assertNotIn(removed, GRASP_ASSETS)
         sdp.initialize(num_worker_threads=0)
         try:
             scene = sdp.create_scene("官方抓握资产验证")
@@ -309,7 +318,11 @@ class LocalGraspTest(unittest.TestCase):
             for kind in GRASP_ASSETS:
                 with self.subTest(kind=kind):
                     settings = grasp_settings(settings, {"kind": kind, "layout": "palm"})
-                    if kind in ("official_duck_lamp", "official_quest_cube"):
+                    if kind in ("official_sponge", "official_rubber_duck"):
+                        self.assertEqual(settings["hardness"], .25)
+                    else:
+                        self.assertEqual(settings["hardness"], 1.)
+                    if kind in ("official_sponge", "official_rubber_duck", "official_cola_can"):
                         settings = grasp_settings(settings, {"locked": True})
                     self.assertEqual(settings["layout"], "palm")
                     self.assertTrue(env.configure(settings))
@@ -327,15 +340,16 @@ class LocalGraspTest(unittest.TestCase):
                     self.assertEqual(payload["kind"], kind)
                     self.assertTrue(payload["asset"])
                     self.assertTrue(env.contact_actors)
-                    if "vertices" in payload:
-                        self.assertEqual(kind, "official_duck_lamp")
-                        self.assertTrue(np.isfinite(payload["vertices"]).all())
-                        self.assertTrue(payload["indices"])
-                    else:
-                        self.assertEqual(len(payload["parts"]), len(env.contact_actors))
-                        self.assertTrue(all(render_model_path(part["model"]).is_file() for part in payload["parts"]))
-                        self.assertTrue(all(np.isfinite(part["pose"]).all() for part in payload["parts"]))
-            env.configure(grasp_settings(settings, {"kind": "official_shape_box", "layout": "desk"}))
+                    self.assertEqual(len(payload["parts"]), len(env.contact_actors))
+                    self.assertTrue(all(render_model_path(part["model"]).is_file() for part in payload["parts"]))
+                    self.assertTrue(all(np.isfinite(part["pose"]).all() for part in payload["parts"]))
+                    if kind in ("official_sponge", "official_rubber_duck"):
+                        soft_parts = [part for part in payload["parts"] if "soft_nodes" in part]
+                        self.assertTrue(soft_parts)
+                        for sp in soft_parts:
+                            self.assertTrue(np.isfinite(sp["soft_nodes"]).all())
+                            self.assertIsNotNone(soft_tet_data(sp["soft_key"]))
+            env.configure(grasp_settings(settings, {"kind": "official_sponge", "layout": "desk"}))
             front = max(part.get_aabb_world().max[1] for _, part in env.contact_actors)
             self.assertLess(front, -.075)
             env.configure(DEFAULT_GRASP)
@@ -352,7 +366,7 @@ class LocalGraspTest(unittest.TestCase):
         try:
             scene = sdp.create_scene("本地抓握验证")
             scene.set_gravity([0., 0., 0.])
-            settings = grasp_settings(DEFAULT_GRASP, {"kind": "ball", "locked": False})
+            settings = grasp_settings(DEFAULT_GRASP, {"kind": "ball", "hardness": .25, "locked": False})
             env = LocalGrasp(sdp, scene, settings)
             scene.step(.0025)
             mesh = env.packet()

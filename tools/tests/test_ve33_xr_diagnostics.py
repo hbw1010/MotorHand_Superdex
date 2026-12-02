@@ -337,29 +337,52 @@ class XRDiagnosticsTest(unittest.TestCase):
         from types import SimpleNamespace
         import superdex.physics as sdp
         import vtk
-        from ve33_tabletop import Tabletop
+        from ve33_tabletop import TABLETOP_TASKS, Tabletop
 
         sdp.initialize(num_worker_threads=0)
         try:
-            scene = sdp.create_scene("桌面手部免碰撞测试")
+            scene = sdp.create_scene("桌面四任务手部免碰撞与重力稳定测试")
             scene.set_gravity([0., 0., -9.81])
+            params = scene.get_solver_params()
+            params.non_linear_solver.max_elapsed_time_seconds = 0.009
+            scene.set_solver_params(params)
             view = SimpleNamespace(scene=vtk.vtkRenderer())
             table = Tabletop(sdp, scene, view)
-            self.assertIn("duck_lamp", table.groups)
-            self.assertIn("paper_cup", table.groups)
+            self.assertIn("table", table.groups)
+            self.assertEqual(table.task_id, "cup_pyramid")
+            self.assertEqual(len(TABLETOP_TASKS), 3)
             self.assertFalse(scene.is_layer_contact_enabled("RightHand", "tabletop"))
             self.assertFalse(scene.is_layer_contact_enabled("tabletop", "RightHand"))
             self.assertFalse(scene.is_layer_contact_enabled("LeftHand", "tabletop"))
             self.assertTrue(scene.is_layer_contact_enabled("TabletopObj", "tabletop"))
             self.assertTrue(scene.is_layer_contact_enabled("tabletop", "TabletopObj"))
             self.assertTrue(scene.is_layer_contact_enabled("RightHand", "TabletopObj"))
-            # 确认 8 个物体（含实心碰撞纸杯和小黄鸭）在重力下稳定站立不穿桌、不互撞飞出
-            initial_z = {n: float(a.get_root_transform().translation[2]) for n, a in table.dynamic_actors}
-            for _ in range(120):
-                scene.step(1 / 240)
-            for name, actor in table.dynamic_actors:
-                z = float(actor.get_root_transform().translation[2])
-                self.assertLess(abs(z - initial_z[name]), 0.008, f"{name} 沉降异常: {z} vs {initial_z[name]}")
+            self.assertFalse(scene.is_layer_contact_enabled("TabletopObj", "RightHand"))
+
+            # 依次切换 3 个官方任务（纸杯金字塔、形状配对盒、灵巧度插销板），验证零件流与重力下不穿桌
+            expected_min_parts = {"cup_pyramid": 11, "shape_box": 14, "pegboard": 17}
+            for spec in TABLETOP_TASKS:
+                table.load_task(spec.task_id)
+                pkt = table.packet()
+                self.assertEqual(pkt["task"], spec.task_id)
+                self.assertEqual(pkt["label"], spec.label)
+                self.assertGreaterEqual(len(pkt["parts"]), expected_min_parts[spec.task_id])
+                self.assertGreater(len(table.task_contact_actors), 0)
+                for _ in range(60):
+                    scene.step(1 / 240)
+                min_z = min(float(a.get_aabb_world().min[2]) for _, a in table.task_contact_actors)
+                self.assertGreater(min_z, -0.095, f"{spec.task_id} 发生穿桌坠落: min_z={min_z:.4f}")
+                if spec.task_id in ("shape_box", "pegboard"):
+                    ys = [float(a.get_root_transform().translation[1]) for _, a in table.dynamic_actors]
+                    self.assertGreaterEqual(sum(1 for y in ys if y > 0.11), 3, f"{spec.task_id} 左侧缺少待交互物料")
+                    self.assertGreaterEqual(sum(1 for y in ys if y < -0.11), 3, f"{spec.task_id} 右侧缺少待交互物料")
+                    scales = {part["model"].rsplit("/", 1)[-1]: float(part["scale"][0]) for part in pkt["parts"]}
+                    if spec.task_id == "shape_box":
+                        self.assertGreater(scales["shape_box_body.glb"], scales["square.glb"])
+                        self.assertGreater(scales["square.glb"], 1.05)
+                    else:
+                        self.assertGreater(scales["pegboard.glb"], scales["peg.glb"])
+                        self.assertGreater(scales["peg.glb"], 1.10)
         finally:
             sdp.shutdown()
 

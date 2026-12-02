@@ -1,0 +1,18 @@
+{
+  "_comment": "Green Pear with Leaf (120 mm tall rigid SDF prefab).",
+  "actors": {
+    "rigid": [
+      {
+        "name": "pear",
+        "shape": "./collision/pear.mochi.h5",
+        "renderModel": "./render/pear.glb",
+        "colliderType": "Sdf",
+        "density": 980.0,
+        "contact": {
+          "coulombFrictionCoefficient": 0.65,
+          "penaltyCoefficient": 100000000000.0
+        }
+      }
+    ]
+  }
+}

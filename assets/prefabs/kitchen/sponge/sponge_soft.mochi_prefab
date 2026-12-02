@@ -1,0 +1,34 @@
+{
+  "_comment": "Pure soft foam sponge pad (114 x 67 x 38 mm Neo-Hookean deformable).",
+  "actors": {
+    "soft": [
+      {
+        "name": "sponge_pad",
+        "shape": "./collision/sponge_pad.mochi.h5",
+        "renderModel": "./render/sponge_pad.glb",
+        "scale": [
+          1.0,
+          1.0,
+          1.65
+        ],
+        "renderModelScale": [
+          1.0,
+          1.0,
+          1.65
+        ],
+        "material": {
+          "neoHookean": {
+            "youngsModulus": 25000.0,
+            "poissonRatio": 0.2
+          },
+          "density": 60.0,
+          "stiffnessDampingCoefficient": 0.015
+        },
+        "contact": {
+          "coulombFrictionCoefficient": 0.9,
+          "penaltyCoefficient": 100000000000.0
+        }
+      }
+    ]
+  }
+}

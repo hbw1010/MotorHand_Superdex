@@ -1,5 +1,6 @@
 import {RotationControl} from './rotation-control.mjs';
 import {sizePreview} from './size-preview.mjs';
+import {updateVrButtonState} from './vr-connect.js';
 
 const panel = document.querySelector('#g4-control');
 const rows = document.querySelector('#axes-body');
@@ -8,6 +9,8 @@ const timing = document.querySelector('#timing');
 const calibration = document.querySelector('#calibration-state');
 const commandMessage = document.querySelector('#command-message');
 const cubeSettings = document.querySelector('#cube-settings');
+const tabletopTaskControl = document.querySelector('#tabletop-task-control');
+const tabletopTaskTabs = document.querySelector('#tabletop-task-tabs');
 const cubeModeControl = document.querySelector('#cube-mode-control');
 const cubeMode = document.querySelector('#cube-mode');
 const resetScene = document.querySelector('#reset-scene');
@@ -17,13 +20,7 @@ const graspInputs = [...graspPanel.querySelectorAll('[data-grasp]')];
 const graspKind = graspPanel.querySelector('[data-grasp="kind"]');
 const rotationInput = graspPanel.querySelector('[data-grasp="angle_deg"]');
 const sizeInput = graspPanel.querySelector('[data-grasp="size_mm"]');
-const graspHome = document.querySelector('#grasp-home');
 const graspMessage = document.querySelector('#grasp-message');
-const demoControls = document.querySelector('#demo-controls');
-const demoGrip = document.querySelector('#demo-grip');
-const demoAuto = document.querySelector('#demo-auto');
-const record = document.querySelector('#grasp-record');
-const csvLink = document.querySelector('#grasp-csv');
 const offsetPanel = document.querySelector('#wrist-offset-cal');
 const offsetCurrent = document.querySelector('#offset-cal-current');
 const offsetStart = document.querySelector('#offset-cal-start');
@@ -45,6 +42,8 @@ let busy = false, timer = 0;
 let sceneRevision;
 let loadedTask = null, switchingToTask = null;
 let loadedHandModel = null, switchingToHandModel = null;
+let switchingTabletopTask = null;
+let tabletopTaskKey = '';
 let demoAxesDof = 0;
 let demoAxisInputs = [];
 let demoAxesValues = [];
@@ -96,16 +95,13 @@ function showGrasp(state) {
   }
   sizePreview.controlSnapshot(grasp);
   document.querySelector('#grasp-clearance').hidden = !grasp.awaiting_hand_clearance;
-  if (state.grasp_assets?.length && !graspKind.querySelector('optgroup')) {
-    const group = document.createElement('optgroup');
-    group.label = 'SuperDex 官方资产';
-    for (const {kind, label} of state.grasp_assets) group.append(new Option(label, kind));
-    graspKind.append(group);
+  if (state.grasp_assets?.length && graspKind.options.length <= 1) {
+    for (const {kind, label} of state.grasp_assets) graspKind.append(new Option(label, kind));
   }
   const noObject = grasp.kind === 'none';
   for (const input of graspInputs) {
     const key = input.dataset.grasp;
-    input.disabled = busy || switchingObject || state.calibrating || (noObject && key !== 'kind' && key !== 'layout');
+    input.disabled = busy || switchingObject || state.calibrating || (noObject && key !== 'kind');
     if (busy || switchingObject || input.matches(':active')) continue;
     const value = grasp[key];
     if (input === rotationInput && rotation.waitingForEcho(grasp.kind, value)) continue;
@@ -114,15 +110,6 @@ function showGrasp(state) {
     else input.value = value;
     graspValue(input);
   }
-  graspHome.disabled = busy || state.calibrating || noObject;
-  record.disabled = busy || state.calibrating;
-  demoControls.hidden = !state.demo;
-  if (state.demo && state.demo_grip >= 0 && !demoGrip.matches(':active')) demoGrip.value = state.demo_grip;
-  record.dataset.recording = state.recording ? 'yes' : 'no';
-  record.textContent = state.recording ? '停止记录' : '开始记录';
-  csvLink.hidden = !state.recording_file || state.recording;
-  if (state.recording_error) graspMessage.textContent = state.recording_error;
-  else if (state.recording_dropped) graspMessage.textContent = `记录丢失 ${state.recording_dropped} 个采样周期`;
 }
 
 function fmtOffsetMm(vec) {
@@ -318,18 +305,67 @@ function showDemoAxes(state) {
   }
 }
 
+function showTabletopTasks(state) {
+  if (!tabletopTaskControl || !tabletopTaskTabs) return;
+  const tasks = Array.isArray(state.tabletop_tasks) ? state.tabletop_tasks : [];
+  tabletopTaskControl.hidden = tasks.length === 0;
+  if (!tasks.length) return;
+  const key = tasks.map(t => `${t.id}:${t.label}`).join('|');
+  if (key !== tabletopTaskKey) {
+    tabletopTaskKey = key;
+    tabletopTaskTabs.replaceChildren();
+    for (const item of tasks) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'tabletop-task-tab';
+      btn.dataset.tabletopTask = item.id;
+      btn.textContent = item.label;
+      btn.addEventListener('click', async () => {
+        if (busy || switchingTabletopTask || btn.disabled) return;
+        if (btn.getAttribute('aria-pressed') === 'true') return;
+        switchingTabletopTask = item.id;
+        sceneMessage.textContent = `正在切换至「${item.label}」…`;
+        for (const b of tabletopTaskTabs.querySelectorAll('[data-tabletop-task]')) {
+          b.disabled = true;
+          b.setAttribute('aria-pressed', String(b.dataset.tabletopTask === item.id));
+        }
+        const ok = await submit({action: 'set_tabletop_task', task: item.id}, sceneMessage);
+        if (!ok) {
+          switchingTabletopTask = null;
+        }
+      });
+      tabletopTaskTabs.append(btn);
+    }
+  }
+  const active = state.tabletop_task || tasks[0].id;
+  if (switchingTabletopTask && active === switchingTabletopTask) {
+    switchingTabletopTask = null;
+    sceneMessage.textContent = `已切换至「${state.tabletop_task_label || active}」`;
+  }
+  for (const btn of tabletopTaskTabs.querySelectorAll('[data-tabletop-task]')) {
+    const id = btn.dataset.tabletopTask;
+    btn.setAttribute('aria-pressed', String(id === (switchingTabletopTask ?? active)));
+    btn.disabled = busy || Boolean(switchingTabletopTask) || state.calibrating;
+  }
+}
+
 function show(state) {
   showTaskTabs(state);
   showHandModelTabs(state);
+  showTabletopTasks(state);
   showDemoAxes(state);
+  updateVrButtonState(state);
   const canReset = state.scene_revision !== undefined;
-  cubeSettings.hidden = !state.cube_mode && !canReset;
+  const hasTabletopTasks = Array.isArray(state.tabletop_tasks) && state.tabletop_tasks.length > 0;
+  cubeSettings.hidden = !state.cube_mode && !canReset && !hasTabletopTasks;
   cubeModeControl.hidden = !state.cube_mode;
   if (!busy && state.cube_mode) cubeMode.value = state.cube_mode;
   cubeMode.disabled = busy || !state.cube_mode || state.calibrating;
-  resetScene.disabled = busy || !canReset || state.calibrating;
-  if (sceneRevision !== undefined && canReset && state.scene_revision > sceneRevision) {
-    sceneMessage.textContent = '场景已初始化';
+  resetScene.disabled = busy || !canReset || Boolean(switchingTabletopTask) || state.calibrating;
+  if (sceneRevision !== undefined && canReset && state.scene_revision > sceneRevision && !switchingTabletopTask) {
+    if (!hasTabletopTasks || !sceneMessage.textContent.startsWith('已切换至')) {
+      sceneMessage.textContent = '场景已初始化';
+    }
   }
   sceneRevision = state.scene_revision;
   timing.textContent = tracks(state);
@@ -366,6 +402,9 @@ function show(state) {
   rows.replaceChildren(...contents);
   for (const button of buttons) {
     const action = button.dataset.control;
+    if (action === 'align') {
+      button.hidden = Boolean(state.fixed_wrist);
+    }
     if (action === 'servo_home') {
       const homingNow = Boolean(state.servo_homing);
       button.dataset.active = homingNow ? 'yes' : 'no';
@@ -399,7 +438,6 @@ async function poll() {
     for (const btn of handModelButtons) btn.disabled = true;
     cubeMode.disabled = resetScene.disabled = true;
     for (const input of graspInputs) input.disabled = true;
-    graspHome.disabled = record.disabled = true;
   } finally {
     // 头显帧交换走独立请求，控制面板无需每帧重绘。
     timer = setTimeout(poll, (switchingToTask || switchingToHandModel) ? 220 : (document.visibilityState === 'hidden' ? 650 : 220));
@@ -489,11 +527,6 @@ sizeInput.addEventListener('keydown', event => {
   sizeCancelled = event.key === 'Escape';
   if (sizeCancelled) sizePreview.clear();
 });
-graspHome.addEventListener('click', () => submit({action: 'home_grasp'}, graspMessage));
-demoGrip.addEventListener('change', () => submit({action: 'demo_grip', value: Number(demoGrip.value)}, graspMessage));
-demoAuto.addEventListener('click', () => submit({action: 'demo_grip', value: null}, graspMessage));
-record.addEventListener('click', () => submit({action: record.dataset.recording === 'yes'
-  ? 'stop_recording' : 'start_recording'}, graspMessage));
 if (offsetPanel) {
   offsetStart.addEventListener('click', () => submit({action: 'start_overlay_cal'}, offsetStatus));
   offsetCancel.addEventListener('click', () => submit({action: 'cancel_overlay_cal'}, offsetStatus));

@@ -21,6 +21,41 @@ header{display:flex;gap:14px;align-items:center;justify-content:space-between;fl
 .model-tab[aria-pressed="true"]{background:#8fe7cf;color:#08251e;font-weight:700}
 .global-home-btn{background:#f4ca89;color:#1d1607;border:1px solid #c59b52;font-size:14px;padding:7px 13px;font-weight:700;cursor:pointer}
 .global-home-btn[data-active="yes"]{background:#f6a497;color:#26161a;border-color:#d26e62}
+.header-right{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.vr-connect-btn{background:#9ec5ff;color:#0a1d38;border-color:#6ea3f0;cursor:pointer}
+.vr-connect-btn[data-vr-state="connected"]{background:#f4ca89;color:#1d1607;border-color:#c59b52}
+.vr-connect-btn[data-vr-state="tracking"]{background:#8fe7cf;color:#08251e;border-color:#5ec4a8}
+.vr-connect-btn[hidden],#start[hidden]{display:none}
+dialog.vr-modal{width:min(680px,94vw);padding:0;border:1px solid #3a647a;border-radius:14px;background:#132130;color:var(--bright);box-shadow:0 20px 50px rgba(0,0,0,.55)}
+dialog.vr-modal::backdrop{background:rgba(6,12,20,.68);backdrop-filter:blur(3px)}
+.vr-modal-head{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid #263c4f}
+.vr-modal-head h2{margin:0;font-size:18px}
+.vr-modal-close{background:#20384b;color:var(--bright);padding:4px 11px;font-size:18px;line-height:1.2;cursor:pointer}
+.vr-modal-body{padding:16px 18px;display:flex;flex-direction:column;gap:14px}
+.vr-status-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:10px 12px;border:1px solid #293e50;border-radius:10px;background:#0f1b28;font-size:14px}
+.vr-pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:#1a2e40;color:var(--soft);font-size:13px;font-weight:600}
+.vr-pill[data-ok="yes"],.vr-pill[data-state="tracking"]{background:#12332a;color:#8fe7cf}
+.vr-pill[data-ok="no"],.vr-pill[data-state="connected"]{background:#342812;color:#f4ca89}
+.vr-card{border:1px solid #293e50;border-radius:10px;background:#101d2b;padding:12px 14px;display:flex;flex-direction:column;gap:9px}
+.vr-card h3{margin:0;font-size:15px;color:var(--bright);display:flex;align-items:center;gap:8px}
+.vr-card .vr-badge{font-size:12px;padding:2px 8px;border-radius:999px;background:#1d3549;color:var(--cyan);font-weight:600}
+.vr-card p{margin:0;font-size:13.5px;color:var(--soft);line-height:1.5}
+.vr-card p[data-ready="yes"]{color:#8fe7cf}
+.vr-card p[data-ready="warn"]{color:#f4ca89}
+.vr-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.vr-actions input[type=text]{flex:1 1 180px;min-width:160px;font:inherit;font-size:14px;padding:7px 10px;border:1px solid var(--border);border-radius:7px;background:#162738;color:var(--bright)}
+.vr-btn-secondary{background:#20384b!important;color:var(--bright)!important;font-size:13.5px;padding:6px 11px;cursor:pointer}
+.vr-url-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:7px 10px;border:1px solid #24394c;border-radius:8px;background:#152536}
+.vr-url-tag{font-size:12.5px;color:var(--soft);min-width:110px}
+.vr-url-code{flex:1 1 auto;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13.5px;color:var(--cyan);word-break:break-all}
+.vr-install-box{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;border:1px dashed #3a647a;border-radius:8px;background:#132334;font-size:13px}
+.vr-install-box code{flex:1 1 auto;color:#f4ca89;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.vr-modal-msg{margin:0;font-size:13.5px;min-height:1.2em;color:var(--cyan)}
+.vr-modal-msg[data-kind="ok"]{color:#8fe7cf}
+.vr-modal-msg[data-kind="err"]{color:#f6a497}
+.vr-modal-msg:empty{display:none}
+.vr-tips{font-size:13px;color:var(--soft);background:#0f1b28;border-radius:8px;padding:9px 12px;line-height:1.55}
+.vr-tips strong{color:var(--bright)}
 #task-switch-status{font-size:14px;color:#f4ca89}
 h1{font-size:clamp(22px,4vw,32px);margin:0;letter-spacing:.025em}
 button,select{font:inherit;border:1px solid var(--border);border-radius:7px;padding:9px 13px;background:#20384b;color:var(--bright)}
@@ -31,6 +66,12 @@ button{background:var(--cyan);color:#082537;font-weight:700}button:disabled{opac
 .controls label{display:flex;gap:9px;align-items:center}.controls [hidden]{display:none}
 .cube-settings{display:flex;gap:9px;align-items:center;flex-wrap:wrap}.cube-settings[hidden],.cube-settings [hidden]{display:none}
 .cube-settings button{background:#20384b;color:var(--bright)}
+.tabletop-task-control{display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap}
+.tabletop-task-control[hidden]{display:none}
+.tabletop-task-tabs{display:inline-flex;gap:4px;padding:3px;border:1px solid #3a647a;border-radius:9px;background:#112435}
+.tabletop-task-tab{background:transparent!important;color:var(--soft)!important;border:none;border-radius:6px;padding:6px 12px;font-weight:600;cursor:pointer;font-size:14px}
+.tabletop-task-tab:hover:not(:disabled):not([aria-pressed="true"]){color:var(--bright)!important;background:#1f3b52!important}
+.tabletop-task-tab[aria-pressed="true"]{background:#f4ca89!important;color:#1d1607!important;font-weight:700}
 .local-grasp{margin:13px 0;padding:13px 15px;border:1px solid var(--border);border-radius:10px;background:#152332}
 .local-grasp .controls{margin:5px 0}.local-grasp output{min-width:50px}
 .demo-axes-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px 14px;margin-top:10px}
@@ -66,11 +107,18 @@ th:nth-child(2),td:nth-child(2){text-align:left}tbody tr:hover{background:#1b304
     <button type="button" id="global-servo-home" class="global-home-btn" data-control="servo_home" disabled title="在 2 秒内以柔顺限流模式将真机手套平滑伺服回到标定零位并自动卸力">手动伺服回零 (2s)</button>
     <span id="task-switch-status" role="status"></span>
   </div>
-  <button id="start" disabled>进入头显场景</button>
+  <div class="header-right">
+    <button type="button" id="connect-vr" class="vr-connect-btn">连接 VR</button>
+    <button id="start" disabled>进入头显场景</button>
+  </div>
 </header>
 <div id="preview" aria-label="实时仿真与受力诊断视窗"></div>
 <div class="controls">
   <div id="cube-settings" class="cube-settings" hidden>
+    <div id="tabletop-task-control" class="tabletop-task-control" hidden>
+      <span style="font-size:14px;color:var(--soft)">场景任务</span>
+      <nav id="tabletop-task-tabs" class="tabletop-task-tabs" aria-label="桌面任务切换"></nav>
+    </div>
     <label id="cube-mode-control">魔方模式 <select id="cube-mode" disabled><option value="fixed">固定中心</option><option value="free">自由抓取</option></select></label>
     <button id="reset-scene" disabled>初始化场景</button>
     <span id="scene-message" role="status"></span>
@@ -95,23 +143,12 @@ th:nth-child(2),td:nth-child(2){text-align:left}tbody tr:hover{background:#1b304
 </section>
 <section id="local-grasp" class="local-grasp" aria-label="本地抓握设置" hidden>
   <div class="controls">
-    <label>场景 <select data-grasp="layout"><option value="palm">掌心</option><option value="desk">桌面</option></select></label>
-    <label>物体 <select data-grasp="kind"><option value="none" selected>无物体</option><option value="ball">球</option><option value="box">方块</option><option value="cylinder">圆柱</option></select></label>
+    <label>物体 <select data-grasp="kind"><option value="none" selected>无物体</option></select></label>
     <label>尺寸 <input data-grasp="size_mm" type="range" min="20" max="150" value="45" aria-describedby="grasp-size-hint"><output data-value="size_mm">45 mm</output></label>
     <small id="grasp-size-hint">拖动时线框表示目标尺寸，实体显示当前碰撞尺寸；松手应用。</small>
-    <label>硬度（1 为刚体） <input data-grasp="hardness" type="range" min="0" max="1" step="0.01" value="0.25"><output data-value="hardness">0.25</output></label>
+    <label>硬度（1 为刚体） <input data-grasp="hardness" type="range" min="0" max="1" step="0.01" value="1"><output data-value="hardness">1</output></label>
     <label>旋转 <input data-grasp="angle_deg" type="range" min="-180" max="180" value="0"><output data-value="angle_deg">0°</output></label>
-    <label><input data-grasp="locked" type="checkbox" checked>锁定物体</label>
-    <button id="grasp-home">物体归位</button>
     <span id="grasp-clearance" role="status" hidden>掌心空间不足，张手后物体将归位。</span>
-  </div>
-  <div id="demo-controls" class="controls" hidden>
-    <label>演示闭合 <input id="demo-grip" type="range" min="0" max="1" step="0.01" value="0"></label>
-    <button id="demo-auto">自动开合</button>
-  </div>
-  <div class="controls">
-    <button id="grasp-record">开始记录</button>
-    <a id="grasp-csv" href="/api/v1/recording.csv" download hidden>下载 CSV</a>
     <span id="grasp-message" role="status"></span>
   </div>
 </section>
@@ -136,7 +173,7 @@ th:nth-child(2),td:nth-child(2){text-align:left}tbody tr:hover{background:#1b304
   <div class="g4-buttons">
     <button disabled data-control="enable">启用力反馈</button>
     <button disabled data-control="disable">停止力反馈</button>
-    <button disabled data-control="align">对齐右腕</button>
+    <button disabled data-control="align" hidden>对齐右腕</button>
     <button disabled data-control="home" title="手套放支架上时，小电流自动轻靠伸直机械限位定零">自动顶限位回零</button>
     <button disabled data-control="zero">标零并卸力</button>
   </div>
@@ -149,6 +186,54 @@ th:nth-child(2),td:nth-child(2){text-align:left}tbody tr:hover{background:#1b304
 </table>
 </div>
 </section>
+<dialog id="vr-connect-modal" class="vr-modal" aria-label="连接 Meta Quest VR 头显">
+  <div class="vr-modal-head">
+    <h2>连接 VR 头显（Meta Quest 3 / 3S）</h2>
+    <button type="button" id="vr-modal-close" class="vr-modal-close" aria-label="关闭">×</button>
+  </div>
+  <div class="vr-modal-body">
+    <div class="vr-status-bar">
+      <span id="vr-scene-badge" class="vr-pill">正在检查当前场景…</span>
+      <button type="button" id="vr-switch-tabletop" hidden>切换到 VR 桌面多物体</button>
+      <span id="vr-tracking-badge" class="vr-pill">头显状态：等待接入</span>
+    </div>
+
+    <div class="vr-card">
+      <h3>方式一：USB 数据线一键连接 <span class="vr-badge">推荐 · 最低延迟 · 免证书提示</span></h3>
+      <p id="vr-usb-status">正在检测本机 ADB 与 Quest USB 设备…</p>
+      <div class="vr-actions">
+        <button type="button" id="vr-usb-connect">USB 一键连接并打开头显</button>
+        <button type="button" id="vr-usb-refresh" class="vr-btn-secondary">刷新检测</button>
+      </div>
+      <div id="vr-adb-install-box" class="vr-install-box" hidden>
+        <span>安装 ADB 命令：</span>
+        <code>sudo apt update &amp;&amp; sudo apt install -y adb</code>
+        <button type="button" id="vr-adb-install-copy" class="vr-btn-secondary">复制命令</button>
+      </div>
+      <div id="vr-wifi-adb-row" class="vr-actions" hidden>
+        <button type="button" id="vr-wifi-adb-enable" class="vr-btn-secondary" title="插 USB 时点击一次后即可拔线无线连接">开启无线 ADB (5555)</button>
+        <input type="text" id="vr-wifi-adb-host" placeholder="Quest IP（如 192.168.111.88）" autocomplete="off">
+        <button type="button" id="vr-wifi-adb-connect" class="vr-btn-secondary">无线 ADB 连接</button>
+      </div>
+    </div>
+
+    <div class="vr-card">
+      <h3>方式二：Wi-Fi 无线直连 <span class="vr-badge">免数据线 · 免安装 ADB</span></h3>
+      <p>确保 Quest 与本机在同一 Wi-Fi，在头显自带浏览器打开以下 HTTPS 地址（首次提示证书风险时点 <strong>高级 → 继续前往</strong>），再点右上角 <strong>进入头显场景</strong>：</p>
+      <div id="vr-lan-list"></div>
+      <p id="vr-lan-empty" hidden></p>
+    </div>
+
+    <p id="vr-modal-msg" class="vr-modal-msg" role="status"></p>
+
+    <div class="vr-tips">
+      <strong>头显内左手柄操作：</strong>
+      <strong>左手 X / 侧握</strong> = 进入虚实重合标定（把真实手套伸进虚拟手重合后按 <strong>左手扳机 / X</strong> 确认保存）；
+      <strong>左手扳机</strong> = 对齐水平桌面；
+      <strong>左手 Y</strong> = 开启 / 关闭力反馈。
+    </div>
+  </div>
+</dialog>
 </main>
 <script type="module" src="/quest-scene.js"></script>
 </html>

@@ -131,6 +131,7 @@ struct GloveModelT<G>::Impl {
     std::array<bool, T> branch_mask{};
     double tolerance = 0;
     Pose zero_pose;
+    mutable Work work_cache;
 
     int link(const std::string& name) const {
         auto it = child_node.find(name);
@@ -217,6 +218,18 @@ struct GloveModelT<G>::Impl {
         work.has_validation = true;
     }
     Matrix least_squares(const Matrix& a, const Matrix& b, const std::string& label) const {
+        if (a.cols() == 0 || a.rows() < a.cols()) fail(label + " singular");
+        // 满列秩闭链雅可比优先用 ColPivHouseholderQR 求解（与 SVD 最小二乘数学等价、快 5~8 倍），
+        // 仅在接近奇异时回退精确 JacobiSVD 以保持原有严格病态门限。
+        Eigen::ColPivHouseholderQR<Matrix> qr(a);
+        qr.setThreshold(1e-9);
+        if (qr.rank() == a.cols() && qr.maxPivot() > 0) {
+            const auto r_diag = qr.matrixQR().topLeftCorner(a.cols(), a.cols()).diagonal().cwiseAbs();
+            if (r_diag.allFinite() && r_diag.minCoeff() > qr.maxPivot() * 1e-8) {
+                Matrix x = qr.solve(b);
+                if (x.allFinite()) return x;
+            }
+        }
         Eigen::JacobiSVD<Matrix> svd(a, Eigen::ComputeThinU | Eigen::ComputeThinV);
         const auto& s = svd.singularValues();
         if (s.size() != a.cols() || s.size() == 0 || !s.allFinite() ||
@@ -394,7 +407,7 @@ struct GloveModelT<G>::Impl {
         const TreeVec<G>& source = seed ? seed->tree_rad : zero_pose.tree_rad;
         require_finite(source);
         Tree state = Eigen::Map<const Tree>(source.data());
-        Work work;
+        Work& work = work_cache;
         validate(state, work); derivatives(state, work);
         Inputs requested = Eigen::Map<const Inputs>(target.data());
         Inputs old = motor_space ? motors(state) : Inputs(angles * state);
@@ -721,15 +734,14 @@ GlovePoseT<G> GloveModelT<G>::evaluate_joints(const VecG& joints, const Pose* se
 template <std::size_t G>
 GlovePoseT<G> GloveModelT<G>::evaluate_tree(const VecTree& tree) {
     require_finite(tree);
-    typename Impl::Work work;
-    return impl_->pose(Eigen::Map<const typename Impl::Tree>(tree.data()), work);
+    return impl_->pose(Eigen::Map<const typename Impl::Tree>(tree.data()), impl_->work_cache);
 }
 template <std::size_t G>
 std::array<std::array<double, 2>, G> GloveModelT<G>::active_joint_bounds(const Pose& pose) {
     constexpr std::size_t T = tree_dof_for(G);
     require_finite(pose.tree_rad);
     typename Impl::Tree state = Eigen::Map<const typename Impl::Tree>(pose.tree_rad.data());
-    typename Impl::Work work;
+    typename Impl::Work& work = impl_->work_cache;
     impl_->validate(state, work);
     const typename Impl::Derivative& d = impl_->derivatives(state, work);
     typename Impl::Inputs q = impl_->angles * state;

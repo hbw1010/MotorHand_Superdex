@@ -189,7 +189,8 @@ struct ControlSession<N, G>::Impl {
         hand_anchor = has_hand_target ? last_hand_target : measured_hold(hand_frame);
         transition_elapsed = 0; transition_clock = now_ns();
         inverse_result.reset(); inverse_min_id = inverse_last_id; inverse_consumed_id = inverse_min_id;
-        inverse_submit_stamp = 0; inverse_was_fresh = false; need_glove_anchor = true; inverse_wait_start = 0;
+        inverse_submit_stamp = 0; inverse_was_fresh = false; need_glove_anchor = true;
+        glove_transition_start = 0; inverse_wait_start = 0;
         glove_anchor = glove_frame.motor_rad;
         if (takeover && options.force_feedback) {
             output_worker->enter_force();
@@ -363,11 +364,25 @@ ControlTick<N, G> ControlSession<N, G>::step_inference(const JointArray<N>& inpu
             fresh_inverse = s.inverse_result && s.inverse_result->source_ns <= now &&
                 now - s.inverse_result->source_ns < timeout_ns - inverse_margin_ns;
             if (!fresh_inverse) {
-                s.need_glove_anchor = true;
                 if (!s.inverse_wait_start) s.inverse_wait_start = now;
-                else if (now - s.inverse_wait_start >= 2'000'000'000ULL) throw std::runtime_error("waiting for fresh glove inverse exceeded two seconds");
+                const auto wait_ns = now - s.inverse_wait_start;
+                if (wait_ns >= 2'000'000'000ULL)
+                    throw std::runtime_error("waiting for fresh glove inverse exceeded two seconds");
+                // 仅在首次启动或连续断帧超过 150ms 时才重置 500ms S 曲线锚定；
+                // 稳态跟踪中偶发 1~2 帧逆解稍晚不再放大成半秒冻结重插值。
+                if (!s.glove_transition_start || wait_ns >= 150'000'000ULL) {
+                    s.need_glove_anchor = true;
+                }
             } else {
+                const bool recovered_from_stale = (s.inverse_wait_start != 0);
                 s.inverse_wait_start = 0;
+                if (!s.need_glove_anchor && recovered_from_stale) {
+                    const auto& solved_m = s.inverse_result->result.pose.motor_rad;
+                    double max_gap = 0.0;
+                    for (std::size_t i = 0; i < G; ++i)
+                        max_gap = std::max(max_gap, std::abs(solved_m[i] - g.motor_rad[i]));
+                    if (max_gap > 0.35) s.need_glove_anchor = true;
+                }
                 if (s.need_glove_anchor) {
                     g = s.read_glove(); pose = s.pose_for(g);
                     s.glove_anchor = g.motor_rad; s.glove_transition_start = now_ns(); s.need_glove_anchor = false;
@@ -603,18 +618,33 @@ template <std::size_t N, std::size_t G>
 void ControlSession<N, G>::stop() {
     auto& s = *impl_;
     if (s.closed) return;
+    std::string pre_errors;
     if (!s.fault && s.connected && s.glove && s.options.home_glove_on_stop &&
         std::isfinite(s.options.stop_home_duration_s) && s.options.stop_home_duration_s > 0.0) {
         if (s.output_worker) {
             try { s.output_worker->close(); } catch (...) {}
             s.output_worker.reset();
         }
+        // 先安全失能机械手再执行手套 2s 平滑回零，避免回零期间机械手超过 100ms 原始命令期限触发看门狗锁存。
+        if (s.hand && s.hand_output_started) {
+            try {
+                s.hand->disable();
+            } catch (...) {
+                pre_errors = "机械手 disable: " + describe(std::current_exception());
+            }
+            s.hand_output_started = false;
+        }
         try {
             s.glove->home_soft(s.options.stop_home_duration_s, 0.045, s.options.force_stop_requested);
             s.glove_output_started = true;
         } catch (...) {}
     }
-    const auto errors = s.cleanup();
+    const auto cleanup_errors = s.cleanup();
+    std::string errors = pre_errors;
+    if (!cleanup_errors.empty()) {
+        if (!errors.empty()) errors += "; ";
+        errors += cleanup_errors;
+    }
     if (!errors.empty()) { s.fault = true; throw std::runtime_error("session shutdown: " + errors); }
 }
 template <std::size_t N, std::size_t G>

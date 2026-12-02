@@ -39,47 +39,71 @@ WUJI_JOINT_SUFFIXES: tuple[str, ...] = (
     "pinky_dip",
 )
 
+# WujiHand2 官方 URDF / SDK 20 轴硬限位（rad），与 sdk_transport.cpp 及 right_pad.urdf 一致。
+WUJI_JOINT_LIMITS: tuple[tuple[float, float], ...] = (
+    (-1.187, +1.291), (-1.484, +0.698), (-1.047, +1.570), (-1.047, +1.570),
+    (-1.047, +1.570), (-0.698, +0.698), (-1.047, +2.094), (-1.047, +1.570),
+    (-1.047, +1.570), (-0.698, +0.698), (-1.047, +2.094), (-1.047, +1.570),
+    (-1.047, +1.570), (-0.698, +0.698), (-1.047, +2.094), (-1.047, +1.570),
+    (-1.047, +1.570), (-0.698, +0.698), (-1.047, +2.094), (-1.047, +1.570),
+)
+# 演示轨迹距 WujiHand2 关节限位保留 ≥ 0.05 rad (~2.9°) 安全裕度，杜绝真机贴限位运行。
+WUJI_DEMO_LIMIT_MARGIN_RAD: float = 0.05
+
+
+def clamp_wuji_pose(pose: tuple[float, ...] | list[float],
+                    margin_rad: float = WUJI_DEMO_LIMIT_MARGIN_RAD) -> list[float]:
+    """将 WujiHand2 20 轴演示姿态严格钳制在关节限位内侧 margin_rad 处。"""
+    out: list[float] = []
+    for v, (lo, hi) in zip(pose, WUJI_JOINT_LIMITS):
+        safe_lo = lo + margin_rad
+        safe_hi = hi - margin_rad
+        clamped = safe_lo if v < safe_lo else (safe_hi if v > safe_hi else float(v))
+        out.append(round(clamped, 5))
+    return out
+
+
 # ==================== WujiHand2 标准零穿模 20-DOF 关键姿态 ====================
-# 经 MuJoCo 校验全姿态穿模 0.00 mm；对指软垫贴合（6.8~9.7 mm），握拳饱满紧实，
-# 在升级后的 C++ 双向求解链路下与 MotorHand 16-DOF 同步闭合且双向误差仅 ±0.3~3.5 mm。
+# 经 MuJoCo 校验全姿态穿模 0.000 mm；全部 20 轴距 WujiHand2 限位保留 ≥ 4° 裕度，
+# 且经 16-DOF 逆向重定向后手套侧摆 J13–J16 全程保持在 ±10.5° 内（安全小于 ±11° 软限位与 ~14° 物理硬限位）。
 POSE_OPEN_SPLAY: tuple[float, ...] = (
-    +0.02, -0.48, 0.00, 0.00,
-    0.00, -0.30, 0.00, 0.00,
-    0.00, -0.04, 0.00, 0.00,
-    0.00, +0.16, 0.00, 0.00,
-    0.00, +0.34, 0.00, 0.00,
+    +0.02, -0.44, 0.00, 0.00,
+    0.00, -0.13, 0.00, 0.00,
+    0.00, -0.02, 0.00, 0.00,
+    0.00, +0.03, 0.00, 0.00,
+    0.00, +0.00, 0.00, 0.00,
 )
 
 POSE_PINCH_INDEX: tuple[float, ...] = (
     0.9264, -0.7658, 0.2716, 0.5200,
     1.2184, +0.0002, 0.5379, 0.3496,
     -0.04, -0.02, 0.02, 0.01,
-    -0.04, +0.06, 0.02, 0.01,
-    -0.04, +0.14, 0.03, 0.02,
+    -0.04, +0.00, 0.02, 0.01,
+    -0.04, -0.02, 0.03, 0.02,
 )
 
 POSE_PINCH_MIDDLE: tuple[float, ...] = (
-    1.2548, -0.5497, -0.0600, 0.5401,
-    -0.04, -0.10, 0.02, 0.01,
-    1.0290, -0.0004, 0.7026, 0.3735,
-    -0.04, +0.06, 0.02, 0.01,
-    -0.04, +0.14, 0.03, 0.02,
+    1.2000, -0.5197, -0.0100, 0.5601,
+    -0.04, -0.06, 0.02, 0.01,
+    1.0170, -0.0004, 0.7026, 0.3735,
+    -0.04, +0.00, 0.02, 0.01,
+    -0.04, -0.02, 0.03, 0.02,
 )
 
 POSE_PINCH_RING: tuple[float, ...] = (
-    1.2524, -0.5405, 0.3824, 0.2613,
-    -0.04, -0.10, 0.02, 0.01,
+    1.2100, -0.6005, 0.4024, 0.2813,
+    -0.04, -0.06, 0.02, 0.01,
     -0.04, -0.02, 0.02, 0.01,
-    0.7686, 0.0000, 0.8500, 0.5001,
-    -0.04, +0.14, 0.03, 0.02,
+    0.8406, 0.0000, 0.8500, 0.5001,
+    -0.04, -0.02, 0.03, 0.02,
 )
 
 POSE_PINCH_PINKY: tuple[float, ...] = (
-    1.2909, -0.8021, 0.6348, 0.2230,
-    -0.04, -0.10, 0.02, 0.01,
+    1.2200, -0.8550, 0.7520, 0.2200,
+    -0.04, -0.06, 0.02, 0.01,
     -0.04, -0.02, 0.02, 0.01,
-    -0.04, +0.06, 0.02, 0.01,
-    0.7751, -0.0285, 0.8500, 0.5903,
+    -0.04, +0.00, 0.02, 0.01,
+    0.7800, -0.1200, 0.8500, 0.5903,
 )
 
 POSE_STRAIGHT_NO_SPLAY: tuple[float, ...] = (
@@ -112,27 +136,27 @@ POSE_ZERO: tuple[float, ...] = (0.0,) * 20
 GLOVE_OPEN_SPLAY: tuple[float, ...] = (
     +0.02, -0.20, 0.02, 0.02,
     0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02,
-    +0.34, +0.06, -0.18, -0.34,
+    +0.18, -0.03, -0.16, -0.18,
 )
 GLOVE_PINCH_INDEX: tuple[float, ...] = (
     +0.64, +0.60, 0.34, 0.28,
     0.86, 0.96, 0.04, 0.05, 0.04, 0.05, 0.05, 0.06,
-    -0.02, -0.02, -0.10, -0.18,
+    -0.01, -0.02, -0.13, -0.15,
 )
 GLOVE_PINCH_MIDDLE: tuple[float, ...] = (
-    +0.80, +0.68, 0.42, 0.32,
+    +0.78, +0.68, 0.42, 0.32,
     0.02, 0.03, 0.92, 0.98, 0.03, 0.04, 0.04, 0.05,
-    +0.20, +0.02, -0.12, -0.20,
+    +0.12, -0.01, -0.13, -0.15,
 )
 GLOVE_PINCH_RING: tuple[float, ...] = (
-    +0.96, +0.80, 0.56, 0.42,
+    +0.78, +0.76, 0.56, 0.42,
     0.02, 0.02, 0.02, 0.03, 0.98, 1.04, 0.04, 0.05,
-    +0.22, +0.08, +0.10, -0.20,
+    +0.12, -0.02, +0.02, -0.15,
 )
 GLOVE_PINCH_PINKY: tuple[float, ...] = (
-    +1.10, +0.88, 0.72, 0.54,
+    +0.78, +0.84, 0.72, 0.54,
     0.02, 0.02, 0.02, 0.02, 0.03, 0.04, 0.94, 0.92,
-    +0.20, +0.08, -0.02, +0.28,
+    +0.12, -0.02, -0.06, -0.04,
 )
 GLOVE_STRAIGHT_NO_SPLAY: tuple[float, ...] = (
     +0.12, +0.06, 0.02, 0.02,
@@ -183,17 +207,21 @@ DEMO_SEGMENTS: tuple[DemoSegment, ...] = (
     DemoSegment(POSE_OPEN_SPLAY, POSE_OPEN_SPLAY, GLOVE_OPEN_SPLAY, GLOVE_OPEN_SPLAY, 0.38, 3, "3/4 完全张开（含侧摆）"),
     DemoSegment(POSE_OPEN_SPLAY, POSE_STRAIGHT_NO_SPLAY, GLOVE_OPEN_SPLAY, GLOVE_STRAIGHT_NO_SPLAY, 0.72, 3, "3/4 手指并拢（无侧摆）"),
     DemoSegment(POSE_STRAIGHT_NO_SPLAY, POSE_STRAIGHT_NO_SPLAY, GLOVE_STRAIGHT_NO_SPLAY, GLOVE_STRAIGHT_NO_SPLAY, 0.36, 3, "3/4 手指并拢（无侧摆）"),
-    # 4. 握拳（由无侧摆并拢态直接平行收四指再扣拇指，展开时先抬拇指伸直再外展回到完全张开）
-    DemoSegment(POSE_STRAIGHT_NO_SPLAY, POSE_FIST_PRE_THUMB, GLOVE_STRAIGHT_NO_SPLAY, GLOVE_FIST_PRE_THUMB, 0.62, 4, "4/4 握拳", ease="ease_in"),
-    DemoSegment(POSE_FIST_PRE_THUMB, POSE_FIST, GLOVE_FIST_PRE_THUMB, GLOVE_FIST, 0.44, 4, "4/4 握拳", ease="ease_out"),
+    # 4. 握拳（C2 连续重叠相位：四指先平滑收拢同时拇指外展让位，四指收至中后段拇指无缝扣合；展开时拇指先抬离再平滑伸展回完全张开，零速度断崖）
+    DemoSegment(POSE_STRAIGHT_NO_SPLAY, POSE_FIST, GLOVE_STRAIGHT_NO_SPLAY, GLOVE_FIST, 1.22, 4, "4/4 握拳", ease="fist_close"),
     DemoSegment(POSE_FIST, POSE_FIST, GLOVE_FIST, GLOVE_FIST, 0.50, 4, "4/4 握拳"),
-    DemoSegment(POSE_FIST, POSE_FIST_PRE_THUMB, GLOVE_FIST, GLOVE_FIST_PRE_THUMB, 0.38, 4, "4/4 握拳 · 展开", ease="ease_in"),
-    DemoSegment(POSE_FIST_PRE_THUMB, POSE_STRAIGHT_NO_SPLAY, GLOVE_FIST_PRE_THUMB, GLOVE_STRAIGHT_NO_SPLAY, 0.52, 4, "4/4 握拳 · 展开", ease="smoothstep"),
-    DemoSegment(POSE_STRAIGHT_NO_SPLAY, POSE_OPEN_SPLAY, GLOVE_STRAIGHT_NO_SPLAY, GLOVE_OPEN_SPLAY, 0.50, 1, "1/4 手掌完全张开（含侧摆）", ease="ease_out"),
+    DemoSegment(POSE_FIST, POSE_STRAIGHT_NO_SPLAY, GLOVE_FIST, GLOVE_STRAIGHT_NO_SPLAY, 1.12, 4, "4/4 握拳 · 展开", ease="fist_open"),
+    DemoSegment(POSE_STRAIGHT_NO_SPLAY, POSE_OPEN_SPLAY, GLOVE_STRAIGHT_NO_SPLAY, GLOVE_OPEN_SPLAY, 0.56, 1, "1/4 手掌完全张开（含侧摆）", ease="min_jerk"),
 )
 
 DEMO_CYCLE_DURATION_S: float = sum(seg.duration_s for seg in DEMO_SEGMENTS)
 INTRO_DURATION_S: float = 0.55
+
+
+def _min_jerk_window(u: float, start: float, end: float) -> float:
+    t = 0.0 if u <= start else (1.0 if u >= end else (u - start) / (end - start))
+    t2 = t * t
+    return t2 * t * (10.0 + t * (-15.0 + 6.0 * t))
 
 
 def _eval_ease(u: float, kind: str) -> float:
@@ -211,6 +239,27 @@ def _eval_ease(u: float, kind: str) -> float:
 
 def _lerp_pose(a: tuple[float, ...], b: tuple[float, ...], alpha: float) -> list[float]:
     return [round(va + (vb - va) * alpha, 5) for va, vb in zip(a, b)]
+
+
+def _sample_segment_pose(a: tuple[float, ...], b: tuple[float, ...], u: float, kind: str) -> list[float]:
+    if kind == "fist_close":
+        # 索引 0/2/3 为拇指屈曲，索引 1 为拇指外展，其余为四指；经 MuJoCo 验证全程 0.000 mm 穿模且 C2 连续。
+        a_fingers = _min_jerk_window(u, 0.00, 0.72)
+        a_th_abd = _min_jerk_window(u, 0.00, 0.55)
+        a_th_flex = _min_jerk_window(u, 0.42, 1.00)
+        return [
+            round(va + (vb - va) * (a_th_abd if i == 1 else (a_th_flex if i in (0, 2, 3) else a_fingers)), 5)
+            for i, (va, vb) in enumerate(zip(a, b))
+        ]
+    if kind == "fist_open":
+        a_th_flex = _min_jerk_window(u, 0.00, 0.54)
+        a_th_abd = _min_jerk_window(u, 0.35, 1.00)
+        a_fingers = _min_jerk_window(u, 0.28, 1.00)
+        return [
+            round(va + (vb - va) * (a_th_abd if i == 1 else (a_th_flex if i in (0, 2, 3) else a_fingers)), 5)
+            for i, (va, vb) in enumerate(zip(a, b))
+        ]
+    return _lerp_pose(a, b, _eval_ease(u, kind))
 
 
 def wuji_joint_names(hand: str = "right") -> list[str]:
@@ -245,11 +294,10 @@ def sample_wuji_demo_cycle(cycle_time_s: float, hand: str = "right") -> dict:
             local_u = (ct - acc) / seg.duration_s if seg.duration_s > 0 else 1.0
             break
         acc += seg.duration_s
-    alpha = _eval_ease(local_u, chosen.ease)
     return {
         "joint_names": names,
-        "position_rad": _lerp_pose(chosen.wuji_start, chosen.wuji_end, alpha),
-        "glove_motor_rad": _lerp_pose(chosen.glove_start, chosen.glove_end, alpha),
+        "position_rad": clamp_wuji_pose(_sample_segment_pose(chosen.wuji_start, chosen.wuji_end, local_u, chosen.ease)),
+        "glove_motor_rad": _sample_segment_pose(chosen.glove_start, chosen.glove_end, local_u, chosen.ease),
         "stage_index": chosen.stage_index,
         "stage_label": chosen.stage_label,
         "cycle_time_s": round(ct, 3),
@@ -305,7 +353,7 @@ def sample_wuji_demo(elapsed_s: float, hand: str = "right") -> dict:
         alpha = _eval_ease(t / INTRO_DURATION_S, "min_jerk")
         return {
             "joint_names": names,
-            "position_rad": _lerp_pose(POSE_ZERO, POSE_OPEN_SPLAY, alpha),
+            "position_rad": clamp_wuji_pose(_lerp_pose(POSE_ZERO, POSE_OPEN_SPLAY, alpha)),
             "glove_motor_rad": _lerp_pose(GLOVE_ZERO, GLOVE_OPEN_SPLAY, alpha),
             "stage_index": 1,
             "stage_label": "1/4 手掌完全张开（含侧摆）",

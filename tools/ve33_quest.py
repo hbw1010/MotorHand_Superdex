@@ -2,6 +2,7 @@
 
 import json
 import os
+import ssl
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -515,10 +516,45 @@ def save_wrist_offset_config(config_path, offset, pose_6dof=None):
 
 
 @contextmanager
-def wrist_server(bridge, port, glb=None, control=None, *, scene_feedback=None, offset_config_path=None):
+def wrist_server(bridge, port, glb=None, control=None, *, scene_feedback=None, offset_config_path=None,
+                 vr_https_port=None):
+    from ve33_vr import (
+        build_vr_status,
+        connect_vr_adb_wifi,
+        connect_vr_usb,
+        enable_vr_adb_wifi,
+        ensure_vr_https_cert,
+        list_lan_interfaces,
+    )
+
+    active_https_port = None
+    https_error = ""
+    lan_ips = [item["ip"] for item in list_lan_interfaces()]
+    https_server = None
+    https_thread = None
+
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
         disable_nagle_algorithm = True
+
+        def _is_tls(self):
+            return isinstance(self.connection, ssl.SSLSocket)
+
+        def _is_local_client(self):
+            addr = self.client_address[0] if self.client_address else ""
+            return addr in ("127.0.0.1", "::1")
+
+        def _origin_allowed(self, origin):
+            if not origin:
+                return True
+            if self._is_tls() and active_https_port is not None:
+                allowed = {f"https://{host}:{active_https_port}" for host in ("localhost", "127.0.0.1", *lan_ips)}
+                req_host = (self.headers.get("Host") or "").strip()
+                if req_host:
+                    allowed.add(f"https://{req_host}")
+                return origin in allowed
+            allowed = {f"http://{host}:{self.server.server_port}" for host in ("localhost", "127.0.0.1")}
+            return origin in allowed
 
         def reply(self, status, body, kind):
             self.send_response(status)
@@ -588,8 +624,7 @@ def wrist_server(bridge, port, glb=None, control=None, *, scene_feedback=None, o
                 self.reply(200, bundle.read_bytes(), "text/javascript")
             elif path == "/api/v1/model.glb" and glb is not None:
                 self.reply(200, glb, "model/gltf-binary")
-            elif (self.path.startswith("/api/v1/grasp-model/") and control is not None
-                  and getattr(control, "is_local_grasp", lambda: control.grasp is not None)()):
+            elif (self.path.startswith("/api/v1/grasp-model/") and control is not None):
                 from ve33_grasp_assets import render_model_path
                 path = render_model_path(unquote(self.path.removeprefix("/api/v1/grasp-model/")))
                 if path is None:
@@ -599,6 +634,12 @@ def wrist_server(bridge, port, glb=None, control=None, *, scene_feedback=None, o
                 except OSError:
                     return self.send_error(404)
                 self.reply(200, model, "model/gltf-binary")
+            elif (self.path.startswith("/api/v1/grasp-tet/") and control is not None):
+                from ve33_grasp_assets import soft_tet_data
+                data = soft_tet_data(unquote(self.path.removeprefix("/api/v1/grasp-tet/")))
+                if data is None:
+                    return self.send_error(404)
+                self.reply(200, data, "application/json")
             elif self.path == "/api/v1/scene":
                 self.reply_scene()
             elif self.path.startswith("/api/v1/scene?after="):
@@ -617,12 +658,33 @@ def wrist_server(bridge, port, glb=None, control=None, *, scene_feedback=None, o
                     "dof": spec.dof,
                     "available_hand_models": list(AVAILABLE_HAND_MODELS),
                 }, ensure_ascii=False).encode(), "application/json")
+            elif path == "/api/v1/vr/status":
+                if not self._is_local_client():
+                    return self.send_error(403)
+                task_name = None
+                fixed_wrist = False
+                if control is not None:
+                    is_local = getattr(control, "is_local_grasp", lambda: control.grasp is not None)()
+                    fixed_wrist = bool(is_local)
+                    task_name = control.current_task() if hasattr(control, "current_task") else (
+                        "local_grasp" if fixed_wrist else "tabletop")
+                payload = build_vr_status(
+                    port,
+                    https_port=active_https_port,
+                    https_error=https_error,
+                    bridge=bridge,
+                    task=task_name,
+                    fixed_wrist=fixed_wrist,
+                )
+                self.reply(200, json.dumps(payload, ensure_ascii=False).encode(), "application/json")
             elif self.path == "/api/v1/control" and control is not None:
                 state = control.read()
                 if getattr(control, "is_local_grasp", lambda: control.grasp is not None)():
                     from ve33_grasp_assets import catalog
                     state["grasp_assets"] = catalog()
                 with bridge.lock:
+                    now_mono = time.monotonic()
+                    vr_connected = bridge.packet_time is not None and (now_mono - bridge.packet_time) <= 1.0
                     if bridge.scene:
                         for key in ("cube_mode", "scene_revision"):
                             if key in bridge.scene:
@@ -630,8 +692,19 @@ def wrist_server(bridge, port, glb=None, control=None, *, scene_feedback=None, o
                         grasp = bridge.scene.get("grasp_object")
                         if grasp is not None:
                             state["grasp"] = {k: v for k, v in grasp.items() if k not in ("vertices", "indices", "parts")}
+                        tt_scene = bridge.scene.get("tabletop_scene")
+                        if tt_scene is not None:
+                            from ve33_tabletop import tabletop_task_catalog
+                            state["tabletop_task"] = tt_scene["task"]
+                            state["tabletop_task_label"] = tt_scene["label"]
+                            state["tabletop_tasks"] = tabletop_task_catalog()
+                wrist_detail = bridge.tracking_detail()
                 state["wrist_offset"] = bridge.calibration_status()
                 state["can_save_wrist_offset"] = offset_config_path is not None
+                state["vr_connected"] = vr_connected
+                state["vr_tracking"] = wrist_detail == "右腕跟踪中"
+                state["vr_wrist_status"] = wrist_detail
+                state["vr_https_port"] = active_https_port
                 if "control_sample_ns" in state:
                     from ve33_web_control import panel_snapshot
                     revision = state["grasp"]["contact_revision"] if "grasp" in state else state.get("scene_revision", 0)
@@ -641,17 +714,19 @@ def wrist_server(bridge, port, glb=None, control=None, *, scene_feedback=None, o
                 self.send_error(404)
 
         def do_POST(self):
+            is_vr_connect = self.path == "/api/v1/vr/connect"
             is_hand_model = self.path == "/api/v1/hand-model" and control is not None
             is_demo_axes = self.path == "/api/v1/demo-axes" and control is not None
             is_control = (self.path == "/api/v1/control" or is_hand_model or is_demo_axes) and control is not None
             is_local = control is not None and getattr(control, "is_local_grasp", lambda: control.grasp is not None)()
+            if is_vr_connect and not self._is_local_client():
+                return self.send_error(403)
             if self.path == "/api/v1/wrist" and is_local:
                 return self.send_error(404)
-            if self.path != "/api/v1/wrist" and not is_control:
+            if self.path != "/api/v1/wrist" and not is_control and not is_vr_connect:
                 return self.send_error(404)
             origin = self.headers.get("Origin")
-            allowed = {f"http://{host}:{self.server.server_port}" for host in ("localhost", "127.0.0.1")}
-            if origin and origin not in allowed:
+            if not self._origin_allowed(origin):
                 return self.send_error(403)
             if self.headers.get_content_type() != "application/json":
                 return self.send_error(415)
@@ -663,7 +738,23 @@ def wrist_server(bridge, port, glb=None, control=None, *, scene_feedback=None, o
                 message = json.loads(self.rfile.read(size))
                 if not isinstance(message, dict):
                     raise ValueError("请求必须是对象")
-                if is_hand_model:
+                if is_vr_connect:
+                    mode = str(message.get("mode") or "usb")
+                    serial = message.get("serial")
+                    serial = str(serial).strip() if serial else None
+                    if mode == "usb":
+                        cal_reply = connect_vr_usb(port, serial=serial)
+                    elif mode == "adb_wifi":
+                        cal_reply = connect_vr_adb_wifi(port, str(message.get("host") or ""))
+                    elif mode == "enable_adb_wifi":
+                        cal_reply = enable_vr_adb_wifi(serial=serial)
+                    else:
+                        raise ValueError("不支持的 VR 连接方式")
+                    if (cal_reply.get("ok") and message.get("switch_to_tabletop") is True
+                            and control is not None and is_local):
+                        control.command({"action": "switch_task", "task": "tabletop"})
+                        cal_reply["switched_to_tabletop"] = True
+                elif is_hand_model:
                     control.command({"action": "switch_hand_model",
                                      "hand_model": message.get("hand_model") or message.get("model")})
                     cal_reply = {"ok": True, "requested_hand_model": message.get("hand_model") or message.get("model")}
@@ -739,12 +830,60 @@ def wrist_server(bridge, port, glb=None, control=None, *, scene_feedback=None, o
         allow_reuse_address = True
         daemon_threads = True
 
+    class _FastThreadingHTTPSServer(_FastThreadingHTTPServer):
+        def __init__(self, server_address, handler_cls, ssl_ctx):
+            self._ssl_ctx = ssl_ctx
+            super().__init__(server_address, handler_cls)
+
+        def finish_request(self, request, client_address):
+            try:
+                tls_sock = self._ssl_ctx.wrap_socket(request, server_side=True)
+            except (ssl.SSLError, OSError):
+                return
+            try:
+                self.RequestHandlerClass(tls_sock, client_address, self)
+            except (ssl.SSLError, BrokenPipeError, ConnectionResetError):
+                pass
+            finally:
+                try:
+                    tls_sock.close()
+                except OSError:
+                    pass
+
+        def handle_error(self, request, client_address):
+            pass
+
     server = _FastThreadingHTTPServer(("127.0.0.1", port), Handler)
     thread = Thread(target=server.serve_forever, daemon=True)
     thread.start()
+
+    if vr_https_port is not None and 1 <= int(vr_https_port) <= 65535:
+        try:
+            cert_path, key_path = ensure_vr_https_cert(lan_ips)
+            ssl_ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            ssl_ctx.load_cert_chain(certfile=str(cert_path), keyfile=str(key_path))
+            https_server = _FastThreadingHTTPSServer(("0.0.0.0", int(vr_https_port)), Handler, ssl_ctx)
+            active_https_port = int(https_server.server_address[1])
+            https_thread = Thread(target=https_server.serve_forever, daemon=True)
+            https_thread.start()
+        except Exception as exc:
+            https_error = str(exc)
+            if https_server is not None:
+                try:
+                    https_server.server_close()
+                except OSError:
+                    pass
+                https_server = None
+            active_https_port = None
+
     try:
         yield
     finally:
+        if https_server is not None:
+            https_server.shutdown()
+            https_server.server_close()
+            if https_thread is not None:
+                https_thread.join(timeout=2.)
         server.shutdown()
         server.server_close()
         thread.join(timeout=2.)

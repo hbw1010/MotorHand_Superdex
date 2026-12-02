@@ -216,7 +216,7 @@ class Hand16AllPipelinesTest(unittest.TestCase):
             )
             self.assertEqual(sc16["hand_model"], "16dof")
 
-            spread = [0.0] * 12 + [0.30, 0.10, -0.10, -0.30]
+            spread = [0.0] * 12 + [0.16, 0.08, -0.08, -0.16]
             _post_json(port, "/api/v1/demo-axes", {"active": True, "values": spread})
             st_spread = _wait_for(
                 lambda: (
@@ -228,23 +228,37 @@ class Hand16AllPipelinesTest(unittest.TestCase):
             )
             self.assertTrue(st_spread["demo_axes_active"])
 
-            # 3) 切换到 VR 桌面多物体链路（保持 16-DOF 81 刚体与 16 轴控制）
+            # 3) 切换到 VR 桌面多物体链路（保持 16-DOF 81 刚体与 16 轴控制，并验证三项可选桌面任务热切换）
             _post_json(port, "/api/v1/control", {"action": "switch_task", "task": "tabletop"})
             st_vr = _wait_for(
                 lambda: (
                     c if (c := _get_json(port, "/api/v1/control")).get("task") == "tabletop"
                     and c.get("hand_model") == "16dof"
-                    and len(c.get("rows", [])) == 16 else None
+                    and len(c.get("rows", [])) == 16
+                    and len(c.get("tabletop_tasks", [])) == 3 else None
                 ),
                 timeout=30.0,
             )
             self.assertEqual(st_vr["dof"], 16)
+            self.assertEqual([t["id"] for t in st_vr["tabletop_tasks"]],
+                             ["cup_pyramid", "shape_box", "pegboard"])
             sc_vr = _wait_for(
                 lambda: s if len((s := _get_json(port, "/api/v1/scene")).get("right_hand", {})) == 81
-                and "test_box" in s.get("objects", {}) else None,
+                and s.get("scene_kind") == "tabletop"
+                and (s.get("tabletop_scene") or {}).get("task") == "cup_pyramid" else None,
                 timeout=15.0,
             )
             self.assertEqual(sc_vr["hand_model"], "16dof")
+            for next_tt, min_parts in (("shape_box", 14), ("pegboard", 17)):
+                _post_json(port, "/api/v1/control", {"action": "set_tabletop_task", "task": next_tt})
+                sc_next = _wait_for(
+                    lambda nt=next_tt, mp=min_parts: (
+                        s if ((ts := (s := _get_json(port, "/api/v1/scene")).get("tabletop_scene") or {}).get("task") == nt
+                              and len(ts.get("parts", [])) >= mp) else None
+                    ),
+                    timeout=20.0,
+                )
+                self.assertEqual(sc_next["tabletop_scene"]["task"], next_tt)
 
             # 4) 切换到真机力反馈链路（继承 16-DOF，纯 WujiHand2，验证 J13–J16 驱动 Wuji 四指侧摆 mcp_abd）
             _post_json(port, "/api/v1/control", {"action": "switch_task", "task": "sharpa_real"})
@@ -289,8 +303,8 @@ class Hand16AllPipelinesTest(unittest.TestCase):
 
             # 通过 /api/v1/demo-axes 发送正/负四指侧摆，验证 WujiHand2 4 个 mcp_abd 关节真实跟随张合
             aa_idx = (5, 9, 13, 17)
-            pos_axes = [0.0] * 12 + [0.25, 0.20, 0.20, 0.25]
-            neg_axes = [0.0] * 12 + [-0.25, -0.20, -0.20, -0.25]
+            pos_axes = [0.0] * 12 + [0.17, 0.16, 0.16, 0.17]
+            neg_axes = [0.0] * 12 + [-0.17, -0.16, -0.16, -0.17]
             _post_json(port, "/api/v1/demo-axes", {"active": True, "values": pos_axes})
             f_pos = _wait_for(
                 lambda: (

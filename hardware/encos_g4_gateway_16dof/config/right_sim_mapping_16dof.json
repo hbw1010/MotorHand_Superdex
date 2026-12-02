@@ -135,8 +135,8 @@
       "zero_deg": 0.0,
       "sign": -1.0,
       "scale": 1.0,
-      "min_deg": -35.0,
-      "max_deg": 35.0,
+      "min_deg": -11.0,
+      "max_deg": 11.0,
       "speed_rpm": 30.0,
       "current_limit_a": 0.8
     },
@@ -145,8 +145,8 @@
       "zero_deg": 0.0,
       "sign": -1.0,
       "scale": 1.0,
-      "min_deg": -35.0,
-      "max_deg": 35.0,
+      "min_deg": -11.0,
+      "max_deg": 11.0,
       "speed_rpm": 30.0,
       "current_limit_a": 0.8
     },
@@ -155,8 +155,8 @@
       "zero_deg": 0.0,
       "sign": -1.0,
       "scale": 1.0,
-      "min_deg": -35.0,
-      "max_deg": 35.0,
+      "min_deg": -11.0,
+      "max_deg": 11.0,
       "speed_rpm": 30.0,
       "current_limit_a": 0.8
     },
@@ -165,8 +165,8 @@
       "zero_deg": 0.0,
       "sign": -1.0,
       "scale": 1.0,
-      "min_deg": -35.0,
-      "max_deg": 35.0,
+      "min_deg": -11.0,
+      "max_deg": 11.0,
       "speed_rpm": 30.0,
       "current_limit_a": 0.8
     }

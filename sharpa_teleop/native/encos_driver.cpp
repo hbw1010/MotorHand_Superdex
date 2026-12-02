@@ -7,6 +7,7 @@
 #include <chrono>
 #include <cmath>
 #include <condition_variable>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
@@ -103,6 +104,35 @@ std::array<unsigned char, 8> mit(unsigned pos, double kp, double kd, unsigned to
     // Python's round uses ties-to-even: zero velocity encodes as 2048.
     return word_bytes((k << 49) | (d << 40) | (std::uint64_t(pos) << 24) | (2048ULL << 12) | torque);
 }
+// 零增益、零前馈力矩 MIT 软卸力帧（与厂商 GatewayProtocol::Release / Tab1&2 Limp 位级一致）。
+// 保持全程 MIT 模式，避免真机演示 -> 人手接管及自由阻抗帧在 MIT 与 PackServo(angle, 0, 0) 间硬切。
+std::array<unsigned char, 8> mit_release() {
+    return mit(32768, 0.0, 0.0, 2048);
+}
+std::string describe_wire_command(const std::array<unsigned char, 8>& b) {
+    std::uint64_t w = 0;
+    for (auto x : b) w = (w << 8) | x;
+    char buf[128];
+    if ((w >> 61) == 1 && (w & 3) == 2) {
+        std::uint32_t bits = static_cast<std::uint32_t>(w >> 29);
+        float deg = 0.0f;
+        std::memcpy(&deg, &bits, sizeof(deg));
+        const double spd = static_cast<double>((w >> 14) & 0x7fff) / 10.0;
+        const double cur = static_cast<double>((w >> 2) & 0xfff) / 10.0;
+        std::snprintf(buf, sizeof(buf), "Servo(deg=%.1f,spd=%.1f,cur=%.1f)", deg, spd, cur);
+        return buf;
+    }
+    if ((w >> 61) == 0) {
+        const double kp = static_cast<double>((w >> 49) & 0xfff) * 500.0 / 4095.0;
+        const double kd = static_cast<double>((w >> 40) & 0x1ff) * 5.0 / 511.0;
+        const double rad = -5.0 + static_cast<double>((w >> 24) & 0xffff) * 10.0 / 65535.0;
+        const double tor = -20.0 + static_cast<double>(w & 0xfff) * 40.0 / 4095.0;
+        std::snprintf(buf, sizeof(buf), "MIT(deg=%.1f,kp=%.1f,kd=%.2f,tor=%.2f)",
+                      rad * 180.0 / pi, kp, kd, tor);
+        return buf;
+    }
+    return "unknown";
+}
 std::string frame(unsigned id, const unsigned char* bytes, unsigned size) {
     static constexpr char hex[] = "0123456789ABCDEF";
     std::string out; out.reserve(6 + size * 2); out += 't';
@@ -181,7 +211,12 @@ template <std::size_t G>
 struct EncosDriverT<G>::Impl {
     static constexpr int kDof = static_cast<int>(G);
     struct Motor { int index{}; double zero{}, sign{}, scale{}, factor{}, min{}, max{}; };
-    struct Feedback { double angle{}, current{}; std::uint64_t stamp{}, current_stamp{}; int error{}; };
+    struct Feedback {
+        double angle{}, current{};
+        double temp_c = std::numeric_limits<double>::quiet_NaN();
+        std::uint64_t stamp{}, current_stamp{};
+        int error{};
+    };
     struct Command {
         std::array<unsigned char, 8> data{};
         std::uint64_t deadline{};
@@ -200,6 +235,9 @@ struct EncosDriverT<G>::Impl {
     bool has_force = false, calibrated = false, connected = false, homed = false, force = false;
     std::array<Feedback, G> feedback{};
     std::array<Command, G> commands{};
+    std::array<std::array<unsigned char, 8>, G> last_sent{};
+    std::array<bool, G> has_last_sent{};
+    mutable bool fault_snapshot_logged = false;
     std::array<std::uint64_t, G> submitted_generation{}, submitted_ns{};
     std::uint64_t generation{};
     bool output_latched{}, submitting{}, owned{}, stopping{};
@@ -331,6 +369,42 @@ struct EncosDriverT<G>::Impl {
             throw std::runtime_error("Encos frame submission incomplete; all outputs cancelled and fault latched");
         }
     }
+    std::string format_fault_detail(int idx) const {
+        const auto& fb = feedback[idx];
+        const auto& mot = motors[idx];
+        const auto names = joint_names_for<G>();
+        const char* jname = (mot.index >= 0 && mot.index < kDof) ? names[mot.index] : "unknown";
+        char temp_buf[24];
+        if (std::isfinite(fb.temp_c)) std::snprintf(temp_buf, sizeof(temp_buf), "%.1fC", fb.temp_c);
+        else std::snprintf(temp_buf, sizeof(temp_buf), "N/A");
+        char cur_buf[24];
+        if (std::isfinite(fb.current)) std::snprintf(cur_buf, sizeof(cur_buf), "%.2fA", fb.current);
+        else std::snprintf(cur_buf, sizeof(cur_buf), "N/A");
+        const std::string cmd_str = has_last_sent[idx] ? describe_wire_command(last_sent[idx]) : "none";
+        char buf[256];
+        std::snprintf(buf, sizeof(buf), " (joint=%s, ang=%.1fdeg, cur=%s, temp=%s, cmd=%s)",
+                      jname, fb.angle, cur_buf, temp_buf, cmd_str.c_str());
+        return buf;
+    }
+    void log_fault_snapshot_once() const {
+        if (fault_snapshot_logged) return;
+        fault_snapshot_logged = true;
+        std::string line = "[Encos故障快照]";
+        for (int idx = 0; idx < kDof; ++idx) {
+            const auto& fb = feedback[idx];
+            char item[96];
+            char temp_buf[16];
+            if (std::isfinite(fb.temp_c)) std::snprintf(temp_buf, sizeof(temp_buf), "%.1fC", fb.temp_c);
+            else std::snprintf(temp_buf, sizeof(temp_buf), "N/A");
+            char cur_buf[16];
+            if (std::isfinite(fb.current)) std::snprintf(cur_buf, sizeof(cur_buf), "%.2fA", fb.current);
+            else std::snprintf(cur_buf, sizeof(cur_buf), "N/A");
+            std::snprintf(item, sizeof(item), " J%d(err=%d,ang=%.1f,cur=%s,temp=%s)",
+                          idx + 1, fb.error, fb.angle, cur_buf, temp_buf);
+            line += item;
+        }
+        std::clog << line << std::endl;
+    }
     GloveFrameT<G> frame_locked() const {
         require_connected();
         if (!channel_error.empty()) throw std::runtime_error(channel_error);
@@ -338,13 +412,15 @@ struct EncosDriverT<G>::Impl {
         auto now = now_ns();
         for (int i = 0; i < kDof; ++i) {
             const auto& f = feedback[i]; const auto& m = motors[i];
-            if (!f.stamp || f.stamp > now || now - f.stamp > feedback_age || f.error || !std::isfinite(f.angle))
+            if (!f.stamp || f.stamp > now || now - f.stamp > feedback_age || f.error || !std::isfinite(f.angle)) {
+                if (f.error) log_fault_snapshot_once();
                 throw std::runtime_error("Encos motor " + std::to_string(i + 1) + " stale, missing, invalid or faulted: " +
-                    (f.error ? "error code " + std::to_string(f.error)
+                    (f.error ? "error code " + std::to_string(f.error) + format_fault_detail(i)
                      : !f.stamp ? std::string("never answered")
                      : f.stamp > now ? std::string("a reading from the future")
                      : now - f.stamp > feedback_age ? "no answer for " + std::to_string((now - f.stamp) / 1000000) + " ms"
                      : std::string("a non-finite reading")));
+            }
             out.raw_degrees[m.index] = f.angle;
             out.motor_rad[m.index] = (f.angle - m.zero) * m.factor * pi / 180.0;
             out.measured_current_a[m.index] = std::isfinite(f.current) ? f.current : 0;
@@ -384,10 +460,12 @@ struct EncosDriverT<G>::Impl {
                 float angle; std::memcpy(&angle, &bits, sizeof(angle)); fb.angle = angle;
                 int raw = (f.data[5] << 8) | f.data[6]; if (raw >= 32768) raw -= 65536;
                 fb.current = raw / 100.0;
+                if (f.data[7] >= 50 && f.data[7] <= 220) fb.temp_c = (int(f.data[7]) - 50) / 2.0;
             } else if (type == 1) {
                 unsigned pos = (f.data[1] << 8) | f.data[2];
                 fb.angle = (-5.0 + pos * 10.0 / 65535.0) * 180.0 / pi;
                 fb.current = -2.0 + (((f.data[4] & 15) << 8) | f.data[5]) * 4.0 / 4095.0;
+                if (f.data[6] >= 50 && f.data[6] <= 220) fb.temp_c = (int(f.data[6]) - 50) / 2.0;
             } else continue;
             std::lock_guard<std::mutex> lock(mutex); feedback[i] = fb; command_changed.notify_all();
         }
@@ -403,17 +481,18 @@ struct EncosDriverT<G>::Impl {
                     auto& cmd = commands[id - 1];
                     bool active = cmd.enabled && now_ns() < cmd.deadline && (!output_latched || cmd.stop);
                     if (active || !stopping) {
-                        auto bytes = active ? cmd.data : servo(feedback[id - 1].angle, 0, 0);
+                        auto bytes = active ? cmd.data : mit_release();
                         auto packet = frame(id, bytes.data(), 8);
                         if (active && now_ns() >= cmd.deadline) {
                             active = false;
-                            bytes = servo(feedback[id - 1].angle, 0, 0);
+                            bytes = mit_release();
                             packet = frame(id, bytes.data(), 8);
                         }
                         if (active || !stopping) {
                             send_text(ch.fd, packet);
                             auto written = now_ns();
                             ch.sent[id - 1] = bytes; ch.has_sent[id - 1] = true;
+                            last_sent[id - 1] = bytes; has_last_sent[id - 1] = true;
                             if (active && cmd.generation && submitted_generation[id - 1] != cmd.generation) {
                                 submitted_generation[id - 1] = cmd.generation;
                                 submitted_ns[id - 1] = written;
@@ -464,15 +543,17 @@ struct EncosDriverT<G>::Impl {
                         fb.current = snap.current_a;
                         fb.current_stamp = timed.current_received_us * 1000;
                     } else fb.current = std::numeric_limits<double>::quiet_NaN();
+                    if (snap.valid & ::gateway::Temperature) fb.temp_c = snap.temp_c;
                     feedback[i] = fb;
                 }
                 const auto batch_now = now_ns();
                 for (int id = 1; id <= kDof; ++id) {
                     auto& cmd = commands[id - 1];
                     bool active = cmd.enabled && batch_now < cmd.deadline && (!output_latched || cmd.stop);
-                    auto bytes = active ? cmd.data : servo(feedback[id - 1].angle, 0, 0);
+                    auto bytes = active ? cmd.data : mit_release();
                     ::MotorCommand c;
                     if (!to_sdk(bytes, c)) throw std::runtime_error("Encos gateway: command not representable by SDK");
+                    last_sent[id - 1] = bytes; has_last_sent[id - 1] = true;
                     batch[id - 1] = {{gateway_bus(id), static_cast<uint16_t>(id)}, c};
                     if (active && cmd.generation && submitted_generation[id - 1] != cmd.generation) {
                         submitted_generation[id - 1] = cmd.generation;
@@ -595,6 +676,7 @@ void EncosDriverT<G>::connect() {
         {
             std::lock_guard<std::mutex> lock(d.mutex);
             d.channel_error.clear(); d.feedback = {}; d.commands = {};
+            d.last_sent = {}; d.has_last_sent = {}; d.fault_snapshot_logged = false;
             d.output_latched = false; d.submitting = false; d.owned = false; d.stopping = false;
             d.submitted_generation = {}; d.submitted_ns = {};
             d.connected = true; d.homed = false; d.force = false;
@@ -841,6 +923,8 @@ void EncosDriverT<G>::enable_force() {
     if (!d.has_force) throw std::runtime_error("Encos force control requires explicit torque limits");
     for (auto& c : d.commands) c.enabled = false;
     d.force = true;
+    ++d.generation;
+    d.command_changed.notify_all();
 }
 template <std::size_t G>
 GloveVec<G> EncosDriverT<G>::write_position(const VecG& position, std::uint64_t deadline_ns) {
@@ -860,7 +944,10 @@ GloveVec<G> EncosDriverT<G>::write_position(const VecG& position, std::uint64_t 
         code = std::clamp(code, low_code, high_code);
         double commanded = -5.0 + code * 10.0 / 65535.0;
         actual[m.index] = (commanded - m.zero * pi / 180.0) * m.factor;
-        next[i] = {mit(code, d.position_kp, 0.5, 2048), deadline_ns, true};
+        // 16-DOF 侧摆轴 (J13–J16) 机构行程小且负载轻，位置控制限制刚度上限（18 N·m/rad），
+        // 避免贴近机械止挡或人手微抵触时高刚度堵转过温。
+        const double axis_kp = (G == 16 && i >= 12) ? std::min(d.position_kp, 18.0) : d.position_kp;
+        next[i] = {mit(code, axis_kp, 0.5, 2048), deadline_ns, true};
     }
     d.force = false; d.owned = true; d.submit_and_wait(next, deadline_ns, lock);
     return actual;
@@ -962,7 +1049,7 @@ DriverImpedanceSubmissionT<G> EncosDriverT<G>::write_impedance(const ImpedanceCm
             kp *= reduction; kd *= reduction; ff *= reduction;
         }
         if (!accepted) {
-            next[raw_id] = {servo(d.feedback[raw_id].angle, 0, 0), deadline_ns, true};
+            next[raw_id] = {mit_release(), deadline_ns, true};
             out.command.target_rad[i] = (q - m.zero * pi / 180.) * a;
         }
     }
@@ -994,8 +1081,7 @@ void EncosDriverT<G>::disable() {
     }
     const auto serial = ++d.generation;
     for (int i = 0; i < Impl::kDof; ++i) {
-        double angle = std::isfinite(d.feedback[i].angle) ? d.feedback[i].angle : 0.0;
-        d.commands[i] = {servo(angle, 0, 0), deadline, true, serial, true};
+        d.commands[i] = {mit_release(), deadline, true, serial, true};
     }
     d.command_changed.wait_until(lock, until, [&] {
         for (int i = 0; i < Impl::kDof; ++i)
