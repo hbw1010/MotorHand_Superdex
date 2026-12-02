@@ -13,10 +13,10 @@ from motorhand.g4_types import G4Joint
 from ve33_grasp_assets import GRASP_ASSETS, GraspPrefab, SoftRotationPins, contact_stiffness, yaw_step_degrees
 
 
-GRASP_KINDS = ("ball", "box", "cylinder")
-LEGACY_PRESETS = {f"{shape}_{material}": (shape, hardness) for shape in GRASP_KINDS
+GRASP_KINDS = ("none", "ball", "box", "cylinder")
+LEGACY_PRESETS = {f"{shape}_{material}": (shape, hardness) for shape in ("ball", "box", "cylinder")
                   for material, hardness in (("soft", .25), ("hard", 1.))}
-DEFAULT_GRASP = {"kind": "ball", "size_mm": 45., "hardness": .25,
+DEFAULT_GRASP = {"kind": "none", "size_mm": 45., "hardness": .25,
                  "layout": "palm", "locked": True, "angle_deg": 0., "drag": None}
 # 沿用参考仿真朝向，手的 +X 指向世界 +Z，掌面 -Z 指向世界 -Y。
 UPRIGHT_WRIST_POSE = (0., 0., 0., -.5, -.5, -.5, .5)
@@ -122,6 +122,8 @@ class LocalGrasp:
     def contact_actors(self):
         if self.prefab is not None:
             return self.prefab.contacts
+        if self.actor is None:
+            return []
         return [("grasp_object", self.actor)]
 
     def configure(self, settings, *, reset=False):
@@ -139,34 +141,40 @@ class LocalGrasp:
             previous = self.actor
             previous_prefab = self.prefab
             previous_rotation = self.soft_rotation
-            asset = GRASP_ASSETS.get(settings["kind"])
-            if asset is not None:
-                self.prefab = GraspPrefab(self.sdp, self.scene, asset, settings, self.mesh_revision + 1,
-                                          self.wrist_rotation, self.placement_surface)
+            if settings["kind"] == "none":
+                self.prefab = None
                 self.actor = None
+                self.soft = False
                 self.soft_rotation = None
             else:
-                home = self.home(settings)
-                if not reset and previous is not None and settings["layout"] == old["layout"] == "desk":
-                    bounds = previous.get_aabb_world()
-                    home = (np.asarray(bounds.min) + np.asarray(bounds.max)) / 2.
-                if settings["layout"] == "desk" and self.placement_surface is not None:
-                    # 桌面允许拖动，调整尺寸时先沿掌面法线让出被手占据的空间。
-                    radius = settings["size_mm"] / 2000.
-                    half = np.full(3, radius)
-                    if settings["kind"] == "cylinder":
-                        half[1] *= 1.4
-                    rotation = self.object_rotation("desk", settings["angle_deg"])
-                    extent = np.abs(rotation.as_matrix()) @ half + .0015
-                    x, y, z = (self.wrist_rotation.apply(self.placement_surface) - home).T
-                    overlap = (abs(x) < extent[0]) & (abs(z) < extent[2]) & (abs(y) < extent[1])
-                    if overlap.any():
-                        footprint = (abs(x) < extent[0]) & (abs(z) < extent[2])
-                        home[1] += float(y[footprint].min() - extent[1])
-                self.create(settings, home)
-                self.anchor = home
-                self.angle = settings["angle_deg"]
-                self.prefab = None
+                asset = GRASP_ASSETS.get(settings["kind"])
+                if asset is not None:
+                    self.prefab = GraspPrefab(self.sdp, self.scene, asset, settings, self.mesh_revision + 1,
+                                              self.wrist_rotation, self.placement_surface)
+                    self.actor = None
+                    self.soft_rotation = None
+                else:
+                    home = self.home(settings)
+                    if not reset and previous is not None and settings["layout"] == old["layout"] == "desk":
+                        bounds = previous.get_aabb_world()
+                        home = (np.asarray(bounds.min) + np.asarray(bounds.max)) / 2.
+                    if settings["layout"] == "desk" and self.placement_surface is not None:
+                        # 桌面允许拖动，调整尺寸时先沿掌面法线让出被手占据的空间。
+                        radius = settings["size_mm"] / 2000.
+                        half = np.full(3, radius)
+                        if settings["kind"] == "cylinder":
+                            half[1] *= 1.4
+                        rotation = self.object_rotation("desk", settings["angle_deg"])
+                        extent = np.abs(rotation.as_matrix()) @ half + .0015
+                        x, y, z = (self.wrist_rotation.apply(self.placement_surface) - home).T
+                        overlap = (abs(x) < extent[0]) & (abs(z) < extent[2]) & (abs(y) < extent[1])
+                        if overlap.any():
+                            footprint = (abs(x) < extent[0]) & (abs(z) < extent[2])
+                            home[1] += float(y[footprint].min() - extent[1])
+                    self.create(settings, home)
+                    self.anchor = home
+                    self.angle = settings["angle_deg"]
+                    self.prefab = None
             self.release_pins()
             if previous_rotation is not None:
                 previous_rotation.release()
@@ -176,11 +184,11 @@ class LocalGrasp:
                 previous_prefab.destroy()
             self.mesh_revision += 1
             self.awaiting_hand_clearance = bool(
-                self.hand is not None and settings["layout"] == "palm" and settings["locked"]
+                settings["kind"] != "none" and self.hand is not None and settings["layout"] == "palm" and settings["locked"]
                 and self._placement_z(settings, self.open_reference)
                 - self._placement_z(settings, self.placement_surface) > .002)
             self.next_clearance_check = 0.
-        if not settings["locked"]:
+        if not settings["locked"] or settings["kind"] == "none":
             self.awaiting_hand_clearance = False
         self.settings = settings.copy()
         return rebuild
@@ -294,6 +302,8 @@ class LocalGrasp:
         if self.prefab is not None:
             self.prefab.step(self.settings, dt)
             return
+        if self.actor is None:
+            return
         dragging = self.settings["drag"]
         target_angle = self.settings["angle_deg"]
         angle_step = yaw_step_degrees(self.angle, target_angle, dt)
@@ -339,6 +349,9 @@ class LocalGrasp:
                    "awaiting_hand_clearance": self.awaiting_hand_clearance}
         if self.prefab is not None:
             return {**payload, **self.prefab.packet()}
+        if self.actor is None:
+            payload["pose"] = None
+            return payload
         if self.soft:
             local = np.asarray(self.actor.get_surface_mesh_node_positions_local()).reshape(-1, 3)
             self.has_frame = True

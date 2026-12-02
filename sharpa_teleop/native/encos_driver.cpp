@@ -610,17 +610,33 @@ void EncosDriverT<G>::connect() {
                 std::this_thread::sleep_for(std::chrono::milliseconds(5));
             }
         }
-        // G4 网关上电时，电机 3:1 多圈计数可能相对上次标零跳变 k×120°；启动首帧自动按合法行程中心无损还原。
+        // G4 网关上电时，电机 3:1 多圈计数可能相对上次标零跳变 k×120°；与 Tab1/2 native_loop 保持完全一致的解卷绕规则：
+        // 若 k=0 已在合法行程内（含 ±12° 容差）则不解卷绕，避免 130° PIP 轴（如 J6/J8/J10）或宽行程轴在 0° 张手态被误移 ±120°。
         if (d.driver_kind == 2 && d.calibrated) {
             constexpr double unwrap_period_deg = 120.0;
+            constexpr double margin_deg = 12.0;
             std::lock_guard<std::mutex> lock(d.mutex);
             std::string adjusted;
             for (int i = 0; i < Impl::kDof; ++i) {
                 auto& m = d.motors[i];
                 const auto& f = d.feedback[i];
                 if (!std::isfinite(f.angle)) continue;
-                const double raw_center = 0.5 * (m.min + m.max);
-                const int k = static_cast<int>(std::llround((f.angle - raw_center) / unwrap_period_deg));
+                auto in_range_for = [&](int cand_k) {
+                    const double shifted = f.angle - cand_k * unwrap_period_deg;
+                    return shifted >= m.min - margin_deg && shifted <= m.max + margin_deg;
+                };
+                int k = 0;
+                if (in_range_for(0)) {
+                    k = 0;
+                } else {
+                    const int k_zero = static_cast<int>(std::llround((f.angle - m.zero) / unwrap_period_deg));
+                    if (in_range_for(k_zero)) {
+                        k = k_zero;
+                    } else {
+                        const double raw_center = 0.5 * (m.min + m.max);
+                        k = static_cast<int>(std::llround((f.angle - raw_center) / unwrap_period_deg));
+                    }
+                }
                 if (k != 0) {
                     const double shift = k * unwrap_period_deg;
                     m.zero += shift;

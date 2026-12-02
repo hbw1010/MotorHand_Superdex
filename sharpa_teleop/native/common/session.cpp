@@ -151,22 +151,9 @@ struct ControlSession<N, G>::Impl {
         return frame;
     }
     GlovePoseT<G> pose_for(const GloveFrameT<G>& frame) {
-        try {
-            auto pose = model->evaluate_motors(frame.motor_rad, last_pose ? &*last_pose : nullptr);
-            last_pose = pose;
-            return pose;
-        } catch (const std::runtime_error& error) {
-            if constexpr (N == 22) {
-                const nlohmann::json sample{
-                    {"source_ns", frame.oldest_ns},
-                    {"motor_rad", frame.motor_rad},
-                    {"encoder_deg", frame.raw_degrees},
-                };
-                throw std::runtime_error("Motorhand实测姿态闭链失败 " + sample.dump() + "：" + error.what());
-            } else {
-                throw;
-            }
-        }
+        auto pose = model->evaluate_motors(frame.motor_rad, last_pose ? &*last_pose : nullptr);
+        last_pose = pose;
+        return pose;
     }
     void check_target(const JointArray<N>& target) const {
         if (!finite(target)) throw std::invalid_argument("non-finite 机械手 target");
@@ -426,6 +413,59 @@ ControlTick<N, G> ControlSession<N, G>::step_inference(const JointArray<N>& inpu
 }
 
 template <std::size_t N, std::size_t G>
+ControlTick<N, G> ControlSession<N, G>::step_direct_positions(const JointArray<N>& hand_target,
+                                                              const GloveVec<G>& glove_target,
+                                                              std::uint64_t source_ns) {
+    auto& s = *impl_;
+    try {
+        if (!s.enabled || s.closed || s.fault || s.requested_takeover)
+            throw std::runtime_error("session is not in position mode");
+        const auto cycle_start = now_ns();
+        require_fresh(source_ns, now_ns());
+        JointArray<N> target = hand_target;
+        s.check_target(target);
+        auto h = s.read_hand(true);
+        auto g = s.read_glove();
+        auto pose = s.pose_for(g);
+        if (!s.mode_initialized || s.mode_takeover) {
+            s.enter_mode(false, h, g);
+            h = s.read_hand(true);
+            g = s.read_glove();
+            pose = s.pose_for(g);
+        }
+        const auto cal = s.glove->calibration();
+        GloveVec<G> clamped_glove{};
+        for (std::size_t i = 0; i < G; ++i) {
+            if (!std::isfinite(glove_target[i])) throw std::invalid_argument("non-finite glove home target");
+            clamped_glove[i] = std::clamp(glove_target[i], cal[i].model_min_rad, cal[i].model_max_rad);
+        }
+        const auto completed = s.output_worker ? s.output_worker->poll() : std::nullopt;
+        if (completed && completed->mode != GloveOutputMode::position)
+            throw std::runtime_error("old glove output crossed mode barrier");
+        const auto until = std::min({deadline(source_ns), deadline(h.received_ns), deadline(g.oldest_ns)});
+        require_deadline(until);
+        target = s.submit_position(target, until);
+        const auto hand_submit = now_ns();
+        if (s.output_worker) {
+            require_deadline(until);
+            s.output_worker->submit_position(clamped_glove, source_ns, until);
+            s.glove_output_started = true;
+        }
+        const GloveVec<G> applied_glove = completed ? completed->applied : clamped_glove;
+        const std::uint64_t glove_submit = completed ? completed->last_write_ns : 0;
+        ControlTick<N, G> tick{h, g, target, applied_glove, false, true, false, until};
+        tick.glove_pose = pose;
+        tick.force_commanded = false;
+        tick.glove_output_source_ns = completed ? completed->source_ns : source_ns;
+        tick.cycle_started_ns = cycle_start;
+        tick.hand_submit_ns = hand_submit;
+        tick.glove_submit_ns = glove_submit;
+        tick.cycle_completed_ns = now_ns();
+        return tick;
+    } catch (...) { s.fail(std::current_exception()); }
+}
+
+template <std::size_t N, std::size_t G>
 ControlTick<N, G> ControlSession<N, G>::step_takeover() {
     auto& s = *impl_;
     try {
@@ -583,6 +623,4 @@ const HandDescriptor<N>& ControlSession<N, G>::descriptor() const {
 }
 template class ControlSession<20, 12>;
 template class ControlSession<20, 16>;
-template class ControlSession<22, 12>;
-template class ControlSession<22, 16>;
 } // namespace motorhand::native

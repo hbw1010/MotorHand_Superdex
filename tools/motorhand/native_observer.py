@@ -177,7 +177,7 @@ def run_native_control(loop, control, axes, zero_path, wrist_state, renderer, re
                 control.publish(status)
                 continue
             if loop is None:
-                # Sharpa 真机力反馈标签独占串口，主观察循环仅待命监听标签/型号切换
+                # 真机力反馈标签（WujiHand2）独占串口，主观察循环仅待命监听标签/型号切换
                 time.sleep(0.05)
                 continue
             if control.home.is_set():

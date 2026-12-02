@@ -1,4 +1,4 @@
-"""验证 Sharpa 独立控制引擎、运行期零位同步、UDP 实时接管与三标签 WebControl 切换。"""
+"""验证 WujiHand2 独立控制引擎、运行期零位同步、UDP 实时接管与三标签 WebControl 切换。"""
 import json
 import multiprocessing as mp
 from pathlib import Path
@@ -14,8 +14,8 @@ from ve33_sharpa_service import (
     SharpaManager,
     SharpaSceneBridge,
     build_runtime_mapping,
+    normalize_robot,
     resolve_robot_binary,
-    resolve_sharpa_binary,
 )
 from ve33_web_control import WebControl
 
@@ -52,97 +52,25 @@ class SharpaWebIntegrationTest(unittest.TestCase):
         ctrl.commit_task("tabletop")
         self.assertEqual(ctrl.current_task(), "tabletop")
 
-    def test_sharpa_sim_record_and_live_udp_takeover_toggle(self):
-        binary = resolve_sharpa_binary(simulation=True)
-        self.assertIsNotNone(binary, "sharpa_teleop 应已编译出独立的 motorhand_sharpa")
+    def test_sharpa_pipeline_removed(self):
+        with self.assertRaises(ValueError):
+            normalize_robot("sharpa")
+        mgr = SharpaManager(hand_model="16dof")
+        self.assertEqual(mgr.status()["robot"], "wuji")
+        self.assertEqual([r["id"] for r in mgr.status()["available_robots"]], ["wuji"])
 
-        rec_name = f"_unittest_takeover_{int(time.time() * 1000)}.jsonl"
-        rec_path = RECORDINGS_DIR / rec_name
-        mgr = SharpaManager()
-        try:
-            # 1) 启动离线仿真并录制 22 轴轨迹
-            mgr.start({
-                "mode": "sim",
-                "hand": "right",
-                "hardness": 0.3,
-                "rate": 50,
-                "record_output": True,
-                "output_name": rec_name,
-                "with_object": True,
-            })
-            deadline = time.monotonic() + 8.0
-            frame = None
-            while time.monotonic() < deadline:
-                st = mgr.status()
-                if st["frame"] is not None and len(st["frame"].get("joint_names", [])) == 22:
-                    frame = st["frame"]
-                    break
-                time.sleep(0.05)
-            self.assertIsNotNone(frame, f"未收到 Sharpa 仿真遥测帧，日志: {mgr.status()['logs']}")
-            self.assertEqual(len(frame["position_rad"]), 22)
-            self.assertEqual(len(frame["glove_motor_rad"]), 12)
-            time.sleep(0.8)
-            mgr.stop()
-            self.assertTrue(rec_path.is_file() and rec_path.stat().st_size > 200)
-
-            # 2) 使用刚录制的轨迹启动 takeover（离线仿真+假手套），并通过 UDP 实时切换接管↔回放
-            mgr.start({
-                "mode": "takeover",
-                "simulation": True,
-                "fake_glove": True,
-                "hand": "right",
-                "hardness": 0.3,
-                "rate": 50,
-                "trajectory": str(rec_path),
-            })
-            deadline = time.monotonic() + 8.0
-            st = None
-            while time.monotonic() < deadline:
-                st = mgr.status()
-                if st["running"] and st["frame"] is not None:
-                    break
-                time.sleep(0.05)
-            self.assertIsNotNone(st)
-            self.assertTrue(st["running"], f"takeover 启动失败，日志: {st['logs']}")
-            self.assertTrue(st["can_takeover"])
-            self.assertFalse(st["takeover"])
-
-            # 发送接管指令 -> 切换到人手实时接管
-            mgr.send_control("takeover")
-            deadline = time.monotonic() + 4.0
-            while time.monotonic() < deadline:
-                st = mgr.status()
-                if st["takeover"]:
-                    break
-                time.sleep(0.04)
-            self.assertTrue(st["takeover"], "未能通过 UDP 实时切换至人手接管模式")
-
-            # 发送恢复回放指令 -> 切换回轨迹回放
-            mgr.send_control("replay")
-            deadline = time.monotonic() + 4.0
-            while time.monotonic() < deadline:
-                st = mgr.status()
-                if not st["takeover"]:
-                    break
-                time.sleep(0.04)
-            self.assertFalse(st["takeover"], "未能通过 UDP 恢复轨迹回放模式")
-        finally:
-            mgr.stop()
-            if rec_path.exists():
-                rec_path.unlink()
-
-    def test_wuji_robot_switch_16dof_sim_record_takeover_and_scene(self):
+    def test_wuji_16dof_sim_record_takeover_and_scene(self):
         wuji_bin = resolve_robot_binary("wuji", simulation=True)
         self.assertIsNotNone(wuji_bin, "sharpa_teleop 应已编译出独立的 motorhand_wuji")
 
         rec_name = f"_unittest_wuji_takeover_{int(time.time() * 1000)}.jsonl"
         rec_path = RECORDINGS_DIR / rec_name
         mgr = SharpaManager(hand_model="16dof")
-        bridge = SharpaSceneBridge(hand="right", glove_model="16dof", robot="sharpa")
+        bridge = SharpaSceneBridge(hand="right", glove_model="16dof", robot="wuji")
         mgr.attach_scene_bridge(bridge)
         try:
-            # 1) 从默认 sharpa 热切换到 wuji，校验状态与 3D 场景重载
-            st = mgr.set_robot("wuji")
+            # 1) 校验默认 WujiHand2 状态与 3D 场景
+            st = mgr.status()
             self.assertEqual(st["robot"], "wuji")
             self.assertEqual(st["robot_dof"], 20)
             self.assertTrue(st["binary_ready"])
@@ -159,7 +87,7 @@ class SharpaWebIntegrationTest(unittest.TestCase):
                 "mode": "sim",
                 "hand": "right",
                 "glove_model": "16dof",
-                "hardness": 0.35,
+                "hardness": 1.0,
                 "rate": 50,
                 "record_output": True,
                 "output_name": rec_name,
@@ -196,7 +124,7 @@ class SharpaWebIntegrationTest(unittest.TestCase):
                 "fake_glove": True,
                 "hand": "right",
                 "glove_model": "16dof",
-                "hardness": 0.35,
+                "hardness": 1.0,
                 "rate": 50,
                 "trajectory": str(rec_path),
             })
@@ -235,7 +163,7 @@ class SharpaWebIntegrationTest(unittest.TestCase):
             if rec_path.exists():
                 rec_path.unlink()
 
-    def test_third_tab_renamed_and_robot_selector_present(self):
+    def test_third_tab_wuji_only_without_sharpa_switcher(self):
         tools_dir = Path(__file__).resolve().parents[1]
         wrist_html = (tools_dir / "ve33_wrist.html").read_text(encoding="utf-8")
         sharpa_html = (tools_dir / "ve33_sharpa.html").read_text(encoding="utf-8")
@@ -245,8 +173,10 @@ class SharpaWebIntegrationTest(unittest.TestCase):
         self.assertIn('>真机力反馈</button>', sharpa_html)
         self.assertNotIn('sharpa真机力反馈', sharpa_html)
         self.assertNotIn('hand-model-tabs', sharpa_html)
-        self.assertIn('data-robot="wuji" aria-pressed="true"', sharpa_html)
-        self.assertIn('data-robot="sharpa" aria-pressed="false"', sharpa_html)
+        self.assertNotIn('Sharpa WaveSE', sharpa_html)
+        self.assertNotIn('data-robot="sharpa"', sharpa_html)
+        self.assertIn('id="robot-badge"', sharpa_html)
+        self.assertIn('WujiHand2', sharpa_html)
         self.assertIn('src="/sharpa-control.js"', sharpa_html)
         self.assertIn('src="/sharpa-viewer.js"', sharpa_html)
 

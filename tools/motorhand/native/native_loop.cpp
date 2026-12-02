@@ -253,6 +253,7 @@ class NativeLoopT {
                 }
                 axis_offline_since_[i] = 0;
                 bool need_unwrap = axis_unwrap_pending_[i];
+                int runtime_jump_k = 0;
                 if (!need_unwrap && has_last_raw_[i]) {
                     const double jump = s.raw[i] - last_raw_[i];
                     const double steps_f = jump / zero_unwrap_period_deg_;
@@ -261,6 +262,7 @@ class NativeLoopT {
                     // 单周期不可能靠人手瞬移 >= 85°；仅当跳变量落在 k×120° (±35°) 时判定为电机固件重启绕回。
                     if (jump_k != 0 && std::abs(jump) >= 85. && residual <= 35.) {
                         need_unwrap = true;
+                        runtime_jump_k = jump_k;
                         if (control_.state().active) sudden_jump_while_active = true;
                     } else if (std::abs(jump) >= 35.) {
                         // 单周期 >= 35°（>3500°/s）属于异常非人手跳变，记录以便后续区间外自愈捕获分步跳圈。
@@ -272,24 +274,47 @@ class NativeLoopT {
                 if (!need_unwrap && !servo_homing_ && !control_.state().active && axis_suspicious_jump_[i]) {
                     const double lo_deg = lo_[i] * (180. / std::numbers::pi);
                     const double hi_deg = hi_[i] * (180. / std::numbers::pi);
-                    const double span_deg = hi_deg - lo_deg;
-                    if (span_deg <= zero_unwrap_period_deg_ - 15.) {
-                        const double enc_deg = (s.raw[i] - zero_[i]) * ratio_[i];
-                        if (enc_deg < lo_deg - 15. || enc_deg > hi_deg + 15.) {
-                            const double center_deg = 0.5 * (lo_deg + hi_deg);
-                            const double raw_center = base_zero_[i] + center_deg / ratio_[i];
-                            const int cand_k = static_cast<int>(std::llround((s.raw[i] - raw_center) / zero_unwrap_period_deg_));
-                            const double cand_deg = (s.raw[i] - (base_zero_[i] + cand_k * zero_unwrap_period_deg_)) * ratio_[i];
-                            if (cand_k != zero_unwrap_steps_[i] && cand_deg >= lo_deg - 12. && cand_deg <= hi_deg + 12.) {
-                                need_unwrap = true;
-                            }
+                    const double enc_deg = (s.raw[i] - zero_[i]) * ratio_[i];
+                    if (enc_deg < lo_deg - 15. || enc_deg > hi_deg + 15.) {
+                        auto in_range_for = [&](int cand_k) {
+                            const double deg = (s.raw[i] - (base_zero_[i] + cand_k * zero_unwrap_period_deg_)) * ratio_[i];
+                            return deg >= lo_deg - 12. && deg <= hi_deg + 12.;
+                        };
+                        const int k_zero = static_cast<int>(std::llround((s.raw[i] - base_zero_[i]) / zero_unwrap_period_deg_));
+                        const double center_deg = 0.5 * (lo_deg + hi_deg);
+                        const double raw_center = base_zero_[i] + center_deg / ratio_[i];
+                        const int cand_k = in_range_for(k_zero)
+                            ? k_zero
+                            : static_cast<int>(std::llround((s.raw[i] - raw_center) / zero_unwrap_period_deg_));
+                        if (cand_k != zero_unwrap_steps_[i] && in_range_for(cand_k)) {
+                            need_unwrap = true;
                         }
                     }
                 }
                 if (need_unwrap) {
-                    const double center_deg = 0.5 * (lo_[i] + hi_[i]) * (180. / std::numbers::pi);
+                    const double lo_deg = lo_[i] * (180. / std::numbers::pi);
+                    const double hi_deg = hi_[i] * (180. / std::numbers::pi);
+                    const double center_deg = 0.5 * (lo_deg + hi_deg);
                     const double raw_center = base_zero_[i] + center_deg / ratio_[i];
-                    const int k = static_cast<int>(std::llround((s.raw[i] - raw_center) / zero_unwrap_period_deg_));
+                    auto in_range_for = [&](int cand_k) {
+                        const double deg = (s.raw[i] - (base_zero_[i] + cand_k * zero_unwrap_period_deg_)) * ratio_[i];
+                        return deg >= lo_deg - 12. && deg <= hi_deg + 12.;
+                    };
+                    int k = 0;
+                    if (runtime_jump_k != 0) {
+                        // 运行中检测到明确 ±k×120° 跳变：直接按增量累加，避免宽行程轴（如 130° PIP / 300° J2）被错误归零。
+                        k = zero_unwrap_steps_[i] + runtime_jump_k;
+                    } else if (in_range_for(0)) {
+                        // 上电/重连首帧：若 k=0 已在合法行程内（含 ±12° 容差），严禁误做 ±120° 解卷绕。
+                        k = 0;
+                    } else {
+                        const int k_zero = static_cast<int>(std::llround((s.raw[i] - base_zero_[i]) / zero_unwrap_period_deg_));
+                        if (in_range_for(k_zero)) {
+                            k = k_zero;
+                        } else {
+                            k = static_cast<int>(std::llround((s.raw[i] - raw_center) / zero_unwrap_period_deg_));
+                        }
+                    }
                     zero_unwrap_steps_[i] = k;
                     zero_[i] = base_zero_[i] + k * zero_unwrap_period_deg_;
                     axis_unwrap_pending_[i] = false;

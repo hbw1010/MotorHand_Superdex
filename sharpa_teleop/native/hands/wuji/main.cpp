@@ -316,10 +316,20 @@ int run_for_glove(const wj::EntryOptions& a) {
         session.enable();
         if (!replay) session.request_takeover(true);
         const auto start = Clock::now();
+        auto fake_takeover_start = start;
         auto last_print = start;
         std::optional<PlaybackClock> playback;
-        if (replay && motion) playback.emplace(motion->duration_ns(), now_ns(), 0);
-        bool takeover = !replay, inverse_ready = false, automatic_takeover = false;
+        if (replay && motion) playback.emplace(motion->duration_ns(), now_ns(), 0, a.loop);
+        bool takeover = !replay, playback_paused = false, inverse_ready = false, automatic_takeover = false;
+        enum class HomingAction { none, stop, hold };
+        HomingAction homing_action = HomingAction::none;
+        bool homed_hold = false;
+        std::uint64_t home_start_ns = 0;
+        constexpr double kHomeRampS = 1.6;
+        constexpr double kHomeSettleS = 0.25;
+        Vec20 home_hand_start{}, last_hand_target{};
+        GloveVec<G> home_glove_start{}, last_glove_pos{};
+        bool has_last_pose = false;
         FeedbackWindowT<G> feedback_window;
 
         while (!stopped.load()) {
@@ -327,6 +337,10 @@ int run_for_glove(const wj::EntryOptions& a) {
             const auto ns = now_ns();
             const double elapsed = std::chrono::duration<double>(begin - start).count();
             bool toggle = false;
+            bool req_pause = false;
+            bool req_resume = false;
+            bool req_home_stop = false;
+            bool req_home_hold = false;
             for (auto key = keys.read(); key != KeyEvent::none; key = keys.read()) {
                 if (key == KeyEvent::quit) stopped.store(true);
                 if (key == KeyEvent::toggle) toggle = true;
@@ -336,6 +350,10 @@ int run_for_glove(const wj::EntryOptions& a) {
                 else if (cmd == "toggle") toggle = true;
                 else if (cmd == "takeover" && !takeover) toggle = true;
                 else if (cmd == "replay" && takeover) toggle = true;
+                else if (cmd == "pause") req_pause = true;
+                else if (cmd == "resume") req_resume = true;
+                else if (cmd == "home_stop") req_home_stop = true;
+                else if (cmd == "home_takeover" || cmd == "home_hold") req_home_hold = true;
                 else if (cmd == "axes auto") manual_demo_axes_active = false;
                 else if (cmd.rfind("axes ", 0) == 0) {
                     std::istringstream iss(cmd.substr(5));
@@ -356,15 +374,65 @@ int run_for_glove(const wj::EntryOptions& a) {
             if (replay && a.takeover_at_s >= 0 && !automatic_takeover && elapsed >= a.takeover_at_s) {
                 toggle = true; automatic_takeover = true;
             }
-            if (replay && toggle) {
+            const bool actively_ramping = (homing_action == HomingAction::stop) ||
+                                          (homing_action == HomingAction::hold && !homed_hold);
+            if (req_home_hold && !actively_ramping && !homed_hold && (replay || o.glove_output)) {
+                if (takeover) {
+                    takeover = false;
+                    session.request_takeover(false);
+                }
+                playback_paused = true;
+                if (playback && playback->playing()) playback->pause(ns, inverse_ready);
+                homing_action = HomingAction::hold;
+                homed_hold = false;
+                home_start_ns = ns;
+                home_hand_start = has_last_pose
+                    ? last_hand_target
+                    : (motion ? motion->sample(playback ? playback->position(ns, inverse_ready) : 0) : Vec20{});
+                home_glove_start = last_glove_pos;
+                std::cout << "收到双端同步回零待接管指令，开始平滑回零并零位保位…" << std::endl;
+            } else if (replay && !takeover && !actively_ramping) {
+                if (req_home_stop && (playback_paused || homed_hold)) {
+                    homing_action = HomingAction::stop;
+                    homed_hold = false;
+                    home_start_ns = ns;
+                    home_hand_start = has_last_pose ? last_hand_target : motion->sample(playback ? playback->position(ns, inverse_ready) : 0);
+                    home_glove_start = last_glove_pos;
+                    std::cout << "收到暂停态双端同步回零指令，开始平滑回零并退出演示…" << std::endl;
+                } else if (req_pause && !playback_paused && !homed_hold) {
+                    playback_paused = true;
+                    if (playback && playback->playing()) playback->pause(ns, inverse_ready);
+                } else if (req_resume && (playback_paused || homed_hold)) {
+                    const bool from_homed_hold = homed_hold;
+                    homing_action = HomingAction::none;
+                    homed_hold = false;
+                    playback_paused = false;
+                    if (from_homed_hold && a.loop && motion) {
+                        // 从零位保位恢复循环演示时从 t=0（零位张手态）平滑续播，避免阶跃跳变。
+                        playback.emplace(motion->duration_ns(), ns, 0, a.loop);
+                    } else if (playback && !playback->playing()) {
+                        playback->resume(ns);
+                    }
+                    inverse_ready = false;
+                }
+            }
+            if (replay && toggle && !actively_ramping) {
                 takeover = !takeover;
+                homing_action = HomingAction::none;
+                homed_hold = false;
+                playback_paused = false;
+                if (takeover) fake_takeover_start = begin;
                 if (playback) {
-                    if (takeover) playback->pause(ns, inverse_ready);
-                    else { playback->resume(ns); inverse_ready = false; }
+                    if (takeover) {
+                        if (playback->playing()) playback->pause(ns, inverse_ready);
+                    } else {
+                        if (!playback->playing()) playback->resume(ns);
+                        inverse_ready = false;
+                    }
                 }
                 session.request_takeover(takeover);
             }
-            if (fake_ptr && takeover) {
+            if (fake_ptr && takeover && homing_action == HomingAction::none) {
                 GloveVec<G> target{};
                 if (manual_demo_axes_active) {
                     for (std::size_t i = 0; i < G; ++i) {
@@ -372,7 +440,8 @@ int run_for_glove(const wj::EntryOptions& a) {
                         target[i] = std::clamp(manual_demo_axes[raw], calibration[i].model_min_rad, calibration[i].model_max_rad);
                     }
                 } else {
-                    const double phase = elapsed * 2 * 3.141592653589793 / 6.0;
+                    const double fake_elapsed = std::chrono::duration<double>(begin - fake_takeover_start).count();
+                    const double phase = fake_elapsed * 2 * 3.141592653589793 / 6.0;
                     const double fraction = .5 - .5 * std::cos(phase);
                     const double spread = .5 + .5 * std::cos(phase);
                     GloveVec<G> raw_demo{};
@@ -390,7 +459,40 @@ int run_for_glove(const wj::EntryOptions& a) {
                 fake_ptr->set_manual_target(target);
             }
             const auto position = playback ? playback->position(ns, inverse_ready) : std::uint64_t{0};
-            auto tick = takeover ? session.step_takeover() : session.step_inference(motion->sample(position), ns);
+            double homing_progress = 0.0;
+            bool homing_stop_done = false;
+            ControlTick<20, G> tick{};
+            if (homing_action != HomingAction::none) {
+                const double t_home = ns >= home_start_ns ? static_cast<double>(ns - home_start_ns) * 1e-9 : 0.0;
+                const double u = homed_hold ? 1.0 : std::clamp(t_home / kHomeRampS, 0.0, 1.0);
+                homing_progress = u;
+                const double u2 = u * u;
+                const double alpha = u2 * u * (10.0 + u * (-15.0 + 6.0 * u));
+                const double keep = homed_hold ? 0.0 : (1.0 - alpha);
+                Vec20 hand_cmd{};
+                for (std::size_t i = 0; i < 20; ++i) hand_cmd[i] = home_hand_start[i] * keep;
+                GloveVec<G> glove_cmd{};
+                for (std::size_t i = 0; i < G; ++i) glove_cmd[i] = home_glove_start[i] * keep;
+                tick = session.step_direct_positions(hand_cmd, glove_cmd, ns);
+                last_hand_target = tick.hand_target;
+                last_glove_pos = tick.glove.motor_rad;
+                has_last_pose = true;
+                if (t_home >= kHomeRampS + kHomeSettleS) {
+                    if (homing_action == HomingAction::stop) {
+                        homing_stop_done = true;
+                    } else if (homing_action == HomingAction::hold && !homed_hold) {
+                        homed_hold = true;
+                        std::cout << "双端已同步回零并保持在零位，等待手动点击「人手接管」。" << std::endl;
+                    }
+                }
+            } else {
+                tick = takeover ? session.step_takeover() : session.step_inference(motion->sample(position), ns);
+                last_hand_target = tick.hand_target;
+                last_glove_pos = tick.glove.motor_rad;
+                has_last_pose = true;
+            }
+            const bool homing_to_stop = (homing_action == HomingAction::stop);
+            const bool homing_to_takeover = (homing_action == HomingAction::hold && !homed_hold);
             inverse_ready = tick.inverse_fresh;
             if (recorder) recorder->append(tick.hand, tick.hand_target);
             if (tick.takeover && tick.force_commanded) feedback_window.observe(tick, o.driver_impedance_feedback);
@@ -428,8 +530,19 @@ int run_for_glove(const wj::EntryOptions& a) {
             j["contact"] = tick.contact;
             j["scene_path"] = scene_path.string();
             j["simulated"] = a.simulation;
-            j["mode"] = replay ? (takeover ? "takeover" : "replay") : a.command;
-            j["can_takeover"] = replay;
+            j["mode"] = homing_to_stop ? "homing_stop"
+                      : homing_to_takeover ? "homing_takeover"
+                      : homed_hold ? "homed_hold"
+                      : (replay ? (takeover ? "takeover" : (playback_paused ? "paused" : "replay")) : a.command);
+            j["can_takeover"] = replay && !homing_to_stop && !homing_to_takeover;
+            j["playback_paused"] = replay && !takeover && (playback_paused || homed_hold) && !homing_to_stop && !homing_to_takeover;
+            j["homing_to_stop"] = homing_to_stop;
+            j["homing_to_takeover"] = homing_to_takeover;
+            j["homed_hold"] = homed_hold;
+            j["homing_progress"] = homing_progress;
+            j["playback_loop"] = a.loop;
+            j["playback_position_s"] = static_cast<double>(position) * 1e-9;
+            j["playback_duration_s"] = motion ? static_cast<double>(motion->duration_ns()) * 1e-9 : 0.0;
             j["demo_axes_active"] = manual_demo_axes_active;
             if (simulation) {
                 auto s = simulation->snapshot();
@@ -453,8 +566,12 @@ int run_for_glove(const wj::EntryOptions& a) {
                 last_print = begin;
             }
             publisher.send(j);
+            if (homing_stop_done) {
+                std::cout << "双端同步回零完成，安全退出演示。" << std::endl;
+                break;
+            }
             if (a.duration_s > 0 && elapsed >= a.duration_s) break;
-            if (replay && !takeover && inverse_ready && position >= motion->duration_ns()) break;
+            if (replay && !takeover && !playback_paused && !a.loop && inverse_ready && position >= motion->duration_ns()) break;
             std::this_thread::sleep_until(begin + std::chrono::nanoseconds(1000000000 / a.rate));
         }
         session.stop();

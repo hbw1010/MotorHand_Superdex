@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""联合优化 Sharpa WaveSE 与 WujiHand2 (12-DOF & 16-DOF) 的指腹对指腹姿态与柔顺无吸附闭合曲线。"""
+"""优化 WujiHand2 (12-DOF & 16-DOF) 的指腹对指腹姿态与柔顺无吸附闭合曲线。"""
 from __future__ import annotations
 
 import argparse
@@ -25,29 +25,16 @@ import fit_wuji_retarget as fwr
 
 PAD_WORKER = r"""
 import json, sys, numpy as np, pinocchio as pin
-robot = sys.argv[1]
-if robot == "sharpa":
-    urdf = "sharpa_teleop/assets/sharpa-hand/wave_01/right_sharpa_wave/right_sharpa_wave_pad.urdf"
-    pfx = "right_"
-    fnames = ["thumb", "index", "middle", "ring", "pinky"]
-    joints = ["thumb_CMC_FE","thumb_CMC_AA","thumb_MCP_FE","thumb_MCP_AA","thumb_IP",
-              "index_MCP_FE","index_MCP_AA","index_PIP","index_DIP",
-              "middle_MCP_FE","middle_MCP_AA","middle_PIP","middle_DIP",
-              "ring_MCP_FE","ring_MCP_AA","ring_PIP","ring_DIP",
-              "pinky_CMC","pinky_MCP_FE","pinky_MCP_AA","pinky_PIP","pinky_DIP"]
-    to_c = lambda v: v
-    lat_axis = np.array([0., 0., 1.])
-else:
-    urdf = "sharpa_teleop/assets/wuji-hand2/body/urdf/right_pad.urdf"
-    pfx = "r_"
-    fnames = ["thumb", "index_finger", "middle_finger", "ring_finger", "pinky"]
-    joints = ["thumb_cmc_flex","thumb_cmc_abd","thumb_mcp","thumb_ip",
-              "index_finger_mcp_flex","index_finger_mcp_abd","index_finger_pip","index_finger_dip",
-              "middle_finger_mcp_flex","middle_finger_mcp_abd","middle_finger_pip","middle_finger_dip",
-              "ring_finger_mcp_flex","ring_finger_mcp_abd","ring_finger_pip","ring_finger_dip",
-              "pinky_mcp_flex","pinky_mcp_abd","pinky_pip","pinky_dip"]
-    to_c = lambda v: np.array([-v[1], v[0], v[2]])
-    lat_axis = np.array([1., 0., 0.])
+urdf = "sharpa_teleop/assets/wuji-hand2/body/urdf/right_pad.urdf"
+pfx = "r_"
+fnames = ["thumb", "index_finger", "middle_finger", "ring_finger", "pinky"]
+joints = ["thumb_cmc_flex","thumb_cmc_abd","thumb_mcp","thumb_ip",
+          "index_finger_mcp_flex","index_finger_mcp_abd","index_finger_pip","index_finger_dip",
+          "middle_finger_mcp_flex","middle_finger_mcp_abd","middle_finger_pip","middle_finger_dip",
+          "ring_finger_mcp_flex","ring_finger_mcp_abd","ring_finger_pip","ring_finger_dip",
+          "pinky_mcp_flex","pinky_mcp_abd","pinky_pip","pinky_dip"]
+to_c = lambda v: np.array([-v[1], v[0], v[2]])
+lat_axis = np.array([1., 0., 0.])
 
 m = pin.buildModelFromUrdf(urdf)
 d = m.createData()
@@ -83,21 +70,9 @@ for line in sys.stdin:
 """
 
 
-def mirror_sharpa_left(right_cfg: dict) -> dict:
-    left_path = SHARPA_ROOT / "config/retargeting/sharpa/left.yaml"
-    left = yaml.safe_load(left_path.read_text(encoding="utf-8"))
-    for key in (
-        "w_pos", "w_dir", "w_full_hand", "w_pad_oppose",
-        "pinch_weight_max", "pinch_close_gain", "pinch_thresholds",
-    ):
-        if key in right_cfg["retarget"]:
-            left["retarget"][key] = copy.deepcopy(right_cfg["retarget"][key])
-    return left
-
-
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--apply", action="store_true", help="将优化结果写回 Sharpa 和 Wuji YAML 配置")
+    parser.add_argument("--apply", action="store_true", help="将优化结果写回 WujiHand2 YAML 配置")
     args = parser.parse_args()
 
     fmap = {"index": 1, "middle": 2, "ring": 3, "pinky": 4}
@@ -122,8 +97,6 @@ def main() -> None:
             probe_stdin = fwr.build_probe_input(seq_frames)
 
             for robot, probe_bin, cfg_path in [
-                ("sharpa", SHARPA_ROOT / ".cache/sharpa-control/sharpa_retarget_probe",
-                 SHARPA_ROOT / f"config/retargeting/sharpa/right{suffix}.yaml"),
                 ("wuji", SHARPA_ROOT / ".cache/sharpa-control/wuji_retarget_probe",
                  SHARPA_ROOT / f"config/retargeting/wuji/right{suffix}.yaml"),
             ]:
@@ -235,21 +208,13 @@ def main() -> None:
                 if args.apply:
                     hdr = f"# 由 tune_pinch_opposition.py 优化：指腹法向对置(w_pad_oppose + w_dir)与柔顺无吸附对指闭合。\n"
                     cfg_path.write_text(hdr + yaml.safe_dump(best["cfg"], sort_keys=False, allow_unicode=True), encoding="utf-8")
-                    if robot == "wuji":
-                        left_path = SHARPA_ROOT / f"config/retargeting/wuji/left{suffix}.yaml"
-                        left_cfg = fwr.mirror_right_to_left(best["cfg"], is_16)
-                        left_path.write_text(
-                            f"# 由 {cfg_path.name} 镜像生成（左手 WujiHand2 重定向配置）。\n"
-                            + yaml.safe_dump(left_cfg, sort_keys=False, allow_unicode=True),
-                            encoding="utf-8",
-                        )
-                    elif not is_16:
-                        left_path = SHARPA_ROOT / "config/retargeting/sharpa/left.yaml"
-                        left_cfg = mirror_sharpa_left(best["cfg"])
-                        left_path.write_text(
-                            hdr + yaml.safe_dump(left_cfg, sort_keys=False, allow_unicode=True),
-                            encoding="utf-8",
-                        )
+                    left_path = SHARPA_ROOT / f"config/retargeting/wuji/left{suffix}.yaml"
+                    left_cfg = fwr.mirror_right_to_left(best["cfg"], is_16)
+                    left_path.write_text(
+                        f"# 由 {cfg_path.name} 镜像生成（左手 WujiHand2 重定向配置）。\n"
+                        + yaml.safe_dump(left_cfg, sort_keys=False, allow_unicode=True),
+                        encoding="utf-8",
+                    )
         finally:
             ev.close()
 

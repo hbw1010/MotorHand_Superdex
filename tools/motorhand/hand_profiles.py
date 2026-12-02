@@ -37,9 +37,8 @@ class HandModelSpec:
     motor_joints: tuple[str, ...]
     motor_fingers: tuple[str, ...]
     demo_amplitude: tuple[float, ...]
-    sharpa_retarget_yaml: Path
-    sharpa_feedback_json: Path
-    sharpa_impedance_json: Path
+    wuji_retarget_yaml: Path
+    wuji_impedance_json: Path
 
     @property
     def force_frame_size(self) -> int:
@@ -66,9 +65,8 @@ HAND_12DOF = HandModelSpec(
     motor_joints=MODEL_MOTOR_JOINTS,
     motor_fingers=MOTOR_FINGER,
     demo_amplitude=(0.20, 0.15, 0.60, 0.60, 0.80, 1.20, 0.80, 1.20, 0.80, 1.20, 0.80, 1.20),
-    sharpa_retarget_yaml=SHARPA_DIR / "config/retargeting/sharpa/right.yaml",
-    sharpa_feedback_json=SHARPA_DIR / "config/feedback/sharpa-right.json",
-    sharpa_impedance_json=SHARPA_DIR / "config/feedback/wuji-driver-impedance-right.json",
+    wuji_retarget_yaml=SHARPA_DIR / "config/retargeting/wuji/right.yaml",
+    wuji_impedance_json=SHARPA_DIR / "config/feedback/wuji-driver-impedance-right.json",
 )
 
 HAND_16DOF = HandModelSpec(
@@ -91,9 +89,8 @@ HAND_16DOF = HandModelSpec(
         0.80, 1.20, 0.80, 1.20, 0.80, 1.20, 0.80, 1.20,
         0.28, 0.12, -0.12, -0.28,
     ),
-    sharpa_retarget_yaml=SHARPA_DIR / "config/retargeting/sharpa/right_16dof.yaml",
-    sharpa_feedback_json=SHARPA_DIR / "config/feedback/sharpa-right-16dof.json",
-    sharpa_impedance_json=SHARPA_DIR / "config/feedback/wuji-driver-impedance-right-16dof.json",
+    wuji_retarget_yaml=SHARPA_DIR / "config/retargeting/wuji/right_16dof.yaml",
+    wuji_impedance_json=SHARPA_DIR / "config/feedback/wuji-driver-impedance-right-16dof.json",
 )
 
 HAND_PROFILES: dict[str, HandModelSpec] = {

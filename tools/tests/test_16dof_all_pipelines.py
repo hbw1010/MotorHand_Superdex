@@ -1,4 +1,4 @@
-"""16-DOF 手部全三条链路（固定腕部、VR 桌面、Sharpa 遥操）及 12/16 型号在线切换端到端测试。"""
+"""16-DOF 手部全三条链路（固定腕部、VR 桌面、WujiHand2 真机力反馈）及 12/16 型号在线切换端到端测试。"""
 from __future__ import annotations
 
 import json
@@ -246,7 +246,7 @@ class Hand16AllPipelinesTest(unittest.TestCase):
             )
             self.assertEqual(sc_vr["hand_model"], "16dof")
 
-            # 4) 切换到真机力反馈链路（继承 16-DOF，默认 WujiHand2，随后切到 Sharpa 验证 J13–J16 驱动 MCP_AA）
+            # 4) 切换到真机力反馈链路（继承 16-DOF，纯 WujiHand2，验证 J13–J16 驱动 Wuji 四指侧摆 mcp_abd）
             _post_json(port, "/api/v1/control", {"action": "switch_task", "task": "sharpa_real"})
             st_sh = _wait_for(
                 lambda: (
@@ -268,27 +268,13 @@ class Hand16AllPipelinesTest(unittest.TestCase):
             self.assertEqual(len([k for k in wuji_scene["bodies"] if k.startswith("glove_")]), 81)
             self.assertGreaterEqual(len([k for k in wuji_scene["bodies"] if k.startswith("wuji_")]), 20)
 
-            _post_json(port, "/api/v1/sharpa", {"action": "set_robot", "robot": "sharpa"})
-            sh_scene = _wait_for(
-                lambda: (
-                    s if (s := _get_json(port, "/api/v1/sharpa-scene")).get("ready")
-                    and s.get("glove_model") == "16dof"
-                    and s.get("robot") == "sharpa" else None
-                ),
-                timeout=20.0,
-            )
-            glove_bodies = [k for k in sh_scene["bodies"] if k.startswith("glove_")]
-            sharpa_bodies = [k for k in sh_scene["bodies"] if k.startswith("sharpa_")]
-            self.assertEqual(len(glove_bodies), 81)
-            self.assertEqual(len(sharpa_bodies), 23)
-
-            # 启动 16-DOF Sharpa 离线仿真
+            # 启动 16-DOF WujiHand2 离线仿真
             _post_json(port, "/api/v1/sharpa", {
                 "action": "start",
-                "robot": "sharpa",
+                "robot": "wuji",
                 "mode": "sim",
                 "hand": "right",
-                "hardness": 0.3,
+                "hardness": 1.0,
                 "rate": 50,
                 "with_object": False,
             })
@@ -296,13 +282,13 @@ class Hand16AllPipelinesTest(unittest.TestCase):
                 lambda: (
                     f if (f := _get_json(port, "/api/v1/sharpa").get("frame"))
                     and len(f.get("glove_motor_rad", [])) == 16
-                    and len(f.get("position_rad", [])) == 22 else None
+                    and len(f.get("position_rad", [])) == 20 else None
                 ),
                 timeout=15.0,
             )
 
-            # 通过 /api/v1/demo-axes 发送正/负四指侧摆，验证 Sharpa 4 个 MCP_AA 关节真实跟随张合
-            aa_idx = (6, 10, 14, 19)
+            # 通过 /api/v1/demo-axes 发送正/负四指侧摆，验证 WujiHand2 4 个 mcp_abd 关节真实跟随张合
+            aa_idx = (5, 9, 13, 17)
             pos_axes = [0.0] * 12 + [0.25, 0.20, 0.20, 0.25]
             neg_axes = [0.0] * 12 + [-0.25, -0.20, -0.20, -0.25]
             _post_json(port, "/api/v1/demo-axes", {"active": True, "values": pos_axes})
@@ -334,9 +320,9 @@ class Hand16AllPipelinesTest(unittest.TestCase):
                 abs(f_pos["hand_target_rad"][i] - f_neg["hand_target_rad"][i]) * 180.0 / math.pi
                 for i in aa_idx
             ]
-            self.assertGreater(sum(spans_deg) / 4.0, 12.0, f"Sharpa 四指 MCP_AA 侧摆跨度偏小: {spans_deg}")
+            self.assertGreater(sum(spans_deg) / 4.0, 12.0, f"WujiHand2 四指 mcp_abd 侧摆跨度偏小: {spans_deg}")
 
-            # 5) 在 Sharpa 页面内直接切回 12-DOF，再切回固定腕部，验证零回归
+            # 5) 在真机力反馈页面内直接切回 12-DOF，再切回固定腕部，验证零回归
             _post_json(port, "/api/v1/hand-model", {"hand_model": "12dof"})
             _wait_for(
                 lambda: c if (c := _get_json(port, "/api/v1/control")).get("hand_model") == "12dof" else None,

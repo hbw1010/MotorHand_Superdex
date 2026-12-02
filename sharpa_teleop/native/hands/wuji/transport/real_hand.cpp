@@ -218,11 +218,18 @@ struct RealHand {
     }
     void track(const Angles &target, uint64_t deadline_ns) {
         const uint64_t now = monotonic_ns();
-        Angles next = target;
+        const double dt = (step_at > 0 && now > step_at) ? std::min((now - step_at) * 1e-9, 0.1) : 0.01;
+        // 12 Hz 连续时间一阶低通滤波，滤除 50/100 Hz 阶跃与手套高频编码器抖动，同时保持跟手低延迟。
+        constexpr double kTrackCutoffHz = 12.0;
+        const double lp_alpha = -std::expm1(-2.0 * 3.14159265358979323846 * kTrackCutoffHz * dt);
+        Angles next{};
+        for (size_t i = 0; i < 20; ++i) {
+            next[i] = position[i] + lp_alpha * (target[i] - position[i]);
+        }
         if (options.realtime_max_velocity > 0) {
-            const double max_step = options.realtime_max_velocity * (now - step_at) * 1e-9;
+            const double max_step = options.realtime_max_velocity * dt;
             for (size_t i = 0; i < 20; ++i)
-                next[i] = position[i] + std::clamp(target[i] - position[i], -max_step, max_step);
+                next[i] = position[i] + std::clamp(next[i] - position[i], -max_step, max_step);
         }
         validate(next);
         require(monotonic_ns() < deadline_ns, "原始命令已过期，禁止发送");

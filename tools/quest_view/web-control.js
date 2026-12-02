@@ -102,17 +102,20 @@ function showGrasp(state) {
     for (const {kind, label} of state.grasp_assets) group.append(new Option(label, kind));
     graspKind.append(group);
   }
+  const noObject = grasp.kind === 'none';
   for (const input of graspInputs) {
-    input.disabled = busy || switchingObject || state.calibrating;
+    const key = input.dataset.grasp;
+    input.disabled = busy || switchingObject || state.calibrating || (noObject && key !== 'kind' && key !== 'layout');
     if (busy || switchingObject || input.matches(':active')) continue;
-    const value = grasp[input.dataset.grasp];
+    const value = grasp[key];
     if (input === rotationInput && rotation.waitingForEcho(grasp.kind, value)) continue;
     if (input === sizeInput && sizePreview.target) continue;
     if (input.type === 'checkbox') input.checked = value;
     else input.value = value;
     graspValue(input);
   }
-  graspHome.disabled = record.disabled = busy || state.calibrating;
+  graspHome.disabled = busy || state.calibrating || noObject;
+  record.disabled = busy || state.calibrating;
   demoControls.hidden = !state.demo;
   if (state.demo && state.demo_grip >= 0 && !demoGrip.matches(':active')) demoGrip.value = state.demo_grip;
   record.dataset.recording = state.recording ? 'yes' : 'no';

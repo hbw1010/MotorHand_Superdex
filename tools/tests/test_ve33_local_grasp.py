@@ -54,7 +54,7 @@ class LocalGraspTest(unittest.TestCase):
                 self.fail(process.stderr.read())
             try:
                 state = read("control")
-                if state.get("grasp") and state.get("online") == 12:
+                if state.get("grasp") and state.get("online") == state.get("dof", 16):
                     break
             except URLError:
                 pass
@@ -66,15 +66,22 @@ class LocalGraspTest(unittest.TestCase):
         self.assertFalse(state["can_feedback"])
         self.assertTrue(state["fixed_wrist"])
         self.assertFalse(state["can_align"])
-        self.assertEqual(state["grasp"]["kind"], "ball")
+        self.assertEqual(state["grasp"]["kind"], "none")
+        empty_frame = read("scene")
+        self.assertEqual(empty_frame["grasp_object"]["kind"], "none")
+        self.assertIsNone(empty_frame["grasp_object"]["pose"])
+        self.assertFalse(empty_frame["hand_cube_contacts"])
         with self.assertRaises(HTTPError) as err:
             read("wrist", {"space": "xr", "seq": 1, "pose": [0, 0, 0, 0, 0, 0, 1]})
         self.assertEqual(err.exception.code, 404)
         read("control", {"action": "demo_grip", "value": 0})
+        read("control", {"action": "configure_grasp", "values": {"kind": "ball"}})
         read("control", {"action": "reset_scene"})
         for _ in range(60):
             frame = read("scene")
-            if (frame["scene_revision"] and not frame["hand_cube_contacts"]
+            if (frame["scene_revision"] and frame["grasp_object"]["kind"] == "ball"
+                    and frame["grasp_object"]["pose"] is not None
+                    and not frame["hand_cube_contacts"]
                     and not frame["grasp_object"]["awaiting_hand_clearance"]):
                 break
             time.sleep(.05)
@@ -222,8 +229,8 @@ class LocalGraspTest(unittest.TestCase):
     def test_settings_and_presets(self):
         from ve33_local_grasp import DEFAULT_GRASP, GRASP_KINDS, grasp_settings
 
-        self.assertEqual(set(GRASP_KINDS), {"ball", "box", "cylinder"})
-        self.assertEqual(DEFAULT_GRASP["kind"], "ball")
+        self.assertEqual(set(GRASP_KINDS), {"none", "ball", "box", "cylinder"})
+        self.assertEqual(DEFAULT_GRASP["kind"], "none")
         self.assertEqual(DEFAULT_GRASP["size_mm"], 45)
         self.assertEqual(grasp_settings(DEFAULT_GRASP, {"kind": "cylinder_hard"})["hardness"], 1.)
         for patch in ({"size_mm": 19}, {"size_mm": 150.1}, {"hardness": float("nan")}, {"locked": 1},
@@ -268,7 +275,7 @@ class LocalGraspTest(unittest.TestCase):
         try:
             scene = sdp.create_scene("软球连续旋转")
             scene.set_gravity([0., 0., 0.])
-            env = LocalGrasp(sdp, scene, {**DEFAULT_GRASP, "layout": "desk"})
+            env = LocalGrasp(sdp, scene, {**DEFAULT_GRASP, "kind": "ball", "layout": "desk"})
             dt = 1 / 240
             def advance(steps):
                 for _ in range(steps):
@@ -332,7 +339,7 @@ class LocalGraspTest(unittest.TestCase):
             front = max(part.get_aabb_world().max[1] for _, part in env.contact_actors)
             self.assertLess(front, -.075)
             env.configure(DEFAULT_GRASP)
-            self.assertEqual(scene.get_num_actors(), 1)
+            self.assertEqual(scene.get_num_actors(), 0)
             self.assertEqual(scene.get_num_constraints(), 0)
         finally:
             sdp.shutdown()
@@ -345,7 +352,7 @@ class LocalGraspTest(unittest.TestCase):
         try:
             scene = sdp.create_scene("本地抓握验证")
             scene.set_gravity([0., 0., 0.])
-            settings = grasp_settings(DEFAULT_GRASP, {"locked": False})
+            settings = grasp_settings(DEFAULT_GRASP, {"kind": "ball", "locked": False})
             env = LocalGrasp(sdp, scene, settings)
             scene.step(.0025)
             mesh = env.packet()
@@ -362,7 +369,7 @@ class LocalGraspTest(unittest.TestCase):
             self.assertAlmostEqual(np.ptp(neutral[:, 0]), .045, delta=.0002)
             self.assertAlmostEqual(np.ptp(recovered[:, 0]), .045, delta=.001)
 
-            for kind in GRASP_KINDS:
+            for kind in ("ball", "box", "cylinder"):
                 settings = grasp_settings(settings, {"kind": kind, "size_mm": 60, "locked": True})
                 env.configure(settings)
                 scene.step(.0025)
@@ -376,6 +383,10 @@ class LocalGraspTest(unittest.TestCase):
                 self.assertNotIn("vertices", env.packet())
                 env.configure(settings)
                 self.assertEqual(scene.get_num_actors(), 1)
+            env.configure(grasp_settings(settings, {"kind": "none"}))
+            self.assertEqual(scene.get_num_actors(), 0)
+            self.assertIsNone(env.packet()["pose"])
+            env.configure(settings)
             settings = grasp_settings(settings, {"hardness": 1.})
             env.configure(settings)
             old = env.packet()

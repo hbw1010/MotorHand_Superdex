@@ -371,7 +371,7 @@ async function enter() {
 }
 
 async function prepare() {
-  renderer = new THREE.WebGLRenderer({alpha:true, antialias:true});
+  renderer = new THREE.WebGLRenderer({alpha:true, antialias:true, powerPreference:'high-performance'});
   renderer.setClearColor(0,0);
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
   preview.append(renderer.domElement);

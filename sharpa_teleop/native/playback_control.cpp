@@ -16,9 +16,9 @@ std::runtime_error system_error(const char* operation, int error) {
 }
 
 PlaybackClock::PlaybackClock(std::uint64_t duration_ns, std::uint64_t start_ns,
-                             std::uint64_t transition_ns)
+                             std::uint64_t transition_ns, bool loop)
     : duration_ns_(duration_ns), transition_ns_(transition_ns), last_ns_(start_ns),
-      transition_remaining_ns_(transition_ns) {
+      transition_remaining_ns_(transition_ns), loop_(loop) {
     if (!duration_ns) throw std::invalid_argument("playback duration must be positive");
 }
 
@@ -30,7 +30,11 @@ std::uint64_t PlaybackClock::position(std::uint64_t now_ns, bool ready) {
     const auto transition = std::min(elapsed, transition_remaining_ns_);
     transition_remaining_ns_ -= transition;
     elapsed -= transition;
-    position_ns_ += std::min(elapsed, duration_ns_ - position_ns_);
+    if (loop_) {
+        position_ns_ = (position_ns_ + elapsed) % duration_ns_;
+    } else {
+        position_ns_ += std::min(elapsed, duration_ns_ - position_ns_);
+    }
     return position_ns_;
 }
 

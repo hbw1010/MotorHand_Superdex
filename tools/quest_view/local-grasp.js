@@ -37,7 +37,22 @@ export class LocalGraspView {
 
   update(object) {
     this.object = object;
-    if (this.revision !== object.mesh_revision) {
+    if (object.kind === 'none' || (!object.parts && !object.vertices && !object.pose)) {
+      this.revision = object.mesh_revision;
+      if (this.mesh) {
+        this.world.remove(this.mesh);
+        this.mesh.geometry?.dispose();
+        this.mesh = null;
+      }
+      if (this.sizeOutline) {
+        this.world.remove(this.sizeOutline);
+        this.sizeOutline.dispose();
+        this.sizeOutline = null;
+      }
+      sizePreview.clear();
+      return;
+    }
+    if (this.revision !== object.mesh_revision || !this.mesh) {
       this.revision = object.mesh_revision;
       if (this.mesh) {
         this.world.remove(this.mesh);
@@ -75,7 +90,7 @@ export class LocalGraspView {
   }
 
   applySizePreview() {
-    if (!this.object) return;
+    if (!this.object || !this.mesh || this.object.kind === 'none') return;
     const ratio = sizePreview.ratio(this.object);
     if (ratio === 1) {
       if (this.sizeOutline) {
@@ -159,7 +174,7 @@ export class LocalGraspView {
   }
 
   begin(event) {
-    if (event.button !== 0 || this.object?.layout !== 'desk' || this.pointer !== null) return;
+    if (event.button !== 0 || !this.mesh || this.object?.layout !== 'desk' || this.object?.kind === 'none' || this.pointer !== null) return;
     this.aim(event);
     const collision = this.ray.intersectObject(this.mesh, true)[0];
     if (!collision) return;

@@ -625,6 +625,9 @@ def render(tree_names, motor_names, pending, displayed, stop, debugger, quest_po
                     if local_grasp:
                         def connect_motion():
                             obj = environment.prefab
+                            if obj is None and environment.actor is None:
+                                grasp_physics.clear_motion()
+                                return
                             if obj is not None:
                                 rigid, fixed, soft = obj.roots, obj.static_roots, obj.soft
                                 center, axis = obj.center, obj.yaw_axis
@@ -639,8 +642,9 @@ def render(tree_names, motor_names, pending, displayed, stop, debugger, quest_po
                                                      [soft] if soft is not None else [], center_node,
                                                      center, axis, environment.settings["angle_deg"])
                         connect_motion()
-                        grasp_physics.motion_command(grasp_settings["locked"], grasp_settings["angle_deg"],
-                                                    grasp_settings["drag"] or [])
+                        if environment.prefab is not None or environment.actor is not None:
+                            grasp_physics.motion_command(grasp_settings["locked"], grasp_settings["angle_deg"],
+                                                        grasp_settings["drag"] or [])
             if force_frame is not None and shared_link is None:
                 projector = ContactTorqueProjector(contacts.hand, fingers.kin,
                                                    feedback_mapping or fingers.mapping, indices, motor_indices)
@@ -751,7 +755,7 @@ def render(tree_names, motor_names, pending, displayed, stop, debugger, quest_po
                             # 物体几何重建后立即执行一次微步预热，提前完成新刚体/软体 SDF 与宽相初始化，
                             # 避免首个接触步在控制环内卡顿触发 MIT 期限保护。
                             scene.step(1e-6)
-                        if shared_link is not None:
+                        if shared_link is not None and (environment.prefab is not None or environment.actor is not None):
                             grasp_physics.motion_command(settings["locked"], settings["angle_deg"], settings["drag"] or [])
                         grasp_settings = settings
                 if fixed_wrist:
@@ -1589,7 +1593,7 @@ def main():
             prev_task = web_control.current_task()
             stop_renderer_process(old_renderer)
             if use_cpp and new_task == "sharpa_real" and active_state["loop"] is not None:
-                # 释放 Encos G4 串口，交给 motorhand_sharpa 原生控制进程独占使用
+                # 释放 Encos G4 串口，交给 motorhand_wuji 原生控制进程独占使用
                 active_state["loop"].close()
                 active_state["loop"] = None
             elif use_cpp and prev_task == "sharpa_real" and active_state["loop"] is None:

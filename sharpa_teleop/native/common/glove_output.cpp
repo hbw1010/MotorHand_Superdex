@@ -255,6 +255,4 @@ void CommonGloveOutputWorker<N, G>::close() {
 }
 template class CommonGloveOutputWorker<20, 12>;
 template class CommonGloveOutputWorker<20, 16>;
-template class CommonGloveOutputWorker<22, 12>;
-template class CommonGloveOutputWorker<22, 16>;
 } // namespace motorhand::native

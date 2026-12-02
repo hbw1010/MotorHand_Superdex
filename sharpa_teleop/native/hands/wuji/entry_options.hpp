@@ -10,9 +10,9 @@ struct EntryOptions {
     std::string command, serial, firmware, feedback_mode = "driver-impedance", glove_model = "12dof";
     std::filesystem::path project_root, trajectory, output, mapping, retarget_config;
     bool left = false, execute = false, simulation = false, fake_glove = false, feedback = false,
-         object = false, help = false, skip_glove_home = false;
+         object = false, help = false, skip_glove_home = false, loop = false;
     int rate = 50, port = 8766, control_port = 0;
-    double duration_s = 0, hardness = .3, takeover_at_s = -1;
+    double duration_s = 0, hardness = 1.0, takeover_at_s = -1;
 };
 
 inline EntryOptions parse_options(const std::vector<std::string>& args) {
@@ -42,6 +42,7 @@ inline EntryOptions parse_options(const std::vector<std::string>& args) {
         else if (a == "--no-object") o.object = false;
         else if (a == "--with-object") o.object = true;
         else if (a == "--no-glove-home") o.skip_glove_home = true;
+        else if (a == "--loop") o.loop = true;
         else if (a == "--help") o.help = true;
         else if (a == "--serial" || a == "--wuji-serial") o.serial = value();
         else if (a == "--expected-pn") (void)value(); // 兼容公共调用参数

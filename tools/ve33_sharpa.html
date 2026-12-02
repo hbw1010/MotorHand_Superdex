@@ -10,13 +10,13 @@ body{margin:0;background:var(--base);color:var(--bright);font:15px/1.45 system-u
 main{max-width:1440px;margin:auto;padding:clamp(14px,2.4vw,26px)}
 header{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:14px}
 .header-left{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-.task-tabs,.model-tabs,.robot-tabs,.target-tabs{display:inline-flex;gap:3px;padding:3px;border:1px solid var(--border);border-radius:9px;background:var(--panel)}
+.task-tabs,.model-tabs,.target-tabs{display:inline-flex;gap:3px;padding:3px;border:1px solid var(--border);border-radius:9px;background:var(--panel)}
 .model-tabs[hidden]{display:none}
-.task-tab,.model-tab,.robot-tab,.target-tab{background:transparent;color:var(--soft);border:none;border-radius:6px;padding:6px 12px;font-weight:600;cursor:pointer;font-size:14px}
-.task-tab:hover:not(:disabled),.model-tab:hover:not(:disabled),.robot-tab:hover:not(:disabled),.target-tab:hover:not(:disabled){color:var(--bright);background:#20384b}
+.task-tab,.model-tab,.target-tab{background:transparent;color:var(--soft);border:none;border-radius:6px;padding:6px 12px;font-weight:600;cursor:pointer;font-size:14px}
+.task-tab:hover:not(:disabled),.model-tab:hover:not(:disabled),.target-tab:hover:not(:disabled){color:var(--bright);background:#20384b}
 .task-tab[aria-pressed="true"]{background:var(--cyan);color:#082537;font-weight:700}
 .model-tab[aria-pressed="true"]{background:var(--mint);color:#08251e;font-weight:700}
-.robot-tab[aria-pressed="true"]{background:var(--amber);color:#1d1607;font-weight:700}
+.robot-badge{display:inline-flex;align-items:center;padding:6px 12px;border-radius:8px;background:var(--amber);color:#1d1607;font-weight:700;font-size:14px;letter-spacing:.01em}
 .target-tab[data-target="real"][aria-pressed="true"]{background:var(--mint);color:#08251e;font-weight:700}
 .target-tab[data-target="sim"][aria-pressed="true"]{background:#9ec5ff;color:#0a1d38;font-weight:700}
 .global-home-btn{background:var(--amber);color:#1d1607;border:1px solid #c59b52;font-size:14px;padding:6px 12px;font-weight:700;cursor:pointer}
@@ -62,6 +62,13 @@ output{min-width:38px;color:var(--cyan);font-size:14px;font-variant-numeric:tabu
 
 .sharpa-btn-real{background:var(--mint);color:#08251e;border-color:#5ec4a8}
 .sharpa-btn-sim{background:#9ec5ff;color:#0a1d38;border-color:#6ea3f0}
+.sharpa-btn-demo{background:var(--cyan);color:#082537;border-color:#5fc2d4}
+.sharpa-btn-demo-real{background:#6cd9b8;color:#07241c;border-color:#44b896}
+.sharpa-btn-demo[data-active="pause"],.sharpa-btn-demo-real[data-active="pause"]{background:var(--amber);color:#1d1607;border-color:#c59b52}
+.sharpa-btn-demo[data-active="resume"],.sharpa-btn-demo-real[data-active="resume"]{background:var(--mint);color:#08251e;border-color:#5ec4a8}
+.sharpa-btn-demo-home{background:#f4ca89;color:#221606;border-color:#c99c52}
+.sharpa-btn-demo-home-takeover{background:#8fe7cf;color:#08251e;border-color:#5ec4a8}
+.sharpa-btn-demo[hidden],.sharpa-btn-demo-real[hidden],.sharpa-btn-demo-home[hidden],.sharpa-btn-demo-home-takeover[hidden]{display:none}
 .sharpa-btn-record{background:#f7b277;color:#261306;border-color:#d48d53}
 .sharpa-btn-replay{background:#c5b3ff;color:#1b1138;border-color:#9e88e6}
 .sharpa-btn-danger{background:var(--coral);color:#26161a;border-color:#d26e62}
@@ -125,22 +132,19 @@ tbody tr:hover{background:#1b3040}
 
   <!-- 2. 极简两行主控条 -->
   <div class="control-card">
-    <!-- Row 1: 灵巧手切换 + 自动识别 + 启动仿真 + 启动真机 + 硬度 + 状态 -->
+    <!-- Row 1: WujiHand2 标识 + 自动识别 + 启动仿真 + 仿真演示 + 启动真机 + 真机演示 + 状态 -->
     <div class="control-row">
       <div class="control-group">
-        <nav id="robot-tabs" class="robot-tabs" aria-label="灵巧手切换">
-          <button type="button" class="robot-tab" data-robot="wuji" aria-pressed="true">WujiHand2</button>
-          <button type="button" class="robot-tab" data-robot="sharpa" aria-pressed="false">Sharpa WaveSE</button>
-        </nav>
+        <span id="robot-badge" class="robot-badge">WujiHand2</span>
         <button type="button" id="sharpa-discover" class="sharpa-btn-secondary">自动识别</button>
         <span id="sharpa-detected-badge" class="detected-pill">未扫描</span>
         <select id="sharpa-device-picker" aria-label="选择已发现设备" hidden></select>
         <button type="button" id="sharpa-start-sim" class="sharpa-btn-sim">启动仿真</button>
+        <button type="button" id="sharpa-btn-demo" class="sharpa-btn-demo" data-active="no" title="仿真演示四动作轮循：1.手掌完全张开(含侧摆) → 2.四指依次对指 → 3.完全张开(含侧摆)再并拢(无侧摆) → 4.平行握拳">仿真演示</button>
         <button type="button" id="sharpa-start-real" class="sharpa-btn-real">启动真机</button>
-        <label title="位置阻抗力反馈硬度 (0.00 ~ 1.00)">硬度
-          <input id="sharpa-hardness" type="range" min="0" max="1" step="0.05" value="0.30">
-          <output id="sharpa-hardness-val">0.30</output>
-        </label>
+        <button type="button" id="sharpa-btn-demo-real" class="sharpa-btn-demo-real" data-active="no" title="真机四动作循环演示（同时驱动真机 WujiHand2 与实物 MotorHand 手套；中途需先点暂停演示保位再接管或同步回零）">真机演示</button>
+        <button type="button" id="sharpa-btn-demo-home-takeover" class="sharpa-btn-demo-home-takeover" hidden title="平滑同步将 WujiHand2 与 MotorHand 双端回零并保持零位（约 1.8s，避免 120° 边界问题），到位后再手动点击「人手接管 (Space)」">回零待接管</button>
+        <button type="button" id="sharpa-btn-demo-home-stop" class="sharpa-btn-demo-home" hidden title="仅在演示暂停保位时可用：平滑同步将 WujiHand2 与 MotorHand 双端回零（约 1.8s）后安全关闭演示">同步回零并关闭</button>
       </div>
       <span id="sharpa-status-text" class="status-pill">正在连接…</span>
     </div>

@@ -345,8 +345,8 @@ class G4Gateway16DofPtyTest(unittest.TestCase):
         saved_zero = [47.8, -47.9, -15.4, -35.5, -38.1, 2.3, -34.0, -35.0,
                       -30.1, -38.5, -34.1, 53.1, 53.9, -57.4, -54.3, -59.1]
         expected_k = [-1, 2, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, -1, 0, 0, 0]
-        true_model_deg = [5.0, 22.0, 10.0, 64.0, 15.0, 40.0, 10.0, 52.0,
-                          12.0, 40.0, 10.0, 32.0, 0.5, 0.2, 0.1, -1.0]
+        true_model_deg = [5.0, 22.0, 10.0, 64.0, 15.0, 0.0, 10.0, 52.0,
+                          12.0, 0.0, 10.0, 32.0, 0.5, 0.2, 0.1, -1.0]
         angles_deg = {}
         for i, m in enumerate(mp.motors):
             ratio = m.sign * m.scale
@@ -486,21 +486,24 @@ class G4Gateway16DofPtyTest(unittest.TestCase):
                     self.assertEqual(batch_smooth[-1]["zero_unwrap_steps"][5], 0, "J06 正常深握不应误触发 120° 解卷绕")
                     self.assertEqual(batch_smooth[-1]["zero_unwrap_steps"][7], 0, "J08 正常深握不应误触发 120° 解卷绕")
 
-                    # 验证区间外 ±120° 零漏检自愈：即使分两步各跳 60° 避开单拍 85° 检测，J08/J10 也能自愈
+                    # 验证区间外 ±120° 零漏检自愈：即使分两步各跳 60° 避开单拍 85° 检测，
+                    # J08（130° 行程，正向跳 +120° 落到 -120° 行程外）与 J12（90° 行程，负向跳 -120° 落到 +120° 行程外）均能自愈
                     with fake._lock:
-                        fake.angles_deg[8] -= 60.0
+                        fake.angles_deg[8] += 60.0
+                        fake.angles_deg[12] -= 60.0
                     time.sleep(0.06)
                     with fake._lock:
-                        fake.angles_deg[8] -= 60.0  # 总跳变 -120°，现处于合法行程外
+                        fake.angles_deg[8] += 60.0   # 总跳变 +120°，enc=-120° 处于 [0°, 130°] 行程外
+                        fake.angles_deg[12] -= 60.0  # 总跳变 -120°，enc=+120° 处于 [0°, 90°] 行程外
                     deadline_heal = time.monotonic() + 1.5
                     healed = False
                     while time.monotonic() < deadline_heal:
                         batch = loop.samples(0, True)
-                        if batch and batch[-1]["zero_unwrap_steps"][7] == -1:
+                        if batch and batch[-1]["zero_unwrap_steps"][7] == 1 and batch[-1]["zero_unwrap_steps"][11] == -1:
                             healed = True
                             break
                         time.sleep(0.02)
-                    self.assertTrue(healed, "J08 区间外 -120° 卡死未能触发区间外自愈")
+                    self.assertTrue(healed, "J08(+120°)/J12(-120°) 区间外卡死未能触发区间外自愈")
 
                     # 验证伺服回零期间二次停止（disarm）立即急停中断
                     with fake._lock:

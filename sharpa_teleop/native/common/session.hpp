@@ -58,6 +58,8 @@ public:
     HandState<N> read_hand_state();
     void enable();
     ControlTick<N, G> step_inference(const JointArray<N>&, std::uint64_t source_ns);
+    ControlTick<N, G> step_direct_positions(const JointArray<N>& hand_target, const GloveVec<G>& glove_target,
+                                            std::uint64_t source_ns);
     ControlTick<N, G> step_takeover();
     void request_takeover(bool);
     void stop();

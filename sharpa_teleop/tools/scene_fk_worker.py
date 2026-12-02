@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""导出 MotorHand (12-DOF VE40 / 16-DOF) + 灵巧手 (Sharpa WaveSE / WujiHand2) 并排 GLB，并以低延迟通过 stdio 提供实时 FK 姿态。"""
+"""导出 MotorHand (12-DOF VE40 / 16-DOF) + WujiHand2 并排 GLB，并以低延迟通过 stdio 提供实时 FK 姿态。"""
 from __future__ import annotations
 
 import argparse
@@ -226,22 +226,10 @@ def _style_material(
     gname: str,
     matname: str = "",
 ) -> tuple[float, float, float, float, float, float]:
-    """按灵巧手部件类别与官方材质名补全 PBR 配色与金属/粗糙度（Sharpa WaveSE 与 WujiHand 2.2）。"""
+    """按 WujiHand 2.2 部件类别与官方材质名补全 PBR 配色与金属/粗糙度。"""
     r, g, b, a = [float(x) for x in rgba]
     low = f"{bname} {gname}".lower()
     mlow = matname.lower()
-    if bname.startswith("sharpa_"):
-        if "elastomer" in low or "pad" in low:
-            # WaveSE 触觉硅胶指腹：哑光深炭灰弹性体硅胶（告别原 URDF 调试绿与青蓝偏色）
-            return (0.16, 0.17, 0.19, 1.0, 0.02, 0.88)
-        if "_vl" in low:
-            # 22-DOF 关节铰链座：深钛灰阳极金属，与哑光黑外壳形成清晰机械层次
-            return (0.18, 0.20, 0.23, 1.0, 0.85, 0.30)
-        if "c_mc" in low or "_mc" in low:
-            # WaveSE 掌心与掌骨主壳：曜石哑光黑（带柔和倒角微反光，暗背景仍清晰可读）
-            return (0.055, 0.060, 0.068, 1.0, 0.18, 0.62)
-        # WaveSE 指节外壳（PP / MP / DP）：哑光炭黑工程外壳
-        return (0.072, 0.078, 0.088, 1.0, 0.22, 0.54)
     if bname.startswith("wuji_"):
         if "soft_rubber" in mlow or low.endswith("_cover") or "_cover " in low:
             # Wuji Hand 2.2 掌心/指腹软垫（线性 RGB）：哑光炭黑硅胶弹性体，贴合真实软垫质感且缝隙轮廓清晰
@@ -493,45 +481,33 @@ def _extract_mujoco_body_primitives(
 
 
 def _load_dexterous_hand_spec(robot: str, hand: str):
-    """按灵巧手类型加载 MuJoCo MjSpec，并将其统一旋转平移到与 MotorHand 并排对齐的竖直坐标系。"""
-    if robot == "wuji":
-        cover_xml = SHARPA_ROOT / "assets/wuji-hand2/body/mjcf" / f"{hand}_with_cover.xml"
-        xml_path = cover_xml if cover_xml.is_file() else (SHARPA_ROOT / "assets/wuji-hand2/body/mjcf" / f"{hand}.xml")
-        prefix = "wuji_"
-        hand_spec = mujoco.MjSpec.from_file(str(xml_path))
-        orig = hand_spec.compile()
-        orig_data = mujoco.MjData(orig)
-        mujoco.mj_forward(orig, orig_data)
-        # WujiHand2 MJCF 局部坐标：手指朝 -Z，大拇指在 +X，右手掌心曲屈朝 +Y（左手朝 -Y）。
-        # 旋转后与 Sharpa 世界系完全一致：指尖朝 +Z，掌心曲屈朝 +X，右手大拇指朝 +Y（左手朝 -Y）。
-        if hand == "left":
-            rot = np.array([[0.0, -1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, -1.0]], dtype=float)
-            local_ball = np.array([0.0, -0.055, -0.105], dtype=float)
-            wrist_name = "l_wrist"
-        else:
-            rot = np.array([[0.0, 1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, -1.0]], dtype=float)
-            local_ball = np.array([0.0, 0.055, -0.105], dtype=float)
-            wrist_name = "r_wrist"
-        hand_quat = np.empty(4, dtype=float)
-        mujoco.mju_mat2Quat(hand_quat, rot.ravel())
-        wrist_id = orig.body(wrist_name).id
-        hand_pos = np.array([0.0, 0.15, 0.10], dtype=float) - rot @ orig_data.xpos[wrist_id]
-        object_pos = (hand_pos + rot @ local_ball).tolist()
-        object_radius = 0.032
-        return hand_spec, orig, prefix, hand_pos, hand_quat.tolist(), object_pos, object_radius
-
-    xml_path = SHARPA_ROOT / "assets/sharpa-hand" / f"{hand}.xml"
-    prefix = "sharpa_"
+    """加载 WujiHand2 MuJoCo MjSpec，并将其统一旋转平移到与 MotorHand 并排对齐的竖直坐标系。"""
+    if robot != "wuji":
+        raise ValueError(f"不支持的灵巧手型号: {robot}（当前仅支持 wuji）")
+    cover_xml = SHARPA_ROOT / "assets/wuji-hand2/body/mjcf" / f"{hand}_with_cover.xml"
+    xml_path = cover_xml if cover_xml.is_file() else (SHARPA_ROOT / "assets/wuji-hand2/body/mjcf" / f"{hand}.xml")
+    prefix = "wuji_"
     hand_spec = mujoco.MjSpec.from_file(str(xml_path))
     orig = hand_spec.compile()
     orig_data = mujoco.MjData(orig)
     mujoco.mj_forward(orig, orig_data)
-    palm_id = orig.body(f"{hand}_hand_C_MC").id
-    hand_pos = np.array([0.0, 0.15, 0.12], dtype=float) - orig_data.xpos[palm_id]
-    hand_quat = [1.0, 0.0, 0.0, 0.0]
-    object_pos = (hand_pos + np.array([0.065, 0.0, 0.14], dtype=float)).tolist()
-    object_radius = 0.035
-    return hand_spec, orig, prefix, hand_pos, hand_quat, object_pos, object_radius
+    # WujiHand2 MJCF 局部坐标：手指朝 -Z，大拇指在 +X，右手掌心曲屈朝 +Y（左手朝 -Y）。
+    # 旋转至统一世界系：指尖朝 +Z，掌心曲屈朝 +X，右手大拇指朝 +Y（左手朝 -Y）。
+    if hand == "left":
+        rot = np.array([[0.0, -1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, -1.0]], dtype=float)
+        local_ball = np.array([0.0, -0.055, -0.105], dtype=float)
+        wrist_name = "l_wrist"
+    else:
+        rot = np.array([[0.0, 1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, -1.0]], dtype=float)
+        local_ball = np.array([0.0, 0.055, -0.105], dtype=float)
+        wrist_name = "r_wrist"
+    hand_quat = np.empty(4, dtype=float)
+    mujoco.mju_mat2Quat(hand_quat, rot.ravel())
+    wrist_id = orig.body(wrist_name).id
+    hand_pos = np.array([0.0, 0.15, 0.10], dtype=float) - rot @ orig_data.xpos[wrist_id]
+    object_pos = (hand_pos + rot @ local_ball).tolist()
+    object_radius = 0.032
+    return hand_spec, orig, prefix, hand_pos, hand_quat.tolist(), object_pos, object_radius
 
 
 def _index_dexterous_joints(model, orig, prefix: str) -> tuple[dict[str, int], np.ndarray]:
@@ -575,9 +551,9 @@ def _mujoco_body_poses(model, data, body_ids: list[int]) -> dict[str, list[float
 
 
 class CombinedScene12:
-    """12-DOF MotorHand (VE40/VE33 MuJoCo 闭链) + 灵巧手 (Sharpa WaveSE / WujiHand2) 并排场景。"""
+    """12-DOF MotorHand (VE40/VE33 MuJoCo 闭链) + WujiHand2 并排场景。"""
 
-    def __init__(self, hand: str, glb_out: Path, robot: str = "sharpa"):
+    def __init__(self, hand: str, glb_out: Path, robot: str = "wuji"):
         side = "L" if hand == "left" else "R"
         ve40_dir = ROOT / "assets/hand_motor_ve40" / f"hand_motor_ve40_{side}"
         ve40_targets = SHARPA_ROOT / "assets/hand_motor_ve40" / f"hand_motor_ve40_{side}" / "config/retarget_targets.json"
@@ -644,9 +620,9 @@ class CombinedScene12:
 
 
 class CombinedScene16:
-    """16-DOF MotorHand (Pinocchio 80-树关节 + STL) + 灵巧手 (Sharpa WaveSE / WujiHand2) 并排场景。"""
+    """16-DOF MotorHand (Pinocchio 80-树关节 + STL) + WujiHand2 并排场景。"""
 
-    def __init__(self, hand: str, glb_out: Path, robot: str = "sharpa"):
+    def __init__(self, hand: str, glb_out: Path, robot: str = "wuji"):
         import pinocchio as pin
         self._pin = pin
 
@@ -726,7 +702,7 @@ class CombinedScene16:
                 glove_prims.append((bname, prims))
                 self.glove_frames.append((bname, int(self.pin_model.getFrameId(lname))))
 
-        # 灵巧手 (MuJoCo: Sharpa WaveSE / WujiHand2)
+        # WujiHand2 (MuJoCo)
         hand_spec, orig, prefix, hand_pos, hand_quat, object_pos, object_radius = _load_dexterous_hand_spec(robot, hand)
 
         spec = mujoco.MjSpec.from_string("<mujoco><worldbody/></mujoco>")
@@ -786,7 +762,7 @@ class CombinedScene16:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--robot", choices=("sharpa", "wuji"), default="sharpa")
+    parser.add_argument("--robot", choices=("wuji",), default="wuji")
     parser.add_argument("--hand", choices=("right", "left"), default="right")
     parser.add_argument("--glove-model", choices=("12dof", "16dof"), default="12dof")
     parser.add_argument("--glb-out", type=Path, required=True)

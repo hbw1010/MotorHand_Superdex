@@ -217,6 +217,4 @@ CommonDriverImpedancePlan<N, G> CommonDriverImpedancePlanner<N, G>::step(const J
 }
 template class CommonDriverImpedancePlanner<20, 12>;
 template class CommonDriverImpedancePlanner<20, 16>;
-template class CommonDriverImpedancePlanner<22, 12>;
-template class CommonDriverImpedancePlanner<22, 16>;
 } // namespace motorhand::native
