@@ -1,0 +1,200 @@
+{
+  "cases": [
+    {
+      "joint": "thumb_cmc_flex_motor_joint",
+      "steps": 124,
+      "range_rad": [
+        -0.6,
+        0.6
+      ],
+      "max_gap_m": 8.333897564733124e-17,
+      "max_passive_step_rad": 0.0,
+      "min_signed_branch_sine": 0.4230556054635525,
+      "return_drift_rad": 0.0
+    },
+    {
+      "joint": "thumb_cmc_abd_motor_joint",
+      "steps": 124,
+      "range_rad": [
+        -0.6,
+        0.6
+      ],
+      "max_gap_m": 8.333897564733124e-17,
+      "max_passive_step_rad": 0.0,
+      "min_signed_branch_sine": 0.4230556054635525,
+      "return_drift_rad": 0.0
+    },
+    {
+      "joint": "thumb_mcp_motor_joint",
+      "steps": 124,
+      "range_rad": [
+        -0.6,
+        0.6
+      ],
+      "max_gap_m": 1.1244553092215743e-10,
+      "max_passive_step_rad": 0.020001322989179893,
+      "min_signed_branch_sine": 0.004189303927118935,
+      "return_drift_rad": 4.347107500120436e-11
+    },
+    {
+      "joint": "thumb_ip_motor_joint",
+      "steps": 124,
+      "range_rad": [
+        -0.6,
+        0.6
+      ],
+      "max_gap_m": 4.478554575916119e-11,
+      "max_passive_step_rad": 0.016709576546553084,
+      "min_signed_branch_sine": 0.4230556054635525,
+      "return_drift_rad": 1.3548632205402286e-09
+    },
+    {
+      "joint": "index_mcp_motor_joint",
+      "steps": 124,
+      "range_rad": [
+        -0.6,
+        0.6
+      ],
+      "max_gap_m": 1.1244552306048903e-10,
+      "max_passive_step_rad": 0.020001322989525505,
+      "min_signed_branch_sine": 0.004189303927234397,
+      "return_drift_rad": 4.346717299231394e-11
+    },
+    {
+      "joint": "index_pip_dip_motor_joint",
+      "steps": 124,
+      "range_rad": [
+        -0.6,
+        0.6
+      ],
+      "max_gap_m": 5.2848412320061626e-11,
+      "max_passive_step_rad": 0.021222274182779388,
+      "min_signed_branch_sine": 0.4230556054635525,
+      "return_drift_rad": 1.1155225653589778e-09
+    },
+    {
+      "joint": "middle_mcp_motor_joint",
+      "steps": 124,
+      "range_rad": [
+        -0.6,
+        0.6
+      ],
+      "max_gap_m": 1.1244555081254686e-10,
+      "max_passive_step_rad": 0.020001322986193615,
+      "min_signed_branch_sine": 0.004189303925168956,
+      "return_drift_rad": 4.3465082382862974e-11
+    },
+    {
+      "joint": "middle_pip_dip_motor_joint",
+      "steps": 124,
+      "range_rad": [
+        -0.6,
+        0.6
+      ],
+      "max_gap_m": 5.989185042361135e-11,
+      "max_passive_step_rad": 0.021530796263819763,
+      "min_signed_branch_sine": 0.4230556054635525,
+      "return_drift_rad": 9.77593214482298e-10
+    },
+    {
+      "joint": "ring_mcp_motor_joint",
+      "steps": 124,
+      "range_rad": [
+        -0.6,
+        0.6
+      ],
+      "max_gap_m": 1.124455228395546e-10,
+      "max_passive_step_rad": 0.020001322986055392,
+      "min_signed_branch_sine": 0.004189303924463194,
+      "return_drift_rad": 4.346757343222195e-11
+    },
+    {
+      "joint": "ring_pip_dip_motor_joint",
+      "steps": 124,
+      "range_rad": [
+        -0.6,
+        0.6
+      ],
+      "max_gap_m": 5.989116177702203e-11,
+      "max_passive_step_rad": 0.02122939747459096,
+      "min_signed_branch_sine": 0.4230556054635525,
+      "return_drift_rad": 9.776262427770238e-10
+    },
+    {
+      "joint": "pinky_mcp_motor_joint",
+      "steps": 124,
+      "range_rad": [
+        -0.6,
+        0.6
+      ],
+      "max_gap_m": 1.1244553671558372e-10,
+      "max_passive_step_rad": 0.020001322997277637,
+      "min_signed_branch_sine": 0.0041893039298623825,
+      "return_drift_rad": 4.3467580779385734e-11
+    },
+    {
+      "joint": "pinky_pip_dip_motor_joint",
+      "steps": 62,
+      "range_rad": [
+        0,
+        0.6
+      ],
+      "max_gap_m": 2.4872740031640724e-11,
+      "max_passive_step_rad": 0.04355886146908555,
+      "min_signed_branch_sine": 0.4230556054635525,
+      "return_drift_rad": 7.502794356711943e-11
+    },
+    {
+      "joint": "index_mcp_abd_motor_joint",
+      "steps": 124,
+      "range_rad": [
+        -0.6,
+        0.6
+      ],
+      "max_gap_m": 2.0248361048964286e-11,
+      "max_passive_step_rad": 0.037254846909732575,
+      "min_signed_branch_sine": 0.37034232471305206,
+      "return_drift_rad": 8.616240181038855e-15
+    },
+    {
+      "joint": "middle_mcp_abd_motor_joint",
+      "steps": 124,
+      "range_rad": [
+        -0.6,
+        0.6
+      ],
+      "max_gap_m": 2.0248333256964063e-11,
+      "max_passive_step_rad": 0.03725484690973557,
+      "min_signed_branch_sine": 0.3703423247130517,
+      "return_drift_rad": 2.2110892350786936e-15
+    },
+    {
+      "joint": "ring_mcp_abd_motor_joint",
+      "steps": 124,
+      "range_rad": [
+        -0.6,
+        0.6
+      ],
+      "max_gap_m": 2.0248347152962775e-11,
+      "max_passive_step_rad": 0.03725484690973402,
+      "min_signed_branch_sine": 0.3703423247130504,
+      "return_drift_rad": 3.3615547595773823e-15
+    },
+    {
+      "joint": "pinky_mcp_abd_motor_joint",
+      "steps": 124,
+      "range_rad": [
+        -0.6,
+        0.6
+      ],
+      "max_gap_m": 2.023759239113711e-11,
+      "max_passive_step_rad": 0.037256855850180126,
+      "min_signed_branch_sine": 0.37036320986775606,
+      "return_drift_rad": 3.633497628350414e-15
+    }
+  ],
+  "max_gap_m": 1.1244555081254686e-10,
+  "max_passive_step_rad": 0.04355886146908555,
+  "max_return_drift_rad": 1.3548632205402286e-09,
+  "combined_16_motor_steps": 42
+}

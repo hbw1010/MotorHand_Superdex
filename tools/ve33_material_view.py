@@ -5,16 +5,53 @@ from xml.etree import ElementTree
 import numpy as np
 from scipy.spatial.transform import Rotation
 import vtk
+from vtk.util.numpy_support import numpy_to_vtkIdTypeArray, vtk_to_numpy
 
 from motorhand.materials import (
+    LOGO_WHITE,
     classify_motorhand_part,
     load_cad_components,
     motorhand_material_spec,
+    shell_logo_face_mask,
 )
 
 
 def is_metal(component):
     return classify_motorhand_part(component) != "nylon_black"
+
+
+def _subset_polydata(points, faces_subset):
+    poly = vtk.vtkPolyData()
+    poly.SetPoints(points)
+    cells = vtk.vtkCellArray()
+    arr = np.empty((len(faces_subset), 4), dtype=np.int64)
+    arr[:, 0] = 3
+    arr[:, 1:] = faces_subset
+    cells.SetCells(len(faces_subset), numpy_to_vtkIdTypeArray(arr.ravel(), deep=True))
+    poly.SetPolys(cells)
+    cleaner = vtk.vtkCleanPolyData()
+    cleaner.SetInputData(poly)
+    cleaner.PointMergingOff()
+    cleaner.Update()
+    return cleaner.GetOutput()
+
+
+def _make_pbr_actor(poly_data, mat_spec, matrix):
+    normals = vtk.vtkPolyDataNormals()
+    normals.SetInputData(poly_data)
+    normals.SetFeatureAngle(50)
+    mapper = vtk.vtkPolyDataMapper()
+    mapper.SetInputConnection(normals.GetOutputPort())
+    part = vtk.vtkActor()
+    part.SetMapper(mapper)
+    material = part.GetProperty()
+    material.SetInterpolationToPBR()
+    r, g, b, _a, metallic, roughness = mat_spec
+    material.SetColor(r, g, b)
+    material.SetMetallic(metallic)
+    material.SetRoughness(roughness)
+    part.SetUserMatrix(matrix)
+    return part
 
 
 class MaterialView:
@@ -63,23 +100,14 @@ class MaterialView:
                 path = directory / mesh.attrib["filename"]
                 reader = vtk.vtkSTLReader()
                 reader.SetFileName(str(path))
-                normals = vtk.vtkPolyDataNormals()
-                normals.SetInputConnection(reader.GetOutputPort())
-                normals.SetFeatureAngle(50)
-                mapper = vtk.vtkPolyDataMapper()
-                mapper.SetInputConnection(normals.GetOutputPort())
-                part = vtk.vtkActor()
-                part.SetMapper(mapper)
-                material = part.GetProperty()
-                material.SetInterpolationToPBR()
-                r, g, b, _a, metallic, roughness = motorhand_material_spec(
-                    by_mesh.get(path.name),
+                reader.Update()
+                raw_poly = reader.GetOutput()
+                comp = by_mesh.get(path.name)
+                mat_spec = motorhand_material_spec(
+                    comp,
                     link_name=lname,
                     has_explicit_motor_parts=has_explicit_motors,
                 )
-                material.SetColor(r, g, b)
-                material.SetMetallic(metallic)
-                material.SetRoughness(roughness)
                 transform = np.eye(4)
                 origin = visual.find("origin")
                 if origin is not None:
@@ -89,8 +117,17 @@ class MaterialView:
                 transform[:3, :3] *= np.fromstring(mesh.get("scale", "1 1 1"), sep=" ")
                 matrix = vtk.vtkMatrix4x4()
                 matrix.DeepCopy(transform.ravel())
-                part.SetUserMatrix(matrix)
-                group.AddPart(part)
+                pts_data = raw_poly.GetPoints()
+                raw_verts = vtk_to_numpy(pts_data.GetData()) if pts_data is not None else np.zeros((0, 3))
+                raw_faces = vtk_to_numpy(raw_poly.GetPolys().GetConnectivityArray()).reshape(-1, 3) if raw_poly.GetNumberOfPolys() else np.zeros((0, 3), dtype=np.int64)
+                logo_mask = shell_logo_face_mask(raw_verts, raw_faces, comp)
+                if logo_mask is not None and not logo_mask.all():
+                    body_poly = _subset_polydata(pts_data, raw_faces[~logo_mask])
+                    logo_poly = _subset_polydata(pts_data, raw_faces[logo_mask])
+                    group.AddPart(_make_pbr_actor(body_poly, mat_spec, matrix))
+                    group.AddPart(_make_pbr_actor(logo_poly, LOGO_WHITE, matrix))
+                else:
+                    group.AddPart(_make_pbr_actor(raw_poly, mat_spec, matrix))
         self.groups = groups
         self.matrices = []
         for name in link_names:

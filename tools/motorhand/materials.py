@@ -11,10 +11,13 @@ import json
 from pathlib import Path, PureWindowsPath
 from typing import Any
 
+import numpy as np
+
 # (r, g, b, alpha, metallic, roughness) —— 线性 RGB，VTK 与 glTF 2.0 PBR 共用
 MOTOR_SILVER_METAL: tuple[float, float, float, float, float, float] = (0.83, 0.85, 0.88, 1.0, 0.96, 0.30)
 LINKAGE_BLACK_METAL: tuple[float, float, float, float, float, float] = (0.14, 0.155, 0.175, 1.0, 0.88, 0.32)
 NYLON_BLACK: tuple[float, float, float, float, float, float] = (0.018, 0.021, 0.025, 1.0, 0.0, 0.84)
+LOGO_WHITE: tuple[float, float, float, float, float, float] = (0.94, 0.95, 0.96, 1.0, 0.0, 0.48)
 
 _MOTOR_PART_NAMES = frozenset({
     "指节3-模型",
@@ -101,3 +104,29 @@ def motorhand_material_spec(
     if kind == "linkage_black_metal":
         return LINKAGE_BLACK_METAL
     return NYLON_BLACK
+
+
+def shell_logo_face_mask(
+    vertices: np.ndarray,
+    faces: np.ndarray,
+    component: dict[str, Any] | None,
+) -> np.ndarray | None:
+    """识别手背顶板（手背顶板.SLDPRT）上 0.5 mm 阴刻 Logo 与字母的三角面掩码。
+
+    须在原始 STL 局部坐标系下调用：顶板外表面 y ≈ 0，阴刻底面 y ≈ -0.5 mm（法向 +Y），
+    阴刻侧壁竖直跨越 y ∈ [-0.5, 0] mm。若非手背顶板或无阴刻面则返回 None。
+    """
+    part = PureWindowsPath(str((component or {}).get("source_part") or "")).stem
+    if part != "手背顶板" or len(faces) == 0:
+        return None
+    tri = np.asarray(vertices, dtype=np.float64)[np.asarray(faces, dtype=np.int64)]
+    v0, v1, v2 = tri[:, 0], tri[:, 1], tri[:, 2]
+    cross = np.cross(v1 - v0, v2 - v0)
+    norm = np.linalg.norm(cross, axis=1)
+    ny = np.divide(cross[:, 1], norm, out=np.zeros(len(faces), dtype=np.float64), where=norm > 1e-12)
+    y_min = tri[:, :, 1].min(axis=1)
+    y_max = tri[:, :, 1].max(axis=1)
+    floor = (ny > 0.99) & (np.abs(y_min + 0.0005) < 5e-5) & (np.abs(y_max + 0.0005) < 5e-5)
+    wall = (y_min >= -0.00055) & (y_max <= 5e-5) & (np.abs(ny) < 0.2)
+    mask = floor | wall
+    return mask if bool(mask.any()) else None

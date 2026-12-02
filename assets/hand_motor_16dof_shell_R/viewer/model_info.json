@@ -1,0 +1,8 @@
+{
+  "side": "R",
+  "model": "16DOF shell 2026-12-02",
+  "actuators": 16,
+  "coordinate_reference": "V1.4",
+  "zero": "2026-12-02T12:53:43.336237+08:00",
+  "revision": "2026-12-02-shell"
+}

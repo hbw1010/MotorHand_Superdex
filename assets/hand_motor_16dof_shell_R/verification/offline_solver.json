@@ -1,0 +1,12 @@
+{
+  "steps": 665,
+  "maxGap": 0.000009947700086868627,
+  "maxUncommandedActiveDrift": 0,
+  "invalidCommandsTransactional": true,
+  "resetExact": true,
+  "engine": {
+    "repository": "https://github.com/OpenLegged/URDF-Studio",
+    "commit": "23b96e2f3d5b1b68ad9629925d4479e9847d35a5",
+    "three": "0.181.2"
+  }
+}

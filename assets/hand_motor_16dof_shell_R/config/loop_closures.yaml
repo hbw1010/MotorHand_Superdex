@@ -1,0 +1,570 @@
+closures:
+- link_a: middle_mcp_connecting_rod_1
+  link_b: middle_mcp_connecting_rod_3
+  point:
+  - 0.0890918830920212
+  - -0.009999999999999882
+  - 0.030591883092052446
+  axis:
+  - 1.7140916168157132e-16
+  - 1.0
+  - -2.915461592208908e-16
+  cad_parts:
+  - 中指电机外骨骼-1/测试-关节1-1-1
+  - 中指电机外骨骼-1/测试-关节1-3-1
+- link_a: middle_mcp_connecting_rod_2
+  link_b: middle_mcp_connecting_rod_3
+  point:
+  - 0.08484924240490548
+  - 0.0015000000000001447
+  - 0.02634924240492955
+  axis:
+  - -1.7540524925347725e-16
+  - 1.0
+  - -9.868438928375938e-17
+  cad_parts:
+  - 中指电机外骨骼-1/测试-关节1-2-1
+  - 中指电机外骨骼-1/测试-关节1-3-1
+- link_a: middle_mcp_connecting_rod_4
+  link_b: middle_mount_link
+  point:
+  - 0.06999999999999999
+  - 0.001499999999999999
+  - 0.017499999999999998
+  axis:
+  - -2.2204460492503136e-16
+  - 1.0
+  - 2.2204460492503126e-16
+  cad_parts:
+  - 中指电机外骨骼-1/测试-关节1-4-1
+  - 中指电机外骨骼-1/指根-1
+- link_a: middle_mcp_link
+  link_b: middle_pip_link
+  point:
+  - 0.11799999999998587
+  - 0.009900000000000013
+  - -0.009499999999999573
+  axis:
+  - -2.220446049250313e-16
+  - 1.0
+  - 8.165538900609035e-17
+  cad_parts:
+  - 中指电机外骨骼-1/中指联动机构-1/联动机构-外骨骼第一指关节-1
+  - 中指电机外骨骼-1/中指联动机构-1/联动机构-外骨骼第二指关节-1
+- link_a: middle_dip_connecting_rod_1
+  link_b: middle_pip_link
+  point:
+  - 0.14738999999998537
+  - -0.011299999999999996
+  - 0.026000000000000856
+  axis:
+  - -8.237089418609428e-17
+  - 1.0
+  - -3.8247304996014875e-17
+  cad_parts:
+  - 中指电机外骨骼-1/中指联动机构-1/第三指节联动连杆-1
+  - 中指电机外骨骼-1/中指联动机构-1/联动机构-外骨骼第二指关节-1
+- link_a: middle_pip_link
+  link_b: middle_dip_link
+  point:
+  - 0.1469999999999859
+  - 0.009000000000000013
+  - -0.009499999999999143
+  axis:
+  - -2.2204423956156428e-16
+  - 1.0
+  - 1.9267769146860596e-16
+  cad_parts:
+  - 中指电机外骨骼-1/中指联动机构-1/联动机构-外骨骼第二指关节-1
+  - 中指电机外骨骼-1/中指联动机构-1/联动机构-外骨骼第三指关节-1
+- link_a: index_mcp_connecting_rod_1
+  link_b: index_mcp_connecting_rod_3
+  point:
+  - 0.08409188309203691
+  - 0.01400000000000004
+  - 0.03059188309203665
+  axis:
+  - 2.8444218890259473e-16
+  - 1.0
+  - -1.5018634069709777e-15
+  cad_parts:
+  - 食指电机外骨骼-1/测试-关节1-1-1
+  - 食指电机外骨骼-1/测试-关节1-3-1
+- link_a: index_mcp_connecting_rod_2
+  link_b: index_mcp_connecting_rod_3
+  point:
+  - 0.07984924240491796
+  - 0.025499999999999988
+  - 0.026349242404916977
+  axis:
+  - -1.6128410138712235e-16
+  - 1.0
+  - -2.0970858336090413e-15
+  cad_parts:
+  - 食指电机外骨骼-1/测试-关节1-2-1
+  - 食指电机外骨骼-1/测试-关节1-3-1
+- link_a: index_mcp_connecting_rod_4
+  link_b: index_mount_link
+  point:
+  - 0.065
+  - 0.025500000000000023
+  - 0.017499999999999974
+  axis:
+  - -1.6607839462249354e-16
+  - 1.0
+  - -1.2530774207601903e-15
+  cad_parts:
+  - 食指电机外骨骼-1/测试-关节1-4-1
+  - 食指电机外骨骼-1/指根-1
+- link_a: index_mcp_link
+  link_b: index_pip_link
+  point:
+  - 0.10900000000000057
+  - 0.03339999999999998
+  - -0.009499999999999797
+  axis:
+  - 0.0
+  - 1.0
+  - -1.8289522594886898e-15
+  cad_parts:
+  - 食指电机外骨骼-1/食指联动机构-1/联动机构-外骨骼第一指关节-1
+  - 食指电机外骨骼-1/食指联动机构-1/联动机构-外骨骼第二指关节-1
+- link_a: index_dip_connecting_rod_1
+  link_b: index_pip_link
+  point:
+  - 0.13806000000000004
+  - 0.013200000000000052
+  - 0.026624000000000633
+  axis:
+  - -2.029455966307667e-16
+  - 1.0
+  - -1.8673286931643563e-15
+  cad_parts:
+  - 食指电机外骨骼-1/食指联动机构-1/第三指节联动连杆-1
+  - 食指电机外骨骼-1/食指联动机构-1/联动机构-外骨骼第二指关节-1
+- link_a: index_pip_link
+  link_b: index_dip_link
+  point:
+  - 0.13400000000000056
+  - 0.03249999999999999
+  - -0.009499999999999448
+  axis:
+  - -4.744164575817853e-21
+  - 1.0
+  - -1.828965812015846e-15
+  cad_parts:
+  - 食指电机外骨骼-1/食指联动机构-1/联动机构-外骨骼第二指关节-1
+  - 食指电机外骨骼-1/食指联动机构-1/联动机构-外骨骼第三指关节-1
+- link_a: ring_mcp_connecting_rod_1
+  link_b: ring_mcp_connecting_rod_3
+  point:
+  - 0.08409188309200832
+  - -0.03399999999999989
+  - 0.030591883092065335
+  axis:
+  - -5.063544324346013e-17
+  - 1.0
+  - 1.5254305062917167e-16
+  cad_parts:
+  - 无名指电机外骨骼-1/测试-关节1-1-1
+  - 无名指电机外骨骼-1/测试-关节1-3-1
+- link_a: ring_mcp_connecting_rod_2
+  link_b: ring_mcp_connecting_rod_3
+  point:
+  - 0.07984924240489538
+  - -0.022500000000000204
+  - 0.026349242404939625
+  axis:
+  - -7.776489849238619e-17
+  - 1.0
+  - -5.427735991338219e-16
+  cad_parts:
+  - 无名指电机外骨骼-1/测试-关节1-2-1
+  - 无名指电机外骨骼-1/测试-关节1-3-1
+- link_a: ring_mcp_connecting_rod_4
+  link_b: ring_mount_link
+  point:
+  - 0.065
+  - -0.022499999999999992
+  - 0.0175
+  axis:
+  - -2.2204460492503128e-16
+  - 1.0
+  - 1.1102230246251568e-16
+  cad_parts:
+  - 无名指电机外骨骼-1/测试-关节1-4-1
+  - 无名指电机外骨骼-1/指根-1
+- link_a: ring_mcp_link
+  link_b: ring_pip_link
+  point:
+  - 0.10899999999999355
+  - -0.014599999999999986
+  - -0.00949999999995035
+  axis:
+  - -2.220446049250313e-16
+  - 1.0
+  - -2.8183139496554476e-16
+  cad_parts:
+  - 无名指电机外骨骼-1/无名指联动机构-1/联动机构-外骨骼第一指关节-1
+  - 无名指电机外骨骼-1/无名指联动机构-1/联动机构-外骨骼第二指关节-1
+- link_a: ring_dip_connecting_rod_1
+  link_b: ring_pip_link
+  point:
+  - 0.13842999999995378
+  - -0.034799999999999984
+  - 0.02624000000008279
+  axis:
+  - -1.110271185621209e-16
+  - 1.0
+  - -2.429153493507282e-16
+  cad_parts:
+  - 无名指电机外骨骼-1/无名指联动机构-1/第三指节联动连杆-1
+  - 无名指电机外骨骼-1/无名指联动机构-1/联动机构-外骨骼第二指关节-1
+- link_a: ring_pip_link
+  link_b: ring_dip_link
+  point:
+  - 0.1359999999999941
+  - -0.015499999999999986
+  - -0.009499999999919942
+  axis:
+  - 2.631802119336583e-16
+  - 1.0
+  - -1.3680888687960944e-16
+  cad_parts:
+  - 无名指电机外骨骼-1/无名指联动机构-1/联动机构-外骨骼第二指关节-1
+  - 无名指电机外骨骼-1/无名指联动机构-1/联动机构-外骨骼第三指关节-1
+- link_a: pinky_mcp_connecting_rod_1
+  link_b: pinky_mcp_connecting_rod_3
+  point:
+  - 0.07879188309203136
+  - -0.05634
+  - 0.025031883092042264
+  axis:
+  - 1.714091616815712e-16
+  - 1.0
+  - 4.1520748166656005e-17
+  cad_parts:
+  - 小拇指电机外骨骼-2/测试-关节1-1-1
+  - 小拇指电机外骨骼-2/测试-关节1-3-1
+- link_a: pinky_mcp_connecting_rod_2
+  link_b: pinky_mcp_connecting_rod_3
+  point:
+  - 0.07454924240491331
+  - -0.04483999999999996
+  - 0.020789242404921693
+  axis:
+  - 1.0873426697012446e-16
+  - 1.0
+  - -9.868438928375936e-17
+  cad_parts:
+  - 小拇指电机外骨骼-2/测试-关节1-2-1
+  - 小拇指电机外骨骼-2/测试-关节1-3-1
+- link_a: pinky_mcp_connecting_rod_4
+  link_b: pinky_mount_link
+  point:
+  - 0.0597
+  - -0.04484
+  - 0.01194
+  axis:
+  - -2.220446049250313e-16
+  - 1.0
+  - 4.440892098500626e-16
+  cad_parts:
+  - 小拇指电机外骨骼-2/测试-关节1-4-1
+  - 小拇指电机外骨骼-2/指根-1
+- link_a: pinky_mcp_link
+  link_b: pinky_pip_link
+  point:
+  - 0.09169999999999519
+  - -0.03794
+  - -0.01505999999999952
+  axis:
+  - 0.0
+  - 1.0
+  - 9.36302896167373e-17
+  cad_parts:
+  - 小拇指电机外骨骼-2/小拇指联动机构-1/联动机构-外骨骼第一指关节-1
+  - 小拇指电机外骨骼-2/小拇指联动机构-1/联动机构-外骨骼第二指关节-1
+- link_a: pinky_dip_connecting_rod_1
+  link_b: pinky_pip_link
+  point:
+  - 0.12142999999999493
+  - -0.05614000000000001
+  - 0.01450000000000086
+  axis:
+  - -4.1187288739070973e-16
+  - 1.0
+  - 1.8602204009730808e-17
+  cad_parts:
+  - 小拇指电机外骨骼-2/小拇指联动机构-1/第三指节联动连杆-1
+  - 小拇指电机外骨骼-2/小拇指联动机构-1/联动机构-外骨骼第二指关节-1
+- link_a: pinky_pip_link
+  link_b: pinky_dip_link
+  point:
+  - 0.11069999999999533
+  - -0.03884
+  - -0.015059999999999286
+  axis:
+  - -4.733601466931833e-16
+  - 1.0
+  - 2.0895351075663804e-16
+  cad_parts:
+  - 小拇指电机外骨骼-2/小拇指联动机构-1/联动机构-外骨骼第二指关节-1
+  - 小拇指电机外骨骼-2/小拇指联动机构-1/联动机构-外骨骼第三指关节-1
+- link_a: thumb_mcp_connecting_rod_1
+  link_b: thumb_mcp_connecting_rod_3
+  point:
+  - -0.004381544392277115
+  - 0.09539585239812835
+  - -0.01849999999999958
+  axis:
+  - -9.227830978739378e-16
+  - -1.5366061544136677e-15
+  - 1.0
+  cad_parts:
+  - 大拇指电机外骨骼-2/大拇指电机外骨骼前端-1/测试-关节1-1-1
+  - 大拇指电机外骨骼-2/大拇指电机外骨骼前端-1/测试-关节1-3-1
+- link_a: thumb_mcp_connecting_rod_2
+  link_b: thumb_mcp_connecting_rod_3
+  point:
+  - -0.002828888197349881
+  - 0.08960022829538038
+  - -0.029999999999999968
+  axis:
+  - -7.909608591592689e-16
+  - -1.5164647248679387e-15
+  - 1.0
+  cad_parts:
+  - 大拇指电机外骨骼-2/大拇指电机外骨骼前端-1/测试-关节1-2-1
+  - 大拇指电机外骨骼-2/大拇指电机外骨骼前端-1/测试-关节1-3-1
+- link_a: thumb_mcp_connecting_rod_4
+  link_b: thumb_cmc_abd_link
+  point:
+  - -0.0025906103436520653
+  - 0.07231577531573885
+  - -0.029999999999999995
+  axis:
+  - -6.844905085918115e-16
+  - -1.5474295221040238e-15
+  - 1.0
+  cad_parts:
+  - 大拇指电机外骨骼-2/大拇指电机外骨骼前端-1/测试-关节1-4-1
+  - 大拇指电机外骨骼-2/大拇指电机外骨骼前端-1/指根-1
+- link_a: thumb_mcp_link
+  link_b: thumb_ip_link
+  point:
+  - 0.03829282410133679
+  - 0.0891248439390234
+  - -0.017999999999999933
+  axis:
+  - -9.628972156160008e-16
+  - -1.521741437232556e-15
+  - 1.0
+  cad_parts:
+  - 大拇指电机外骨骼-2/大拇指电机外骨骼前端-1/大拇指联动机构-1/联动机构-外骨骼第一指关节-1
+  - 大拇指电机外骨骼-2/大拇指电机外骨骼前端-1/大拇指联动机构-1/联动机构-外骨骼第三指关节-1
+- link_a: index_mcp_abd_connecting_rod_2
+  link_b: index_mount_link
+  point:
+  - 0.06708377813200314
+  - 0.012131625316192622
+  - 0.01600000000000002
+  axis:
+  - 1.216004714613707e-15
+  - 1.4428265513798172e-15
+  - 1.0
+  cad_parts:
+  - 侧摆连杆-1
+  - 食指电机外骨骼-1/侧摆从动连杆-1
+- link_a: middle_mcp_abd_connecting_rod_2
+  link_b: middle_mount_link
+  point:
+  - 0.07208377813200313
+  - -0.011868374683807392
+  - 0.013999999999999997
+  axis:
+  - -4.0022025582651716e-17
+  - -1.2861128747639748e-16
+  - 1.0
+  cad_parts:
+  - 侧摆连杆-2
+  - 中指电机外骨骼-1/侧摆从动连杆-1
+- link_a: ring_mcp_abd_connecting_rod_2
+  link_b: ring_mount_link
+  point:
+  - 0.06708377813200314
+  - -0.035868374683807394
+  - 0.013999999999999999
+  axis:
+  - 7.051039231035579e-16
+  - 2.4451006782413194e-16
+  - 1.0
+  cad_parts:
+  - 侧摆连杆-3
+  - 无名指电机外骨骼-1/侧摆从动连杆-1
+- link_a: pinky_mcp_abd_connecting_rod_2
+  link_b: pinky_mount_link
+  point:
+  - 0.06178377813200313
+  - -0.05820837468380739
+  - 0.008439999999999998
+  axis:
+  - 4.475138787160053e-16
+  - 9.914636835002415e-18
+  - 1.0
+  cad_parts:
+  - 侧摆连杆-4
+  - 小拇指电机外骨骼-2/侧摆从动连杆-1
+independent:
+- thumb_cmc_flex_motor_joint
+- thumb_cmc_abd_motor_joint
+- thumb_mcp_motor_joint
+- thumb_ip_motor_joint
+- index_mcp_motor_joint
+- index_pip_dip_motor_joint
+- middle_mcp_motor_joint
+- middle_pip_dip_motor_joint
+- ring_mcp_motor_joint
+- ring_pip_dip_motor_joint
+- pinky_mcp_motor_joint
+- pinky_pip_dip_motor_joint
+- index_mcp_abd_motor_joint
+- middle_mcp_abd_motor_joint
+- ring_mcp_abd_motor_joint
+- pinky_mcp_abd_motor_joint
+dependent:
+- thumb_mcp_connecting_rod_joint_3
+- thumb_mcp_connecting_rod_joint_6
+- thumb_mcp_connecting_rod_joint_1
+- thumb_mcp_output_joint
+- thumb_mcp_connecting_rod_joint_2
+- thumb_mcp_connecting_rod_joint_4
+- thumb_ip_connecting_rod_joint_1
+- thumb_ip_output_joint
+- index_mcp_abd_output_joint
+- index_mcp_connecting_rod_joint_3
+- index_mcp_connecting_rod_joint_6
+- index_mcp_connecting_rod_joint_1
+- index_mcp_output_joint
+- index_mcp_connecting_rod_joint_2
+- index_mcp_connecting_rod_joint_4
+- index_pip_connecting_rod_joint_1
+- index_pip_connecting_rod_joint_2
+- index_dip_connecting_rod_joint_1
+- index_dip_connecting_rod_joint_2
+- index_pip_output_joint
+- index_dip_output_joint
+- index_mcp_abd_connecting_rod_joint_2
+- middle_mcp_abd_output_joint
+- middle_mcp_connecting_rod_joint_3
+- middle_mcp_connecting_rod_joint_6
+- middle_mcp_connecting_rod_joint_1
+- middle_mcp_output_joint
+- middle_mcp_connecting_rod_joint_2
+- middle_mcp_connecting_rod_joint_4
+- middle_pip_connecting_rod_joint_1
+- middle_pip_connecting_rod_joint_2
+- middle_dip_connecting_rod_joint_1
+- middle_dip_connecting_rod_joint_2
+- middle_pip_output_joint
+- middle_dip_output_joint
+- middle_mcp_abd_connecting_rod_joint_2
+- ring_mcp_abd_output_joint
+- ring_mcp_connecting_rod_joint_3
+- ring_mcp_connecting_rod_joint_6
+- ring_mcp_connecting_rod_joint_1
+- ring_mcp_output_joint
+- ring_mcp_connecting_rod_joint_2
+- ring_mcp_connecting_rod_joint_4
+- ring_pip_connecting_rod_joint_1
+- ring_pip_connecting_rod_joint_2
+- ring_dip_connecting_rod_joint_1
+- ring_dip_connecting_rod_joint_2
+- ring_pip_output_joint
+- ring_dip_output_joint
+- ring_mcp_abd_connecting_rod_joint_2
+- pinky_mcp_abd_output_joint
+- pinky_mcp_connecting_rod_joint_3
+- pinky_mcp_connecting_rod_joint_6
+- pinky_mcp_connecting_rod_joint_1
+- pinky_mcp_output_joint
+- pinky_mcp_connecting_rod_joint_2
+- pinky_mcp_connecting_rod_joint_4
+- pinky_pip_connecting_rod_joint_1
+- pinky_pip_connecting_rod_joint_2
+- pinky_dip_connecting_rod_joint_1
+- pinky_dip_connecting_rod_joint_2
+- pinky_pip_output_joint
+- pinky_dip_output_joint
+- pinky_mcp_abd_connecting_rod_joint_2
+groups:
+  thumb:
+  - thumb_mcp_connecting_rod_joint_3
+  - thumb_mcp_connecting_rod_joint_6
+  - thumb_mcp_connecting_rod_joint_1
+  - thumb_mcp_output_joint
+  - thumb_mcp_connecting_rod_joint_2
+  - thumb_mcp_connecting_rod_joint_4
+  - thumb_ip_connecting_rod_joint_1
+  - thumb_ip_output_joint
+  index:
+  - index_mcp_abd_output_joint
+  - index_mcp_connecting_rod_joint_3
+  - index_mcp_connecting_rod_joint_6
+  - index_mcp_connecting_rod_joint_1
+  - index_mcp_output_joint
+  - index_mcp_connecting_rod_joint_2
+  - index_mcp_connecting_rod_joint_4
+  - index_pip_connecting_rod_joint_1
+  - index_pip_connecting_rod_joint_2
+  - index_dip_connecting_rod_joint_1
+  - index_dip_connecting_rod_joint_2
+  - index_pip_output_joint
+  - index_dip_output_joint
+  - index_mcp_abd_connecting_rod_joint_2
+  middle:
+  - middle_mcp_abd_output_joint
+  - middle_mcp_connecting_rod_joint_3
+  - middle_mcp_connecting_rod_joint_6
+  - middle_mcp_connecting_rod_joint_1
+  - middle_mcp_output_joint
+  - middle_mcp_connecting_rod_joint_2
+  - middle_mcp_connecting_rod_joint_4
+  - middle_pip_connecting_rod_joint_1
+  - middle_pip_connecting_rod_joint_2
+  - middle_dip_connecting_rod_joint_1
+  - middle_dip_connecting_rod_joint_2
+  - middle_pip_output_joint
+  - middle_dip_output_joint
+  - middle_mcp_abd_connecting_rod_joint_2
+  ring:
+  - ring_mcp_abd_output_joint
+  - ring_mcp_connecting_rod_joint_3
+  - ring_mcp_connecting_rod_joint_6
+  - ring_mcp_connecting_rod_joint_1
+  - ring_mcp_output_joint
+  - ring_mcp_connecting_rod_joint_2
+  - ring_mcp_connecting_rod_joint_4
+  - ring_pip_connecting_rod_joint_1
+  - ring_pip_connecting_rod_joint_2
+  - ring_dip_connecting_rod_joint_1
+  - ring_dip_connecting_rod_joint_2
+  - ring_pip_output_joint
+  - ring_dip_output_joint
+  - ring_mcp_abd_connecting_rod_joint_2
+  pinky:
+  - pinky_mcp_abd_output_joint
+  - pinky_mcp_connecting_rod_joint_3
+  - pinky_mcp_connecting_rod_joint_6
+  - pinky_mcp_connecting_rod_joint_1
+  - pinky_mcp_output_joint
+  - pinky_mcp_connecting_rod_joint_2
+  - pinky_mcp_connecting_rod_joint_4
+  - pinky_pip_connecting_rod_joint_1
+  - pinky_pip_connecting_rod_joint_2
+  - pinky_dip_connecting_rod_joint_1
+  - pinky_dip_connecting_rod_joint_2
+  - pinky_pip_output_joint
+  - pinky_dip_output_joint
+  - pinky_mcp_abd_connecting_rod_joint_2
+closure_tolerance_m: 1.0e-07

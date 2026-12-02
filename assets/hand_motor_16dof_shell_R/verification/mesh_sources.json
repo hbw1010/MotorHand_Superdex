@@ -1,0 +1,322 @@
+[
+  {
+    "path": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\侧摆主动连杆.SLDPRT",
+    "configuration": "默认",
+    "mesh": "part_9af9896904b59690.3dxml",
+    "reused": true,
+    "source_sha256": "67cfb058649c7f3cf3d58e67b9cc3ad5e979dec3ddbd5f604555f73b2a49df36",
+    "bytes": 47197
+  },
+  {
+    "path": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\侧摆从动连杆.SLDPRT",
+    "configuration": "默认",
+    "mesh": "part_06f0c3993472eb3e.3dxml",
+    "reused": true,
+    "source_sha256": "b476b8f40457adf3320e54f25f9a7f606fb4e30d3727e7e97ba6f23ba61a9afb",
+    "bytes": 15320
+  },
+  {
+    "path": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\侧摆连杆.SLDPRT",
+    "configuration": "食指",
+    "mesh": "part_76d055a6dcf453f2.3dxml",
+    "reused": true,
+    "source_sha256": "2a9b4d4d17c2aa2518607a70058bd820a51335f1669e7ed4d17a430bca5a2bc7",
+    "bytes": 10055
+  },
+  {
+    "path": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\侧摆连杆.SLDPRT",
+    "configuration": "默认",
+    "mesh": "part_fbc318d6a2f687ed.3dxml",
+    "reused": true,
+    "source_sha256": "2a9b4d4d17c2aa2518607a70058bd820a51335f1669e7ed4d17a430bca5a2bc7",
+    "bytes": 9778
+  },
+  {
+    "path": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\大拇指CMC轴侧摆动子.SLDPRT",
+    "configuration": "默认",
+    "mesh": "part_d65f8aeb565fb431.3dxml",
+    "reused": true,
+    "source_sha256": "0dca2440751167310f07325401dbc49762b1b87b24f8a1c00c546c45513781ae",
+    "bytes": 61719
+  },
+  {
+    "path": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\大拇指CMC轴定子.SLDPRT",
+    "configuration": "默认",
+    "mesh": "part_8cecfdbecfc595c1.3dxml",
+    "reused": false,
+    "source_sha256": "76ac552d41d21b840f931eac53a5a443bf28e7973fb373d9cd67a3708c0c9acc",
+    "bytes": 18033
+  },
+  {
+    "path": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\大拇指CMC轴屈伸动子.SLDPRT",
+    "configuration": "默认",
+    "mesh": "part_cb0a2c0d7c5bbc43.3dxml",
+    "reused": false,
+    "source_sha256": "5055c207416d1d6013dffc2daed39a23cd4af25fcc862dfc52af87db3d307482",
+    "bytes": 7567
+  },
+  {
+    "path": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\大线夹.SLDPRT",
+    "configuration": "默认",
+    "mesh": "part_36a25053ee32bb3d.3dxml",
+    "reused": true,
+    "source_sha256": "a10e70a708cc3c66217d39ca76aa7d67397341d0a66d6a8066490223e3c11ba4",
+    "bytes": 6177
+  },
+  {
+    "path": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\小线夹.SLDPRT",
+    "configuration": "默认",
+    "mesh": "part_3115ca9aeffec2e0.3dxml",
+    "reused": true,
+    "source_sha256": "5edf547514bc2758f8d32b759f4915ee79bcf5606252c636cfd2d1aca4fb2c0f",
+    "bytes": 6212
+  },
+  {
+    "path": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\手背底板.SLDPRT",
+    "configuration": "默认",
+    "mesh": "part_1b35c26685dcfa6b.3dxml",
+    "reused": false,
+    "source_sha256": "d6d86387f521d763296e57b37a666e04842d0313e811394452144a80f2d64f60",
+    "bytes": 137440
+  },
+  {
+    "path": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\手背顶板.SLDPRT",
+    "configuration": "默认",
+    "mesh": "part_14f3123860942ac8.3dxml",
+    "reused": false,
+    "source_sha256": "9d714cc3d5dcb4f1721d27690d23b1dac6ebe6fc553ad6da66703d8faf3bb2db",
+    "bytes": 70197
+  },
+  {
+    "path": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\指根.SLDPRT",
+    "configuration": "默认",
+    "mesh": "part_2f58a99cd4e9aa94.3dxml",
+    "reused": true,
+    "source_sha256": "857e5d84b1cfb6fa50268d1e8d0e8f2ccbbb8f2cf26cb51a15794ac6580096c6",
+    "bytes": 17141
+  },
+  {
+    "path": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\指节3-模型.SLDPRT",
+    "configuration": "默认",
+    "mesh": "part_9638ec86210b1a3c.3dxml",
+    "reused": true,
+    "source_sha256": "1a6201adcfd8609605526fb2b0cea689cd46a82cee23cc27afd1960b2ddfdf31",
+    "bytes": 173820
+  },
+  {
+    "path": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\指间电机动子.SLDPRT",
+    "configuration": "默认",
+    "mesh": "part_1a701f30f2f09715.3dxml",
+    "reused": true,
+    "source_sha256": "fa11e5cb85411e4c765cd1fb7ecf3a8312664a493a64140d9e0b71a5d631a338",
+    "bytes": 9970
+  },
+  {
+    "path": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\指间电机定子.SLDPRT",
+    "configuration": "默认",
+    "mesh": "part_b06c252979a13baf.3dxml",
+    "reused": true,
+    "source_sha256": "c3ff2d86c22a1ef68a9ee0e9ca46bfbfbcd47d412ed4878691c676d0ce4a520f",
+    "bytes": 166338
+  },
+  {
+    "path": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\测试-关节1-1.SLDPRT",
+    "configuration": "默认",
+    "mesh": "part_9e5d5acc312ab268.3dxml",
+    "reused": true,
+    "source_sha256": "97cde1f4c5be3ce8cbd201500bd5c5d2bc56dba33c61f13f5927ec190f7b9d61",
+    "bytes": 22830
+  },
+  {
+    "path": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\测试-关节1-2.SLDPRT",
+    "configuration": "默认",
+    "mesh": "part_86e0e0711aed5754.3dxml",
+    "reused": true,
+    "source_sha256": "a8b5f1f712b48c09ed8364e08476af488e7e3c2475a16be50340dacfab31b2f3",
+    "bytes": 12848
+  },
+  {
+    "path": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\测试-关节1-3.SLDPRT",
+    "configuration": "默认",
+    "mesh": "part_531835b8304c94b3.3dxml",
+    "reused": true,
+    "source_sha256": "6853a5361f653c55f71c11e329e59412a703ad9c08c1734d762724f82beb8c29",
+    "bytes": 22468
+  },
+  {
+    "path": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\测试-关节1-4.SLDPRT",
+    "configuration": "默认",
+    "mesh": "part_177b56a95a72225f.3dxml",
+    "reused": true,
+    "source_sha256": "87e453e3cc9956847c4f0ef8ea8779de5e50d3495d02fb02b8ce7482c3d2b469",
+    "bytes": 38839
+  },
+  {
+    "path": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第一指节主动连杆.SLDPRT",
+    "configuration": "默认",
+    "mesh": "part_e7b73036a3c65998.3dxml",
+    "reused": true,
+    "source_sha256": "acd7de7d8290d9fdc9efff1b5f4681c6649442326a87f1f1ba0bb6987d11775b",
+    "bytes": 41569
+  },
+  {
+    "path": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第一指节从动连杆.SLDPRT",
+    "configuration": "默认",
+    "mesh": "part_53b7845de64d26e1.3dxml",
+    "reused": true,
+    "source_sha256": "d0e4b57230c525df4e05317636ecd3b33fbd5c296a343487b1ff4962b78662c8",
+    "bytes": 8905
+  },
+  {
+    "path": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第三指节从动连杆.SLDPRT",
+    "configuration": "默认",
+    "mesh": "part_3d98e4521b4c01e7.3dxml",
+    "reused": true,
+    "source_sha256": "5f427217d8c0eeb2d646c7df5ad6834e0fcc404475e129dc63d0d975b80374da",
+    "bytes": 14516
+  },
+  {
+    "path": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第三指节联动连杆.SLDPRT",
+    "configuration": "默认",
+    "mesh": "part_80a2a3634697b9ab.3dxml",
+    "reused": true,
+    "source_sha256": "28b521a04df5964fd1b3b482d90294e8259763fadf841ac16ca8f40604f5d241",
+    "bytes": 15923
+  },
+  {
+    "path": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第二三指节主动连杆.SLDPRT",
+    "configuration": "默认",
+    "mesh": "part_ce6168037b98e9f3.3dxml",
+    "reused": true,
+    "source_sha256": "23a71aeba88c4194ba87d35b73653eadb69a44545ba4932f37d1fbaccc430175",
+    "bytes": 43671
+  },
+  {
+    "path": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第二指节从动连杆.SLDPRT",
+    "configuration": "默认",
+    "mesh": "part_2a994b48ec412efa.3dxml",
+    "reused": true,
+    "source_sha256": "2b19aa67838a3f61db6896fd219a68526fce73991bb8f6925ab9659b5d760a8e",
+    "bytes": 23571
+  },
+  {
+    "path": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第二指节联动连杆.SLDPRT",
+    "configuration": "默认",
+    "mesh": "part_a0f74dbccda2bd50.3dxml",
+    "reused": true,
+    "source_sha256": "54c8522d535d5bed9647592f899e5707f6ce02e787fa1030d4b2fe0152b42736",
+    "bytes": 16237
+  },
+  {
+    "path": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\联动机构-外骨骼第一指关节.SLDPRT",
+    "configuration": "中指",
+    "mesh": "part_8e06c1684d78dbf5.3dxml",
+    "reused": true,
+    "source_sha256": "bbdaf57e6bfa268a8a99f6253be33c0ea10d66a11aeef553e6df6f0f785c5368",
+    "bytes": 45471
+  },
+  {
+    "path": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\联动机构-外骨骼第一指关节.SLDPRT",
+    "configuration": "大拇指",
+    "mesh": "part_9a1a16d07add2ec1.3dxml",
+    "reused": true,
+    "source_sha256": "bbdaf57e6bfa268a8a99f6253be33c0ea10d66a11aeef553e6df6f0f785c5368",
+    "bytes": 59482
+  },
+  {
+    "path": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\联动机构-外骨骼第一指关节.SLDPRT",
+    "configuration": "小拇指",
+    "mesh": "part_b089094c3995767c.3dxml",
+    "reused": true,
+    "source_sha256": "bbdaf57e6bfa268a8a99f6253be33c0ea10d66a11aeef553e6df6f0f785c5368",
+    "bytes": 53155
+  },
+  {
+    "path": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\联动机构-外骨骼第一指关节.SLDPRT",
+    "configuration": "无名指",
+    "mesh": "part_370d97f911c41299.3dxml",
+    "reused": true,
+    "source_sha256": "bbdaf57e6bfa268a8a99f6253be33c0ea10d66a11aeef553e6df6f0f785c5368",
+    "bytes": 47841
+  },
+  {
+    "path": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\联动机构-外骨骼第一指关节.SLDPRT",
+    "configuration": "食指",
+    "mesh": "part_b843848ebd76602a.3dxml",
+    "reused": true,
+    "source_sha256": "bbdaf57e6bfa268a8a99f6253be33c0ea10d66a11aeef553e6df6f0f785c5368",
+    "bytes": 43622
+  },
+  {
+    "path": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\联动机构-外骨骼第三指关节.SLDPRT",
+    "configuration": "中指",
+    "mesh": "part_10a78d3c7e276840.3dxml",
+    "reused": true,
+    "source_sha256": "f16e2fecc59ba777c3992c77e4a7b6ebabbaa0400e5b89705a9767104ae122bd",
+    "bytes": 147955
+  },
+  {
+    "path": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\联动机构-外骨骼第三指关节.SLDPRT",
+    "configuration": "大拇指",
+    "mesh": "part_b3fd199a2fb57c96.3dxml",
+    "reused": true,
+    "source_sha256": "f16e2fecc59ba777c3992c77e4a7b6ebabbaa0400e5b89705a9767104ae122bd",
+    "bytes": 177765
+  },
+  {
+    "path": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\联动机构-外骨骼第三指关节.SLDPRT",
+    "configuration": "小拇指",
+    "mesh": "part_749fc021263c2441.3dxml",
+    "reused": true,
+    "source_sha256": "f16e2fecc59ba777c3992c77e4a7b6ebabbaa0400e5b89705a9767104ae122bd",
+    "bytes": 180983
+  },
+  {
+    "path": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\联动机构-外骨骼第三指关节.SLDPRT",
+    "configuration": "无名指",
+    "mesh": "part_cae90579b4113004.3dxml",
+    "reused": true,
+    "source_sha256": "f16e2fecc59ba777c3992c77e4a7b6ebabbaa0400e5b89705a9767104ae122bd",
+    "bytes": 146611
+  },
+  {
+    "path": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\联动机构-外骨骼第三指关节.SLDPRT",
+    "configuration": "食指",
+    "mesh": "part_2d9c36ea53ff34b9.3dxml",
+    "reused": true,
+    "source_sha256": "f16e2fecc59ba777c3992c77e4a7b6ebabbaa0400e5b89705a9767104ae122bd",
+    "bytes": 142551
+  },
+  {
+    "path": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\联动机构-外骨骼第二指关节.SLDPRT",
+    "configuration": "中指",
+    "mesh": "part_087599c341d41351.3dxml",
+    "reused": true,
+    "source_sha256": "1715ea9ccb63d58d2e6dd8302fe78fb9c4f910d9c33bdcefea390e6a83c8ce0e",
+    "bytes": 62766
+  },
+  {
+    "path": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\联动机构-外骨骼第二指关节.SLDPRT",
+    "configuration": "小拇指",
+    "mesh": "part_ab469d0a557a2460.3dxml",
+    "reused": true,
+    "source_sha256": "1715ea9ccb63d58d2e6dd8302fe78fb9c4f910d9c33bdcefea390e6a83c8ce0e",
+    "bytes": 58533
+  },
+  {
+    "path": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\联动机构-外骨骼第二指关节.SLDPRT",
+    "configuration": "无名指",
+    "mesh": "part_d931ed4da6c762ff.3dxml",
+    "reused": true,
+    "source_sha256": "1715ea9ccb63d58d2e6dd8302fe78fb9c4f910d9c33bdcefea390e6a83c8ce0e",
+    "bytes": 65532
+  },
+  {
+    "path": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\联动机构-外骨骼第二指关节.SLDPRT",
+    "configuration": "食指",
+    "mesh": "part_e91c9d5f24e5a4a0.3dxml",
+    "reused": true,
+    "source_sha256": "1715ea9ccb63d58d2e6dd8302fe78fb9c4f910d9c33bdcefea390e6a83c8ce0e",
+    "bytes": 60990
+  }
+]

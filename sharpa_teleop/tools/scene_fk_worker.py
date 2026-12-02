@@ -19,7 +19,12 @@ SHARPA_ROOT = ROOT / "sharpa_teleop"
 if str(ROOT / "tools") not in sys.path:
     sys.path.insert(0, str(ROOT / "tools"))
 
-from motorhand.materials import load_cad_components, motorhand_material_spec
+from motorhand.materials import (
+    LOGO_WHITE,
+    load_cad_components,
+    motorhand_material_spec,
+    shell_logo_face_mask,
+)
 
 
 def _quat_mul(a: np.ndarray, b: np.ndarray) -> np.ndarray:
@@ -638,7 +643,8 @@ class CombinedScene16:
         self._pin = pin
 
         side = "L" if hand == "left" else "R"
-        glove_dir = ROOT / f"assets/hand_motor_16dof_{side}"
+        shell_dir = ROOT / f"assets/hand_motor_16dof_shell_{side}"
+        glove_dir = shell_dir if shell_dir.is_dir() else ROOT / f"assets/hand_motor_16dof_{side}"
         urdf_path = glove_dir / "hand_tree_only.urdf"
         targets_path = SHARPA_ROOT / "assets/hand_motor_16dof" / f"hand_motor_16dof_{side}" / "config/retarget_targets.json"
         if not urdf_path.is_file():
@@ -682,6 +688,8 @@ class CombinedScene16:
                 verts, faces = _load_binary_stl(mesh_file)
                 if verts.shape[0] == 0:
                     continue
+                comp = glove_cad_by_mesh.get(mesh_file.name)
+                logo_mask = shell_logo_face_mask(verts, faces, comp)
                 scale_str = mesh_el.get("scale")
                 if scale_str:
                     scale = np.fromstring(scale_str, sep=" ", dtype=np.float64)
@@ -692,13 +700,19 @@ class CombinedScene16:
                     rpy = np.fromstring(orig_el.get("rpy", "0 0 0"), sep=" ", dtype=np.float64)
                     R = _rpy_to_mat(rpy)
                     verts = (verts.astype(np.float64) @ R.T + xyz).astype(np.float32)
-                verts, norms, faces = _compute_crease_normals(verts, faces, 50.0)
                 mat_spec = motorhand_material_spec(
-                    glove_cad_by_mesh.get(mesh_file.name),
+                    comp,
                     link_name=lname,
                     has_explicit_motor_parts=glove_has_explicit,
                 )
-                prims.append((verts, norms, faces, mat_spec))
+                if logo_mask is not None and not logo_mask.all():
+                    b_v, b_n, b_f = _compute_crease_normals(verts, faces[~logo_mask], 50.0)
+                    l_v, l_n, l_f = _compute_crease_normals(verts, faces[logo_mask], 50.0)
+                    prims.append((b_v, b_n, b_f, mat_spec))
+                    prims.append((l_v, l_n, l_f, LOGO_WHITE))
+                else:
+                    v_out, n_out, f_out = _compute_crease_normals(verts, faces, 50.0)
+                    prims.append((v_out, n_out, f_out, mat_spec))
             if prims:
                 bname = f"glove_{lname}"
                 glove_prims.append((bname, prims))

@@ -1,0 +1,164 @@
+{
+  "engine": {
+    "repository": "https://github.com/OpenLegged/URDF-Studio",
+    "commit": "23b96e2f3d5b1b68ad9629925d4479e9847d35a5",
+    "three": "0.181.2"
+  },
+  "compatible": true,
+  "pinky_mcp_preview_range": [
+    -0.45,
+    0.6
+  ],
+  "steps": 832,
+  "maxResidual": 0.000009647956606292512,
+  "maxJointStepRad": 0.10822248321942483,
+  "notConverged": 0,
+  "flips": 0,
+  "clamped": 0,
+  "details": [
+    {
+      "joint": "thumb_cmc_flex_motor_joint",
+      "steps": 52,
+      "range_rad": [
+        -0.6,
+        0.6
+      ],
+      "return_drift_rad": 0
+    },
+    {
+      "joint": "thumb_cmc_abd_motor_joint",
+      "steps": 52,
+      "range_rad": [
+        -0.6,
+        0.6
+      ],
+      "return_drift_rad": 0
+    },
+    {
+      "joint": "thumb_mcp_motor_joint",
+      "steps": 52,
+      "range_rad": [
+        -0.6,
+        0.6
+      ],
+      "return_drift_rad": 0.0016729140895084364
+    },
+    {
+      "joint": "thumb_ip_motor_joint",
+      "steps": 52,
+      "range_rad": [
+        -0.6,
+        0.6
+      ],
+      "return_drift_rad": 0.000005727025936440571
+    },
+    {
+      "joint": "index_mcp_motor_joint",
+      "steps": 52,
+      "range_rad": [
+        -0.6,
+        0.6
+      ],
+      "return_drift_rad": 0.0016729140895613143
+    },
+    {
+      "joint": "index_pip_dip_motor_joint",
+      "steps": 52,
+      "range_rad": [
+        -0.6,
+        0.6
+      ],
+      "return_drift_rad": 0.00004342755365035556
+    },
+    {
+      "joint": "middle_mcp_motor_joint",
+      "steps": 52,
+      "range_rad": [
+        -0.6,
+        0.6
+      ],
+      "return_drift_rad": 0.0016729140896870852
+    },
+    {
+      "joint": "middle_pip_dip_motor_joint",
+      "steps": 52,
+      "range_rad": [
+        -0.6,
+        0.6
+      ],
+      "return_drift_rad": 0.000044109297511767034
+    },
+    {
+      "joint": "ring_mcp_motor_joint",
+      "steps": 52,
+      "range_rad": [
+        -0.6,
+        0.6
+      ],
+      "return_drift_rad": 0.0016729140895051162
+    },
+    {
+      "joint": "ring_pip_dip_motor_joint",
+      "steps": 52,
+      "range_rad": [
+        -0.6,
+        0.6
+      ],
+      "return_drift_rad": 0.000042773266249545704
+    },
+    {
+      "joint": "pinky_mcp_motor_joint",
+      "steps": 52,
+      "range_rad": [
+        -0.45,
+        0.6
+      ],
+      "return_drift_rad": 0.0010299773044609092
+    },
+    {
+      "joint": "pinky_pip_dip_motor_joint",
+      "steps": 52,
+      "range_rad": [
+        -0.15,
+        0.6
+      ],
+      "return_drift_rad": 0.001738841004165187
+    },
+    {
+      "joint": "index_mcp_abd_motor_joint",
+      "steps": 52,
+      "range_rad": [
+        -0.6,
+        0.6
+      ],
+      "return_drift_rad": 0.000010217113850717347
+    },
+    {
+      "joint": "middle_mcp_abd_motor_joint",
+      "steps": 52,
+      "range_rad": [
+        -0.6,
+        0.6
+      ],
+      "return_drift_rad": 0.000010217113854492539
+    },
+    {
+      "joint": "ring_mcp_abd_motor_joint",
+      "steps": 52,
+      "range_rad": [
+        -0.6,
+        0.6
+      ],
+      "return_drift_rad": 0.000010217113883856203
+    },
+    {
+      "joint": "pinky_mcp_abd_motor_joint",
+      "steps": 52,
+      "range_rad": [
+        -0.6,
+        0.6
+      ],
+      "return_drift_rad": 0.000010217509733054242
+    }
+  ]
+}

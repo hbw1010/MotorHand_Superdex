@@ -1,0 +1,545 @@
+<?xml version='1.0' encoding='utf8'?>
+<mujoco model="hand_motor_16dof_shell_right_studio_preview">
+  <compiler angle="radian" meshdir="meshes" autolimits="true" />
+  <option gravity="0 0 0" timestep="0.001" />
+  <asset>
+    <mesh name="base_link_part_2" file="base_link_part_2.stl" />
+    <mesh name="base_link_part_3" file="base_link_part_3.stl" />
+    <mesh name="base_link" file="base_link.stl" />
+    <mesh name="base_link_part_4" file="base_link_part_4.stl" />
+    <mesh name="base_link_part_5" file="base_link_part_5.stl" />
+    <mesh name="base_link_part_6" file="base_link_part_6.stl" />
+    <mesh name="base_link_part_7" file="base_link_part_7.stl" />
+    <mesh name="base_link_part_8" file="base_link_part_8.stl" />
+    <mesh name="middle_mount_link_part_2" file="middle_mount_link_part_2.stl" />
+    <mesh name="middle_mount_link" file="middle_mount_link.stl" />
+    <mesh name="middle_mcp_connecting_rod_3_part_2" file="middle_mcp_connecting_rod_3_part_2.stl" />
+    <mesh name="middle_mcp_connecting_rod_3" file="middle_mcp_connecting_rod_3.stl" />
+    <mesh name="middle_mcp_drive_link" file="middle_mcp_drive_link.stl" />
+    <mesh name="middle_mcp_connecting_rod_6" file="middle_mcp_connecting_rod_6.stl" />
+    <mesh name="middle_mcp_connecting_rod_1" file="middle_mcp_connecting_rod_1.stl" />
+    <mesh name="middle_mcp_link_part_2" file="middle_mcp_link_part_2.stl" />
+    <mesh name="middle_mcp_link" file="middle_mcp_link.stl" />
+    <mesh name="middle_mcp_connecting_rod_2" file="middle_mcp_connecting_rod_2.stl" />
+    <mesh name="middle_mcp_connecting_rod_4" file="middle_mcp_connecting_rod_4.stl" />
+    <mesh name="middle_pip_dip_drive_link" file="middle_pip_dip_drive_link.stl" />
+    <mesh name="middle_pip_connecting_rod_1" file="middle_pip_connecting_rod_1.stl" />
+    <mesh name="middle_pip_connecting_rod_2" file="middle_pip_connecting_rod_2.stl" />
+    <mesh name="middle_dip_connecting_rod_1" file="middle_dip_connecting_rod_1.stl" />
+    <mesh name="middle_dip_connecting_rod_2" file="middle_dip_connecting_rod_2.stl" />
+    <mesh name="middle_dip_link" file="middle_dip_link.stl" />
+    <mesh name="middle_pip_link" file="middle_pip_link.stl" />
+    <mesh name="index_mount_link_part_2" file="index_mount_link_part_2.stl" />
+    <mesh name="index_mount_link_part_3" file="index_mount_link_part_3.stl" />
+    <mesh name="index_mount_link" file="index_mount_link.stl" />
+    <mesh name="index_mcp_connecting_rod_3_part_2" file="index_mcp_connecting_rod_3_part_2.stl" />
+    <mesh name="index_mcp_connecting_rod_3" file="index_mcp_connecting_rod_3.stl" />
+    <mesh name="index_mcp_drive_link" file="index_mcp_drive_link.stl" />
+    <mesh name="index_mcp_connecting_rod_6" file="index_mcp_connecting_rod_6.stl" />
+    <mesh name="index_mcp_connecting_rod_1" file="index_mcp_connecting_rod_1.stl" />
+    <mesh name="index_mcp_link_part_2" file="index_mcp_link_part_2.stl" />
+    <mesh name="index_mcp_link" file="index_mcp_link.stl" />
+    <mesh name="index_mcp_connecting_rod_2" file="index_mcp_connecting_rod_2.stl" />
+    <mesh name="index_mcp_connecting_rod_4" file="index_mcp_connecting_rod_4.stl" />
+    <mesh name="index_pip_dip_drive_link" file="index_pip_dip_drive_link.stl" />
+    <mesh name="index_pip_connecting_rod_1" file="index_pip_connecting_rod_1.stl" />
+    <mesh name="index_pip_connecting_rod_2" file="index_pip_connecting_rod_2.stl" />
+    <mesh name="index_dip_connecting_rod_1" file="index_dip_connecting_rod_1.stl" />
+    <mesh name="index_dip_connecting_rod_2" file="index_dip_connecting_rod_2.stl" />
+    <mesh name="index_dip_link" file="index_dip_link.stl" />
+    <mesh name="index_pip_link" file="index_pip_link.stl" />
+    <mesh name="ring_mount_link_part_2" file="ring_mount_link_part_2.stl" />
+    <mesh name="ring_mount_link" file="ring_mount_link.stl" />
+    <mesh name="ring_mcp_connecting_rod_3_part_2" file="ring_mcp_connecting_rod_3_part_2.stl" />
+    <mesh name="ring_mcp_connecting_rod_3" file="ring_mcp_connecting_rod_3.stl" />
+    <mesh name="ring_mcp_drive_link" file="ring_mcp_drive_link.stl" />
+    <mesh name="ring_mcp_connecting_rod_6" file="ring_mcp_connecting_rod_6.stl" />
+    <mesh name="ring_mcp_connecting_rod_1" file="ring_mcp_connecting_rod_1.stl" />
+    <mesh name="ring_mcp_link_part_2" file="ring_mcp_link_part_2.stl" />
+    <mesh name="ring_mcp_link" file="ring_mcp_link.stl" />
+    <mesh name="ring_mcp_connecting_rod_2" file="ring_mcp_connecting_rod_2.stl" />
+    <mesh name="ring_mcp_connecting_rod_4" file="ring_mcp_connecting_rod_4.stl" />
+    <mesh name="ring_pip_dip_drive_link" file="ring_pip_dip_drive_link.stl" />
+    <mesh name="ring_pip_connecting_rod_1" file="ring_pip_connecting_rod_1.stl" />
+    <mesh name="ring_pip_connecting_rod_2" file="ring_pip_connecting_rod_2.stl" />
+    <mesh name="ring_dip_connecting_rod_1" file="ring_dip_connecting_rod_1.stl" />
+    <mesh name="ring_dip_connecting_rod_2" file="ring_dip_connecting_rod_2.stl" />
+    <mesh name="ring_dip_link" file="ring_dip_link.stl" />
+    <mesh name="ring_pip_link" file="ring_pip_link.stl" />
+    <mesh name="pinky_mount_link_part_2" file="pinky_mount_link_part_2.stl" />
+    <mesh name="pinky_mount_link" file="pinky_mount_link.stl" />
+    <mesh name="pinky_mcp_connecting_rod_3_part_2" file="pinky_mcp_connecting_rod_3_part_2.stl" />
+    <mesh name="pinky_mcp_connecting_rod_3" file="pinky_mcp_connecting_rod_3.stl" />
+    <mesh name="pinky_mcp_drive_link" file="pinky_mcp_drive_link.stl" />
+    <mesh name="pinky_mcp_connecting_rod_6" file="pinky_mcp_connecting_rod_6.stl" />
+    <mesh name="pinky_mcp_connecting_rod_1" file="pinky_mcp_connecting_rod_1.stl" />
+    <mesh name="pinky_mcp_link_part_2" file="pinky_mcp_link_part_2.stl" />
+    <mesh name="pinky_mcp_link" file="pinky_mcp_link.stl" />
+    <mesh name="pinky_mcp_connecting_rod_2" file="pinky_mcp_connecting_rod_2.stl" />
+    <mesh name="pinky_mcp_connecting_rod_4" file="pinky_mcp_connecting_rod_4.stl" />
+    <mesh name="pinky_pip_dip_drive_link" file="pinky_pip_dip_drive_link.stl" />
+    <mesh name="pinky_pip_connecting_rod_1" file="pinky_pip_connecting_rod_1.stl" />
+    <mesh name="pinky_pip_connecting_rod_2" file="pinky_pip_connecting_rod_2.stl" />
+    <mesh name="pinky_dip_connecting_rod_1" file="pinky_dip_connecting_rod_1.stl" />
+    <mesh name="pinky_dip_connecting_rod_2" file="pinky_dip_connecting_rod_2.stl" />
+    <mesh name="pinky_dip_link" file="pinky_dip_link.stl" />
+    <mesh name="pinky_pip_link" file="pinky_pip_link.stl" />
+    <mesh name="thumb_cmc_flex_link" file="thumb_cmc_flex_link.stl" />
+    <mesh name="thumb_cmc_flex_link_part_4" file="thumb_cmc_flex_link_part_4.stl" />
+    <mesh name="thumb_cmc_flex_link_part_2" file="thumb_cmc_flex_link_part_2.stl" />
+    <mesh name="thumb_cmc_flex_link_part_3" file="thumb_cmc_flex_link_part_3.stl" />
+    <mesh name="thumb_cmc_abd_link" file="thumb_cmc_abd_link.stl" />
+    <mesh name="thumb_cmc_abd_link_part_3" file="thumb_cmc_abd_link_part_3.stl" />
+    <mesh name="thumb_cmc_abd_link_part_2" file="thumb_cmc_abd_link_part_2.stl" />
+    <mesh name="thumb_mcp_connecting_rod_3_part_2" file="thumb_mcp_connecting_rod_3_part_2.stl" />
+    <mesh name="thumb_mcp_connecting_rod_3" file="thumb_mcp_connecting_rod_3.stl" />
+    <mesh name="thumb_mcp_drive_link_part_2" file="thumb_mcp_drive_link_part_2.stl" />
+    <mesh name="thumb_mcp_drive_link" file="thumb_mcp_drive_link.stl" />
+    <mesh name="thumb_mcp_connecting_rod_6" file="thumb_mcp_connecting_rod_6.stl" />
+    <mesh name="thumb_mcp_connecting_rod_1" file="thumb_mcp_connecting_rod_1.stl" />
+    <mesh name="thumb_mcp_link_part_2" file="thumb_mcp_link_part_2.stl" />
+    <mesh name="thumb_mcp_link" file="thumb_mcp_link.stl" />
+    <mesh name="thumb_mcp_connecting_rod_2" file="thumb_mcp_connecting_rod_2.stl" />
+    <mesh name="thumb_mcp_connecting_rod_4" file="thumb_mcp_connecting_rod_4.stl" />
+    <mesh name="thumb_ip_drive_link_part_2" file="thumb_ip_drive_link_part_2.stl" />
+    <mesh name="thumb_ip_drive_link" file="thumb_ip_drive_link.stl" />
+    <mesh name="thumb_ip_connecting_rod_1" file="thumb_ip_connecting_rod_1.stl" />
+    <mesh name="thumb_ip_link" file="thumb_ip_link.stl" />
+    <mesh name="index_mcp_abd_connecting_rod_1" file="index_mcp_abd_connecting_rod_1.stl" />
+    <mesh name="index_mcp_abd_connecting_rod_1_part_2" file="index_mcp_abd_connecting_rod_1_part_2.stl" />
+    <mesh name="index_mcp_abd_connecting_rod_2" file="index_mcp_abd_connecting_rod_2.stl" />
+    <mesh name="middle_mcp_abd_connecting_rod_1" file="middle_mcp_abd_connecting_rod_1.stl" />
+    <mesh name="middle_mcp_abd_connecting_rod_1_part_2" file="middle_mcp_abd_connecting_rod_1_part_2.stl" />
+    <mesh name="middle_mcp_abd_connecting_rod_2" file="middle_mcp_abd_connecting_rod_2.stl" />
+    <mesh name="ring_mcp_abd_connecting_rod_1" file="ring_mcp_abd_connecting_rod_1.stl" />
+    <mesh name="ring_mcp_abd_connecting_rod_1_part_2" file="ring_mcp_abd_connecting_rod_1_part_2.stl" />
+    <mesh name="ring_mcp_abd_connecting_rod_2" file="ring_mcp_abd_connecting_rod_2.stl" />
+    <mesh name="pinky_mcp_abd_connecting_rod_1" file="pinky_mcp_abd_connecting_rod_1.stl" />
+    <mesh name="pinky_mcp_abd_connecting_rod_1_part_2" file="pinky_mcp_abd_connecting_rod_1_part_2.stl" />
+    <mesh name="pinky_mcp_abd_connecting_rod_2" file="pinky_mcp_abd_connecting_rod_2.stl" />
+  </asset>
+  <worldbody>
+    <body name="base_link">
+      <geom name="base_link_part_2_visual" type="mesh" mesh="base_link_part_2" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="0.004000000000000184 0.02525000000000023 0.015" quat="4.358209174827183e-16 5.92830163351096e-16 -0.7071067811865477 -0.7071067811865474" />
+      <geom name="base_link_part_3_visual" type="mesh" mesh="base_link_part_3" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="-0.02831670620181049 0.01887544406083977 0.04209896179156" quat="2.683532309762783e-17 0.4382540846276923 -0.8988511318940103 -5.503875807919876e-17" />
+      <geom name="base_link_visual" type="mesh" mesh="base_link" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="0.04 0 0" quat="0.4999999999999997 0.5 -0.5000000000000002 -0.5" />
+      <geom name="base_link_part_4_visual" type="mesh" mesh="base_link_part_4" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="0.06068598073231421 0.03361718061428431 -0.008598961791560018" quat="1 -4.376279217447648e-16 2.220446049250312e-16 2.220446049250314e-16" />
+      <geom name="base_link_part_5_visual" type="mesh" mesh="base_link_part_5" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="0.06568598073231421 0.009617180614284316 -0.008598961791560021" quat="1 3.180670310157316e-16 4.440892098500626e-16 1.110223024625157e-16" />
+      <geom name="base_link_part_6_visual" type="mesh" mesh="base_link_part_6" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="0.05538593493088355 -0.03672342724847666 -0.01415896179156001" quat="1 -3.862083905756223e-16 2.220446049250317e-16 -9.714451465470126e-16" />
+      <geom name="base_link_part_7_visual" type="mesh" mesh="base_link_part_7" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="0.06068598073231421 -0.01438281938571571 -0.008598961791560012" quat="1 -3.965583832031386e-16 2.220446049250313e-16 1.110223024625158e-16" />
+      <geom name="base_link_part_8_visual" type="mesh" mesh="base_link_part_8" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="0.009000000000000001 -0.01617 0.042" quat="0.4999999999999997 0.5 -0.5000000000000002 -0.5" />
+      <body name="middle_mount_link" pos="0.07000000000000001 1.286112874763975e-19 0.007" quat="1 6.430564373819868e-17 -2.220446049250313e-16 3.330669073875466e-16">
+        <joint name="middle_mcp_abd_output_joint" type="hinge" axis="0 0 1" limited="false" damping="0.01" />
+        <geom name="middle_mount_link_part_2_visual" type="mesh" mesh="middle_mount_link_part_2" contype="0" conaffinity="0" density="1000" rgba="0.8 0.64 0.31 1" pos="-8.405959163691199e-19 -5.068164766088794e-05 0.005499999999999999" quat="-3.520682012241404e-17 1.218024257459634e-16 0.7071067811865472 0.7071067811865478" />
+        <geom name="middle_mount_link_visual" type="mesh" mesh="middle_mount_link" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="-2.9853357165209e-18 8.925318099587556e-33 0.001" quat="0.5000000000000003 0.4999999999999999 0.4999999999999997 0.4999999999999999" />
+        <body name="middle_mcp_connecting_rod_3" pos="1.720845688168993e-15 -0.005999999999999998 0.004499999999999733" quat="0.7071067811865474 -0.7071067811865477 5.495323605393213e-16 -7.850462293418865e-17">
+          <joint name="middle_mcp_connecting_rod_joint_3" type="hinge" axis="0 0 1" limited="true" damping="0.01" range="-0.78339816339686 2.3541944901929335" />
+          <geom name="middle_mcp_connecting_rod_3_part_2_visual" type="mesh" mesh="middle_mcp_connecting_rod_3_part_2" contype="0" conaffinity="0" density="1000" rgba="0.22 0.28 0.32 1" pos="0.02536035267809319 -0.02849160617255356 -0.01509896179156002" quat="0.9848077530121718 -3.53889916081485e-17 1.189750344738605e-16 -0.1736481776671357" />
+          <geom name="middle_mcp_connecting_rod_3_visual" type="mesh" mesh="middle_mcp_connecting_rod_3" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="6.938959464151814e-18 1.471049466290767e-18 0.005999999999999998" quat="0.3826834323652837 1.450576286728389e-16 6.008483712193455e-17 0.9238795325112065" />
+          <body name="middle_mcp_drive_link" pos="0.002632619738117126 -0.03045377773365508 0.005999999999999988" quat="6.123233995736766e-17 -1 0 0">
+            <joint name="middle_mcp_motor_joint" type="hinge" axis="0 0 1" limited="false" damping="0.01" />
+            <geom name="middle_mcp_drive_link_visual" type="mesh" mesh="middle_mcp_drive_link" contype="0" conaffinity="0" density="1000" rgba="0.8 0.64 0.31 1" pos="0.0075 3.191891195797325e-16 -4.215605438575655e-32" quat="1 1.636316034565821e-16 3.488017415305552e-30 2.131628207280301e-14" />
+            <body name="middle_mcp_connecting_rod_6" pos="0.015 6.453171330633722e-16 0.003500000000000012" quat="6.123233995736766e-17 -1 4.078893220340674e-32 6.66133814775094e-16">
+              <joint name="middle_mcp_connecting_rod_joint_6" type="hinge" axis="0 0 1" limited="false" damping="0.01" />
+              <geom name="middle_mcp_connecting_rod_6_visual" type="mesh" mesh="middle_mcp_connecting_rod_6" contype="0" conaffinity="0" density="1000" rgba="0.8 0.64 0.31 1" pos="0.008229631676951154 0.005680947320801518 0.003499999999999999" quat="5.845946078462193e-17 0.9547154465323991 0.2975204466123996 1.821787313123831e-17" />
+              <body name="middle_mcp_connecting_rod_1" pos="0.01645926335390234 0.01136189464160301 0.005000000000000101" quat="1 -5.489671609210755e-17 6.66133814775094e-16 -2.506119931133065e-32">
+                <joint name="middle_mcp_connecting_rod_joint_1" type="hinge" axis="0 0 1" limited="true" damping="0.01" range="-2.5354037848317863 0.6021888687580069" />
+                <geom name="middle_mcp_connecting_rod_1_visual" type="mesh" mesh="middle_mcp_connecting_rod_1" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="-0.01499999999999998 0.0105 -0.0015" quat="-3.520682012241404e-17 -0.7071067811865478 -0.7071067811865472 1.218024257459634e-16" />
+                <body name="middle_mcp_link" pos="-0.01499999999999999 0.021 -0.0115" quat="1 -9.101128967119079e-17 8.974406044418414e-48 -9.86076131526265e-32">
+                  <joint name="middle_mcp_output_joint" type="hinge" axis="0 0 1" limited="false" damping="0.01" />
+                  <geom name="middle_mcp_link_part_2_visual" type="mesh" mesh="middle_mcp_link_part_2" contype="0" conaffinity="0" density="1000" rgba="0.22 0.28 0.32 1" pos="0.05595282522384444 0.006286039980537154 -0.0110989617915601" quat="0.9961946980917461 3.179745086139019e-16 2.781916479394059e-17 0.08715574274765167" />
+                  <geom name="middle_mcp_link_visual" type="mesh" mesh="middle_mcp_link" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="0.004908116907964667 0.01909188309205237 0.009999999999999884" quat="5.381612162336608e-15 5.381612162336611e-15 0.7071067811865477 0.7071067811865474" />
+                  <body name="middle_mcp_connecting_rod_2" pos="-0.004242640687115787 0.004242640687122893 0.01150000000000002" quat="1 -9.01135815165328e-17 7.219781713608699e-48 -8.0118685686509e-32">
+                    <joint name="middle_mcp_connecting_rod_joint_2" type="hinge" axis="0 0 1" limited="true" damping="0.01" range="-2.354194490193185 0.7833981633966084" />
+                    <geom name="middle_mcp_connecting_rod_2_visual" type="mesh" mesh="middle_mcp_connecting_rod_2" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="-2.63107873880216e-19 1.480265839256391e-19 -0.0015" quat="5.143255404169079e-16 -0.7071067811865485 -0.7071067811865466 5.143255404169065e-16" />
+                    <body name="middle_mcp_connecting_rod_4" pos="6.938893903907228e-17 -0.02700000000000001 -2.168404344971009e-19" quat="1 0 0 -5.473822126268815e-48">
+                      <joint name="middle_mcp_connecting_rod_joint_4" type="hinge" axis="0 0 1" limited="true" damping="0.01" range="-0.7833981633966357 2.3541944901931577" />
+                      <geom name="middle_mcp_connecting_rod_4_visual" type="mesh" mesh="middle_mcp_connecting_rod_4" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="-0.01484924240490747 0.01484924240492954 -0.001500000000000142" quat="0.3826834323655618 -2.488795442907524e-17 -3.502000944676049e-16 0.9238795325110912" />
+                    </body>
+                  </body>
+                  <body name="middle_pip_dip_drive_link" pos="0.03725109843977406 -0.006777085518678446 0.009999999999999912" quat="1 -3.025449655088547e-16 -3.330669073875469e-16 -2.198139151208608e-16">
+                    <joint name="middle_pip_dip_motor_joint" type="hinge" axis="0 0 1" limited="false" damping="0.01" />
+                    <geom name="middle_pip_dip_drive_link_visual" type="mesh" mesh="middle_pip_dip_drive_link" contype="0" conaffinity="0" density="1000" rgba="0.8 0.64 0.31 1" pos="0.005514712210795612 -0.009373023750748844 3.197065721214606e-18" quat="5.538425358007511e-16 0.4964373206123347 0.8680725699521015 5.211753785093789e-16" />
+                    <body name="middle_pip_connecting_rod_1" pos="0.01102942442159119 -0.0187460475014977 -0.001499999999999994" quat="1 0 0 0">
+                      <joint name="middle_pip_connecting_rod_joint_1" type="hinge" axis="0 0 1" limited="false" damping="0.01" />
+                      <geom name="middle_pip_connecting_rod_1_visual" type="mesh" mesh="middle_pip_connecting_rod_1" contype="0" conaffinity="0" density="1000" rgba="0.8 0.64 0.31 1" pos="0.002237594046599208 0.02941501611222785 0.001500000000000061" quat="0.6797607499527206 -5.759184505110298e-17 5.521159031268412e-16 -0.733433925329143" />
+                      <body name="middle_pip_connecting_rod_2" pos="0.006165606083902569 0.02000168931269518 0.005000000000000053" quat="1 3.051005793912518e-16 3.33066907387547e-16 2.188558363260431e-31">
+                        <joint name="middle_pip_connecting_rod_joint_2" type="hinge" axis="0 0 1" limited="false" damping="0.01" />
+                        <geom name="middle_pip_connecting_rod_2_visual" type="mesh" mesh="middle_pip_connecting_rod_2" contype="0" conaffinity="0" density="1000" rgba="0.8 0.64 0.31 1" pos="0.005999414323064322 -0.005329882998735568 -0.003500000000000073" quat="0.9347701775977489 5.34491143059502e-16 3.907184066990984e-16 -0.3552530296477046" />
+                        <body name="middle_dip_connecting_rod_1" pos="0.01199882864612867 -0.01065976599747114 -0.009500000000000078" quat="1 5.282071564616617e-17 -2.220446049250313e-16 9.491382485053052e-17">
+                          <joint name="middle_dip_connecting_rod_joint_1" type="hinge" axis="0 0 1" limited="true" damping="0.01" range="-0.7522144523554013 2.385378201234392" />
+                          <geom name="middle_dip_connecting_rod_1_visual" type="mesh" mesh="middle_dip_connecting_rod_1" contype="0" conaffinity="0" density="1000" rgba="0.8 0.64 0.31 1" pos="-0.004073420341716175 -0.0001134536014981493 0.006000000000000001" quat="0.0139220365719291 4.486831400558221e-16 -3.268520015719733e-16 -0.9999030837524654" />
+                          <body name="middle_dip_connecting_rod_2" pos="0.00023602803322606 -0.01284633714571836 5.204170427930421e-18" quat="1 0 0 0">
+                            <joint name="middle_dip_connecting_rod_joint_2" type="hinge" axis="0 0 1" limited="false" damping="0.01" />
+                            <geom name="middle_dip_connecting_rod_2_visual" type="mesh" mesh="middle_dip_connecting_rod_2" contype="0" conaffinity="0" density="1000" rgba="0.8 0.64 0.31 1" pos="0.001073565641670936 0.01428471497136095 0.005999999999999998" quat="0.7331246484368006 7.55056345031662e-17 -8.139318646147593e-17 0.6800942948256643" />
+                            <body name="middle_dip_link" pos="0.002147131283341847 0.0285694299427219 -0.004500000000000021" quat="1 1.911293310866185e-19 2.220446049250313e-16 -2.465823133851007e-32">
+                              <joint name="middle_dip_output_joint" type="hinge" axis="0 0 1" limited="true" damping="0.01" range="-0.582411182827062 2.5551814707627316" />
+                              <geom name="middle_dip_link_visual" type="mesh" mesh="middle_dip_link" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="-0.004919999999999705 0.01955000000000007 0.0105" quat="0.7071067811865474 -0.7071067811865477 5.18130511365646e-15 -5.181305113656458e-15" />
+                            </body>
+                          </body>
+                        </body>
+                      </body>
+                      <body name="middle_pip_link" pos="0.002237594046599206 0.02941501611222785 0.002999999999999967" quat="1 3.727958810967172e-16 3.33066907387547e-16 2.4561257811865e-31">
+                        <joint name="middle_pip_output_joint" type="hinge" axis="0 0 1" limited="true" damping="0.01" range="-1.03173036715657 2.1058622864332235" />
+                        <geom name="middle_pip_link_visual" type="mesh" mesh="middle_pip_link" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="-0.007109999999999776 0.01520000000000011 -0.001500000000000001" quat="5.381612162336608e-15 5.381612162336611e-15 0.7071067811865477 0.7071067811865474" />
+                      </body>
+                    </body>
+                  </body>
+                </body>
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+      <body name="index_mount_link" pos="0.065 0.024 0.004" quat="1 -4.182672996713025e-34 -2.577771255023843e-66 6.162975822039155e-33">
+        <joint name="index_mcp_abd_output_joint" type="hinge" axis="0 0 1" limited="false" damping="0.01" />
+        <geom name="index_mount_link_part_2_visual" type="mesh" mesh="index_mount_link_part_2" contype="0" conaffinity="0" density="1000" rgba="0.8 0.64 0.31 1" pos="-6.246995383101375e-37 -5.068164766087319e-05 0.008499999999999966" quat="1.534885638561361e-15 1.21802425745965e-16 -0.7071067811865483 -0.7071067811865467" />
+        <geom name="index_mount_link_part_3_visual" type="mesh" mesh="index_mount_link_part_3" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="-0.002732513476967322 0.007500000000000034 0.02011990763700284" quat="0.5582882312510381 -9.806761733610404e-16 -0.8296470640257744 9.806761733610404e-16" />
+        <geom name="index_mount_link_visual" type="mesh" mesh="index_mount_link" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="4.276423536147513e-50 3.469446951953614e-18 0.003999999999999972" quat="0.5000000000000004 0.4999999999999994 0.5000000000000008 0.4999999999999994" />
+        <body name="index_mcp_connecting_rod_3" pos="4.163336342344337e-16 -0.005999999999999991 0.007499999999999622" quat="0.7071067811865471 -0.707106781186548 0 0">
+          <joint name="index_mcp_connecting_rod_joint_3" type="hinge" axis="0 0 1" limited="true" damping="0.01" range="-0.7833981633975242 2.354194490192269" />
+          <geom name="index_mcp_connecting_rod_3_part_2_visual" type="mesh" mesh="index_mcp_connecting_rod_3_part_2" contype="0" conaffinity="0" density="1000" rgba="0.22 0.28 0.32 1" pos="0.02536035267810614 -0.02849160617254202 -0.01509896179155999" quat="0.9848077530122114 2.403932870250858e-16 -1.551228229169784e-16 -0.1736481776669116" />
+          <geom name="index_mcp_connecting_rod_3_visual" type="mesh" mesh="index_mcp_connecting_rod_3" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="2.791252988335907e-18 1.148036739208026e-18 0.006000000000000002" quat="0.3826834323650722 -3.926864902430468e-16 -7.768327846850683e-17 0.9238795325112941" />
+          <body name="index_mcp_drive_link" pos="0.002632619738144007 -0.03045377773365284 0.006000000000000012" quat="6.123233995736766e-17 1 0 0">
+            <joint name="index_mcp_motor_joint" type="hinge" axis="0 0 1" limited="false" damping="0.01" />
+            <geom name="index_mcp_drive_link_visual" type="mesh" mesh="index_mcp_drive_link" contype="0" conaffinity="0" density="1000" rgba="0.8 0.64 0.31 1" pos="0.007500000000000003 3.400058012914542e-16 3.844049850286096e-19" quat="1 1.200874383161736e-16 2.693141547534758e-30 2.242650509742816e-14" />
+            <body name="index_mcp_connecting_rod_6" pos="0.01500000000000339 -1.07552855510562e-15 0.00350000000000001" quat="6.123233995736766e-17 -1 2.719262146893782e-32 4.440892098500626e-16">
+              <joint name="index_mcp_connecting_rod_joint_6" type="hinge" axis="0 0 1" limited="false" damping="0.01" />
+              <geom name="index_mcp_connecting_rod_6_visual" type="mesh" mesh="index_mcp_connecting_rod_6" contype="0" conaffinity="0" density="1000" rgba="0.8 0.64 0.31 1" pos="0.008229631676945837 0.005680947320809248 0.003500000000000002" quat="5.845946078461337e-17 -0.9547154465322594 -0.2975204466128479 1.821787313126576e-17" />
+              <body name="index_mcp_connecting_rod_1" pos="0.01645926335388913 0.01136189464161477 0.00499999999999998" quat="1 -7.13039705699215e-17 6.66133814775094e-16 2.900905845823538e-32">
+                <joint name="index_mcp_connecting_rod_joint_1" type="hinge" axis="0 0 1" limited="true" damping="0.01" range="-2.535403784830928 0.6021888687588655" />
+                <geom name="index_mcp_connecting_rod_1_visual" type="mesh" mesh="index_mcp_connecting_rod_1" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="-0.01500000000000001 0.01049999999999998 -0.001500000000000001" quat="5.928301633510954e-16 -0.7071067811865481 -0.7071067811865469 -5.06234557727547e-16" />
+                <body name="index_mcp_link" pos="-0.015 0.02099999999999998 -0.0115" quat="1 -4.930380657631324e-31 2.159042138773611e-77 -4.379057701015053e-47">
+                  <joint name="index_mcp_output_joint" type="hinge" axis="0 0 1" limited="false" damping="0.01" />
+                  <geom name="index_mcp_link_part_2_visual" type="mesh" mesh="index_mcp_link_part_2" contype="0" conaffinity="0" density="1000" rgba="0.22 0.28 0.32 1" pos="0.05195282522384344 0.006286039980521556 -0.01109896179155999" quat="0.9961946980917461 2.239634000811742e-16 -9.185213106978844e-17 0.08715574274765198" />
+                  <geom name="index_mcp_link_visual" type="mesh" mesh="index_mcp_link" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="0.00290811690796365 0.01909188309203672 0.01" quat="5.146098293534042e-15 4.989089047665668e-15 0.7071067811865477 0.7071067811865474" />
+                  <body name="index_mcp_connecting_rod_2" pos="-0.00424264068711902 0.00424264068711966 0.01149999999999995" quat="1 -1.811248711877224e-16 -1.110223024625157e-16 1.686895469974742e-32">
+                    <joint name="index_mcp_connecting_rod_joint_2" type="hinge" axis="0 0 1" limited="true" damping="0.01" range="-2.354194490192424 0.7833981633973691" />
+                    <geom name="index_mcp_connecting_rod_2_visual" type="mesh" mesh="index_mcp_connecting_rod_2" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="6.696967751826545e-18 -3.238182015400509e-19 -0.001500000000000001" quat="1.142362523890417e-15 -0.7071067811865488 -0.7071067811865462 -1.137114430566048e-16" />
+                    <body name="index_mcp_connecting_rod_4" pos="8.326672684688674e-17 -0.02700000000000001 -3.469446951953614e-18" quat="1 0 0 0">
+                      <joint name="index_mcp_connecting_rod_joint_4" type="hinge" axis="0 0 1" limited="true" damping="0.01" range="-0.7833981633974777 2.3541944901923157" />
+                      <geom name="index_mcp_connecting_rod_4_visual" type="mesh" mesh="index_mcp_connecting_rod_4" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="-0.01484924240492143 0.01484924240491703 -0.001499999999999951" quat="0.3826834323652435 -3.398911662035816e-16 -8.205698631791084e-16 0.9238795325112231" />
+                    </body>
+                  </body>
+                  <body name="index_pip_dip_drive_link" pos="0.03325111690796348 -0.006777116907963357 0.009999999999999969" quat="0.9999846964914937 -1.517133847460987e-16 -2.212086602086392e-16 -0.005532339723419667">
+                    <joint name="index_pip_dip_motor_joint" type="hinge" axis="0 0 1" limited="false" damping="0.01" />
+                    <geom name="index_pip_dip_drive_link_visual" type="mesh" mesh="index_pip_dip_drive_link" contype="0" conaffinity="0" density="1000" rgba="0.8 0.64 0.31 1" pos="0.005592626560432981 -0.009326743973946077 -3.539506354141852e-19" quat="3.584577781615177e-16 0.4928161364524377 0.8701334700217503 6.329056361937342e-16" />
+                    <body name="index_pip_connecting_rod_1" pos="0.01118525312086598 -0.01865348794789217 -0.001500000000000005" quat="1 1.972091901816536e-31 0 0">
+                      <joint name="index_pip_connecting_rod_joint_1" type="hinge" axis="0 0 1" limited="false" damping="0.01" />
+                      <geom name="index_pip_connecting_rod_1_visual" type="mesh" mesh="index_pip_connecting_rod_1" contype="0" conaffinity="0" density="1000" rgba="0.8 0.64 0.31 1" pos="0.001472917494952492 0.02946320610614302 0.00149999999999997" quat="0.6892280440432765 -7.25987723516133e-17 2.374008771538769e-16 -0.7245444798659908" />
+                      <body name="index_pip_connecting_rod_2" pos="0.005644073189119442 0.02015506664785071 0.00499999999999997" quat="1 1.773547592418155e-17 2.220446049250313e-16 -8.565788337227203e-34">
+                        <joint name="index_pip_connecting_rod_joint_2" type="hinge" axis="0 0 1" limited="false" damping="0.01" />
+                        <geom name="index_pip_connecting_rod_2_visual" type="mesh" mesh="index_pip_connecting_rod_2" contype="0" conaffinity="0" density="1000" rgba="0.8 0.64 0.31 1" pos="0.006046051875665155 -0.005276919718620495 -0.003499999999999973" quat="0.9363231554561234 1.039527525677068e-16 -3.89843157907823e-17 -0.3511395001373218" />
+                        <body name="index_dip_connecting_rod_1" pos="0.01209153595816564 -0.01055334387434994 -0.009499999999999998" quat="1 5.46041258478066e-16 -4.440892098500626e-16 1.049475580911641e-16">
+                          <joint name="index_dip_connecting_rod_joint_1" type="hinge" axis="0 0 1" limited="true" damping="0.01" range="-0.8352949944544982 2.302297659135295" />
+                          <geom name="index_dip_connecting_rod_1_visual" type="mesh" mesh="index_dip_connecting_rod_1" contype="0" conaffinity="0" density="1000" rgba="0.8 0.64 0.31 1" pos="-0.004045831939163081 -0.0004866918121851604 0.005999999999999999" quat="0.05982393476006505 2.083633287497166e-16 2.349304926674356e-16 -0.9982089444749649" />
+                          <body name="index_dip_connecting_rod_2" pos="0.001413622155940819 -0.0127705035019832 3.469446951953614e-18" quat="1 0 0 0">
+                            <joint name="index_dip_connecting_rod_joint_2" type="hinge" axis="0 0 1" limited="false" damping="0.01" />
+                            <geom name="index_dip_connecting_rod_2_visual" type="mesh" mesh="index_dip_connecting_rod_2" contype="0" conaffinity="0" density="1000" rgba="0.8 0.64 0.31 1" pos="-0.0008603530642520643 0.01429914044986031 0.00600000000000003" quat="0.685543743778204 -4.277240412491952e-17 1.165245081537462e-16 0.7280314384465578" />
+                            <body name="index_dip_link" pos="-0.00172070612850414 0.02859828089972065 -0.003999999999999984" quat="1 -4.595952021506771e-16 5.551115123125785e-16 8.607554835901409e-33">
+                              <joint name="index_dip_output_joint" type="hinge" axis="0 0 1" limited="true" damping="0.01" range="-0.5038084301679628 2.6337842234218307" />
+                              <geom name="index_dip_link_visual" type="mesh" mesh="index_dip_link" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="-0.006244393023597542 0.01934209284867711 0.01" quat="0.7070959599719066 -0.7070959599719069 -0.003911954934252671 0.00391195493425267" />
+                            </body>
+                          </body>
+                        </body>
+                      </body>
+                      <body name="index_pip_link" pos="0.001472917494952458 0.02946320610614303 0.003000000000000041" quat="1 1.382562504480847e-16 4.440892098500626e-16 -1.209430244200908e-32">
+                        <joint name="index_pip_output_joint" type="hinge" axis="0 0 1" limited="true" damping="0.01" range="-1.0059877856356532 2.1316048679541404" />
+                        <geom name="index_pip_link_visual" type="mesh" mesh="index_pip_link" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="-0.008787652892864052 0.01510369347658173 -0.001500000000000006" quat="0.003911954934252713 0.003911954934253029 -0.7070959599719069 -0.7070959599719066" />
+                      </body>
+                    </body>
+                  </body>
+                </body>
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+      <body name="ring_mount_link" pos="0.065 -0.024 0.004" quat="1 0 0 7.771561172376105e-16">
+        <joint name="ring_mcp_abd_output_joint" type="hinge" axis="0 0 1" limited="false" damping="0.01" />
+        <geom name="ring_mount_link_part_2_visual" type="mesh" mesh="ring_mount_link_part_2" contype="0" conaffinity="0" density="1000" rgba="0.8 0.64 0.31 1" pos="6.860118798884549e-18 -5.068164766088706e-05 0.008499999999999997" quat="2.00307048680152e-16 8.283440321536623e-16 0.7071067811865477 0.7071067811865474" />
+        <geom name="ring_mount_link_visual" type="mesh" mesh="ring_mount_link" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="3.469446951953614e-18 0 0.004" quat="0.5000000000000001 0.5000000000000003 0.4999999999999999 0.4999999999999996" />
+        <body name="ring_mcp_connecting_rod_3" pos="1.443289932012704e-15 -0.006000000000000002 0.0075" quat="0.7071067811865474 -0.7071067811865477 4.710277376051327e-16 -4.710277376051325e-16">
+          <joint name="ring_mcp_connecting_rod_joint_3" type="hinge" axis="0 0 1" limited="true" damping="0.01" range="-0.7833981633961515 2.354194490193642" />
+          <geom name="ring_mcp_connecting_rod_3_part_2_visual" type="mesh" mesh="ring_mcp_connecting_rod_3_part_2" contype="0" conaffinity="0" density="1000" rgba="0.22 0.28 0.32 1" pos="0.02536035267807444 -0.02849160617257025 -0.01509896179156" quat="0.9848077530121148 -2.403932870249995e-16 1.551228229171122e-16 -0.1736481776674597" />
+          <geom name="ring_mcp_connecting_rod_3_visual" type="mesh" mesh="ring_mcp_connecting_rod_3" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="-2.137161553817397e-18 6.661307702075294e-19 0.005999999999999998" quat="0.3826834323655881 8.497279155097195e-17 2.051424657947455e-16 0.9238795325110803" />
+          <body name="ring_mcp_drive_link" pos="0.002632619738097017 -0.03045377773365682 0.006000000000000016" quat="6.123233995736766e-17 1 6.798155367234455e-33 -1.110223024625157e-16">
+            <joint name="ring_mcp_motor_joint" type="hinge" axis="0 0 1" limited="false" damping="0.01" />
+            <geom name="ring_mcp_drive_link_visual" type="mesh" mesh="ring_mcp_drive_link" contype="0" conaffinity="0" density="1000" rgba="0.8 0.64 0.31 1" pos="0.007500000000000003 2.983724378680108e-16 3.84404985028074e-19" quat="1 -2.049192312057276e-16 -4.049607666380908e-30 1.976196983832779e-14" />
+            <body name="ring_mcp_connecting_rod_6" pos="0.015 5.967448757360216e-16 0.003500000000000014" quat="6.123233995736766e-17 -1 4.078893220340674e-32 6.66133814775094e-16">
+              <joint name="ring_mcp_connecting_rod_joint_6" type="hinge" axis="0 0 1" limited="false" damping="0.01" />
+              <geom name="ring_mcp_connecting_rod_6_visual" type="mesh" mesh="ring_mcp_connecting_rod_6" contype="0" conaffinity="0" density="1000" rgba="0.8 0.64 0.31 1" pos="0.008229631676954964 0.005680947320796041 0.003500000000000003" quat="2.542805577207865e-17 -0.9547154465324981 -0.2975204466120823 1.242125802017856e-16" />
+              <body name="ring_mcp_connecting_rod_1" pos="0.0164592633539099 0.01136189464159209 0.005000000000000088" quat="1 -9.03806433673862e-17 7.771561172376095e-16 -8.383452567814388e-32">
+                <joint name="ring_mcp_connecting_rod_joint_1" type="hinge" axis="0 0 1" limited="true" damping="0.01" range="-2.53540378483245 0.6021888687573433" />
+                <geom name="ring_mcp_connecting_rod_1_visual" type="mesh" mesh="ring_mcp_connecting_rod_1" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="-0.015 0.0105 -0.001500000000000006" quat="4.329780281177465e-17 -0.7071067811865474 -0.7071067811865477 4.329780281177468e-17" />
+                <body name="ring_mcp_link" pos="-0.015 0.02099999999999999 -0.01150000000000001" quat="1 0 -1.110223024625157e-16 0">
+                  <joint name="ring_mcp_output_joint" type="hinge" axis="0 0 1" limited="false" damping="0.01" />
+                  <geom name="ring_mcp_link_part_2_visual" type="mesh" mesh="ring_mcp_link_part_2" contype="0" conaffinity="0" density="1000" rgba="0.22 0.28 0.32 1" pos="0.05195282522385077 0.006286039980470736 -0.01109896179156008" quat="0.9961946980917946 -9.677485044771397e-17 -8.466702328536784e-18 0.08715574274709754" />
+                  <geom name="ring_mcp_link_visual" type="mesh" mesh="ring_mcp_link" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="0.002908116907985225 0.01909188309204049 0.009999999999999915" quat="3.989252869314248e-13 3.987682776855566e-13 0.7071067811865477 0.7071067811865474" />
+                  <body name="ring_mcp_connecting_rod_2" pos="-0.004242640687113011 0.004242640687125715 0.01149999999999968" quat="1 -1.811248711877233e-16 4.911580088359538e-47 -2.711709361697228e-31">
+                    <joint name="ring_mcp_connecting_rod_joint_2" type="hinge" axis="0 0 1" limited="true" damping="0.01" range="-2.3541944901938456 0.7833981633959476" />
+                    <geom name="ring_mcp_connecting_rod_2_visual" type="mesh" mesh="ring_mcp_connecting_rod_2" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="-1.166473477385794e-19 -5.32013392876702e-20 -0.001500000000000001" quat="6.713347862852852e-16 -0.7071067811865485 -0.7071067811865466 3.573162945485288e-16" />
+                    <body name="ring_mcp_connecting_rod_4" pos="6.938893903907228e-17 -0.02700000000000001 0" quat="1 0 0 0">
+                      <joint name="ring_mcp_connecting_rod_joint_4" type="hinge" axis="0 0 1" limited="true" damping="0.01" range="-0.7833981633959565 2.3541944901938368" />
+                      <geom name="ring_mcp_connecting_rod_4_visual" type="mesh" mesh="ring_mcp_connecting_rod_4" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="-0.01484924240489231 0.01484924240493963 -0.001499999999999784" quat="0.3826834323656297 1.025712328973708e-16 -4.24863957754906e-17 0.9238795325110631" />
+                    </body>
+                  </body>
+                  <body name="ring_pip_dip_drive_link" pos="0.03325111690794205 -0.006777116908010004 0.009999999999999926" quat="1 -1.724984356611484e-16 1.110223024625157e-16 -5.551115123125793e-17">
+                    <joint name="ring_pip_dip_motor_joint" type="hinge" axis="0 0 1" limited="false" damping="0.01" />
+                    <geom name="ring_pip_dip_drive_link_visual" type="mesh" mesh="ring_pip_dip_drive_link" contype="0" conaffinity="0" density="1000" rgba="0.8 0.64 0.31 1" pos="0.005514734774785147 -0.009373010474963493 -1.121360515558256e-18" quat="5.538419084785571e-16 0.4964362757413551 0.8680731674968725 5.21176045151185e-16" />
+                    <body name="ring_pip_connecting_rod_1" pos="0.01102946954957029 -0.018746020949927 -0.001500000000000001" quat="1 0 0 0">
+                      <joint name="ring_pip_connecting_rod_joint_1" type="hinge" axis="0 0 1" limited="false" damping="0.01" />
+                      <geom name="ring_pip_connecting_rod_1_visual" type="mesh" mesh="ring_pip_connecting_rod_1" contype="0" conaffinity="0" density="1000" rgba="0.8 0.64 0.31 1" pos="0.002237530450456254 0.02941502094992835 0.001499999999999989" quat="0.6797615428055834 1.628548830228062e-16 1.509373832154955e-16 -0.7334331904969756" />
+                      <body name="ring_pip_connecting_rod_2" pos="0.006165562839650113 0.02000170264289954 0.00499999999999998" quat="1 9.837473908754256e-17 1.576330960089431e-47 1.60237371373018e-31">
+                        <joint name="ring_pip_connecting_rod_joint_2" type="hinge" axis="0 0 1" limited="false" damping="0.01" />
+                        <geom name="ring_pip_connecting_rod_2_visual" type="mesh" mesh="ring_pip_connecting_rod_2" contype="0" conaffinity="0" density="1000" rgba="0.8 0.64 0.31 1" pos="0.006013357335921427 -0.0053141470200325 -0.003499999999999973" quat="0.9352347344215907 1.334705145237152e-17 1.136581710188975e-16 -0.3540282355001881" />
+                        <body name="ring_dip_connecting_rod_1" pos="0.01202671467184285 -0.01062829404006497 -0.009499999999999977" quat="1 4.292888316344589e-17 2.383031725440359e-33 5.55111512304499e-17">
+                          <joint name="ring_dip_connecting_rod_joint_1" type="hinge" axis="0 0 1" limited="true" damping="0.01" range="-0.7829396433276391 2.354653010262154" />
+                          <geom name="ring_dip_connecting_rod_1_visual" type="mesh" mesh="ring_dip_connecting_rod_1" contype="0" conaffinity="0" density="1000" rgba="0.8 0.64 0.31 1" pos="-0.004067373530529939 -0.0002491938264575098 0.006000000000000003" quat="0.03059024558846394 3.396199498125078e-18 -1.109703450163477e-16 -0.9995320089295977" />
+                          <body name="ring_dip_connecting_rod_2" pos="0.0006641793861138501 -0.01283132701777151 -3.469446951953614e-18" quat="1 0 0 0">
+                            <joint name="ring_dip_connecting_rod_joint_2" type="hinge" axis="0 0 1" limited="false" damping="0.01" />
+                            <geom name="ring_dip_connecting_rod_2_visual" type="mesh" mesh="ring_dip_connecting_rod_2" contype="0" conaffinity="0" density="1000" rgba="0.8 0.64 0.31 1" pos="0.0002251522810713537 0.01432323048235881 0.006000000000000005" quat="0.712642068896845 3.523344462932249e-16 -1.205296393055567e-16 0.7015278195755493" />
+                            <body name="ring_dip_link" pos="0.000450304562125553 0.02864646096468685 -0.00400000000000001" quat="1 -6.43213004660435e-17 2.220446049250313e-16 -1.089773186905362e-31">
+                              <joint name="ring_dip_output_joint" type="hinge" axis="0 0 1" limited="true" damping="0.01" range="-0.555020687326869 2.5825719662629245" />
+                              <geom name="ring_dip_link_visual" type="mesh" mesh="ring_dip_link" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="-0.005679231931464888 0.01942315176969561 0.009999999999999993" quat="0.7071067540157945 -0.7071067540157939 0.0001960235882507421 -0.0001960235882507423" />
+                            </body>
+                          </body>
+                        </body>
+                      </body>
+                      <body name="ring_pip_link" pos="0.002237530450456243 0.02941502094992835 0.002999999999999989" quat="1 1.491187566313376e-16 3.124651991887013e-47 2.095411779493313e-31">
+                        <joint name="ring_pip_output_joint" type="hinge" axis="0 0 1" limited="true" damping="0.01" range="-1.0317282051257308 2.1058644484640627" />
+                        <geom name="ring_pip_link_visual" type="mesh" mesh="ring_pip_link" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="-0.008109999999982841 0.01520000000000915 -0.0015" quat="3.985327638167538e-13 3.98532763816754e-13 0.7071067811865477 0.7071067811865474" />
+                      </body>
+                    </body>
+                  </body>
+                </body>
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+      <body name="pinky_mount_link" pos="0.0597 -0.04634 0.00144" quat="1 -4.957318417501205e-18 -3.035482066173536e-34 6.123233995736765e-17">
+        <joint name="pinky_mcp_abd_output_joint" type="hinge" axis="0 0 1" limited="false" damping="0.01" />
+        <geom name="pinky_mount_link_part_2_visual" type="mesh" mesh="pinky_mount_link_part_2" contype="0" conaffinity="0" density="1000" rgba="0.8 0.64 0.31 1" pos="-2.504239052102607e-20 -5.068164766088711e-05 0.005499999999999999" quat="4.329780281177465e-17 4.329780281177468e-17 0.7071067811865477 0.7071067811865474" />
+        <geom name="pinky_mount_link_visual" type="mesh" mesh="pinky_mount_link" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="-3.472871620819557e-18 -9.914636835002414e-21 0.001" quat="0.5000000000000001 0.5000000000000003 0.4999999999999999 0.4999999999999996" />
+        <body name="pinky_mcp_connecting_rod_3" pos="1.006139616066548e-15 -0.005999999999999998 0.004500000000000002" quat="0.7071067811865474 -0.7071067811865477 0 0">
+          <joint name="pinky_mcp_connecting_rod_joint_3" type="hinge" axis="0 0 1" limited="true" damping="0.01" range="-0.7833981633973002 2.3541944901924934" />
+          <geom name="pinky_mcp_connecting_rod_3_part_2_visual" type="mesh" mesh="pinky_mcp_connecting_rod_3_part_2" contype="0" conaffinity="0" density="1000" rgba="0.22 0.28 0.32 1" pos="0.02536035267810526 -0.0284916061725428 -0.01509896179156001" quat="0.9848077530122087 -1.776703893613218e-16 3.132808331737859e-17 -0.1736481776669268" />
+          <geom name="pinky_mcp_connecting_rod_3_visual" type="mesh" mesh="pinky_mcp_connecting_rod_3" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="6.851025509234549e-36 -6.123392296693301e-38 0.005999999999999998" quat="0.3826834323650884 8.497279155086099e-17 2.051424657947914e-16 0.9238795325112873" />
+          <body name="pinky_mcp_drive_link" pos="0.002632619738134223 -0.03045377773365365 0.006000000000000005" quat="6.123233995736766e-17 1 6.798155367234455e-33 -1.110223024625157e-16">
+            <joint name="pinky_mcp_motor_joint" type="hinge" axis="0 0 1" limited="true" damping="0.01" range="-0.45 0.6" />
+            <geom name="pinky_mcp_drive_link_visual" type="mesh" mesh="pinky_mcp_drive_link" contype="0" conaffinity="0" density="1000" rgba="0.8 0.64 0.31 1" pos="0.0075 3.05311331771918e-16 -1.28092955190973e-18" quat="1 2.328945656122819e-16 4.783450817477348e-30 2.05391259555654e-14" />
+            <body name="pinky_mcp_connecting_rod_6" pos="0.01500000000000951 -4.315992008230296e-15 0.003499999999999996" quat="6.123233995736766e-17 -1 -1.359631073446891e-32 -2.220446049250313e-16">
+              <joint name="pinky_mcp_connecting_rod_joint_6" type="hinge" axis="0 0 1" limited="false" damping="0.01" />
+              <geom name="pinky_mcp_connecting_rod_6_visual" type="mesh" mesh="pinky_mcp_connecting_rod_6" contype="0" conaffinity="0" density="1000" rgba="0.8 0.64 0.31 1" pos="0.008229631676946484 0.005680947320808304 0.003499999999999999" quat="7.274591082204952e-16 -0.9547154465322764 -0.2975204466127935 1.104115961364901e-16" />
+              <body name="pinky_mcp_connecting_rod_1" pos="0.01645926335388664 0.01136189464160706 0.004999999999999998" quat="1 -1.955868642019391e-16 -2.220446049250313e-16 -2.652961375836549e-31">
+                <joint name="pinky_mcp_connecting_rod_joint_1" type="hinge" axis="0 0 1" limited="true" damping="0.01" range="-2.535403784831173 0.6021888687586202" />
+                <geom name="pinky_mcp_connecting_rod_1_visual" type="mesh" mesh="pinky_mcp_connecting_rod_1" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="-0.01500000000000001 0.0105 -0.001499999999999997" quat="4.329780281177465e-17 -0.7071067811865474 -0.7071067811865477 4.329780281177468e-17" />
+                <body name="pinky_mcp_link" pos="-0.01500000000000001 0.021 -0.0115" quat="1 4.930380657631324e-32 3.103623074487067e-78 6.29489544520914e-47">
+                  <joint name="pinky_mcp_output_joint" type="hinge" axis="0 0 1" limited="false" damping="0.01" />
+                  <geom name="pinky_mcp_link_part_2_visual" type="mesh" mesh="pinky_mcp_link_part_2" contype="0" conaffinity="0" density="1000" rgba="0.22 0.28 0.32 1" pos="0.04310982522384361 0.006755039980526885 -0.01109896179155999" quat="0.9961946980917461 -2.184359162512111e-16 -1.305570560004885e-16 0.08715574274765187" />
+                  <geom name="pinky_mcp_link_visual" type="mesh" mesh="pinky_mcp_link" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="-0.003091883092036183 0.01909188309204202 0.01" quat="5.067593670599854e-15 5.067593670599856e-15 0.7071067811865477 0.7071067811865474" />
+                  <body name="pinky_mcp_connecting_rod_2" pos="-0.004242640687118104 0.004242640687120579 0.01150000000000004" quat="1 -7.010256872520771e-17 6.048566105628105e-48 -8.628166150854816e-32">
+                    <joint name="pinky_mcp_connecting_rod_joint_2" type="hinge" axis="0 0 1" limited="true" damping="0.01" range="-2.3541944901926373 0.7833981633971561" />
+                    <geom name="pinky_mcp_connecting_rod_2_visual" type="mesh" mesh="pinky_mcp_connecting_rod_2" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="1.631014004551869e-19 1.480265839256391e-19 -0.001499999999999994" quat="5.143255404169079e-16 -0.7071067811865485 -0.7071067811865466 5.143255404169065e-16" />
+                    <body name="pinky_mcp_connecting_rod_4" pos="6.938893903907228e-17 -0.02700000000000001 0" quat="1 0 0 0">
+                      <joint name="pinky_mcp_connecting_rod_joint_4" type="hinge" axis="0 0 1" limited="true" damping="0.01" range="-0.7833981633971635 2.3541944901926297" />
+                      <geom name="pinky_mcp_connecting_rod_4_visual" type="mesh" mesh="pinky_mcp_connecting_rod_4" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="-0.0148492424049105 0.01484924240492169 -0.001500000000000029" quat="0.3826834323650851 -1.699455831017205e-16 -4.102849315895835e-16 0.9238795325112887" />
+                    </body>
+                  </body>
+                  <body name="pinky_pip_dip_drive_link" pos="0.02440811690796282 -0.006308116907958895 0.01000000000000001" quat="1 1.231901798685866e-16 2.220446049250313e-16 -4.267419750902946e-16">
+                    <joint name="pinky_pip_dip_motor_joint" type="hinge" axis="0 0 1" limited="true" damping="0.01" range="-0.15 0.6" />
+                    <geom name="pinky_pip_dip_drive_link_visual" type="mesh" mesh="pinky_pip_dip_drive_link" contype="0" conaffinity="0" density="1000" rgba="0.8 0.64 0.31 1" pos="0.00907645856948496 -0.00599028587267945 -6.561368020212054e-19" quat="2.302739878017435e-16 -0.2875614021799164 -0.9577622042951582 -5.205437047008641e-18" />
+                    <body name="pinky_pip_connecting_rod_1" pos="0.01815291713896991 -0.0119805717453589 -0.001500000000000001" quat="1 0 0 0">
+                      <joint name="pinky_pip_connecting_rod_joint_1" type="hinge" axis="0 0 1" limited="false" damping="0.01" />
+                      <geom name="pinky_pip_connecting_rod_1_visual" type="mesh" mesh="pinky_pip_connecting_rod_1" contype="0" conaffinity="0" density="1000" rgba="0.8 0.64 0.31 1" pos="-0.01410291713896962 0.02591057174535756 0.001499999999999979" quat="0.8596699912645688 2.973237328197832e-17 -2.759586631264011e-16 -0.5108497882148686" />
+                      <body name="pinky_pip_connecting_rod_2" pos="-0.005690875278615601 0.02014190190390778 0.004999999999999977" quat="1 -1.987801784163003e-16 -2.220446049250313e-16 1.654031117659566e-31">
+                        <joint name="pinky_pip_connecting_rod_joint_2" type="hinge" axis="0 0 1" limited="false" damping="0.01" />
+                        <geom name="pinky_pip_connecting_rod_2_visual" type="mesh" mesh="pinky_pip_connecting_rod_2" contype="0" conaffinity="0" density="1000" rgba="0.8 0.64 0.31 1" pos="0.006620701387597881 -0.004535078625145795 -0.003499999999999983" quat="0.9552511498825069 4.444038726124235e-16 -2.538339426549274e-16 -0.2957959442726494" />
+                        <body name="pinky_dip_connecting_rod_1" pos="0.013241402775196 -0.009070157250291302 -0.009499999999999995" quat="1 -2.757818418933471e-16 2.220446049250312e-16 5.438358097187291e-16">
+                          <joint name="pinky_dip_connecting_rod_joint_1" type="hinge" axis="0 0 1" limited="true" damping="0.01" range="-1.0089126979395568 2.1286799556502363" />
+                          <geom name="pinky_dip_connecting_rod_1_visual" type="mesh" mesh="pinky_dip_connecting_rod_1" contype="0" conaffinity="0" density="1000" rgba="0.8 0.64 0.31 1" pos="-0.003736722317774598 -0.001625586454128306 0.006000000000000011" quat="0.2037313527092471 1.947689020507646e-16 1.53931260679341e-16 -0.9790268310538074" />
+                          <body name="pinky_dip_connecting_rod_2" pos="0.005013637592285708 -0.01182994190125848 -6.938893903907228e-18" quat="1 0 0 0">
+                            <joint name="pinky_dip_connecting_rod_joint_2" type="hinge" axis="0 0 1" limited="false" damping="0.01" />
+                            <geom name="pinky_dip_connecting_rod_2_visual" type="mesh" mesh="pinky_dip_connecting_rod_2" contype="0" conaffinity="0" density="1000" rgba="0.8 0.64 0.31 1" pos="0.001368546279540377 0.01425947776325174 0.006000000000000113" quat="0.7401133416229201 8.571077763067518e-17 -6.721572445044851e-16 0.6724821496157015" />
+                            <body name="pinky_dip_link" pos="0.002737092559082804 0.02851895552650759 -0.002999999999999961" quat="1 3.764014062819024e-16 -3.33066907387547e-16 -1.211521805549294e-31">
+                              <joint name="pinky_dip_output_joint" type="hinge" axis="0 0 1" limited="true" damping="0.01" range="-1.3095296771535105 1.8280629764362828" />
+                              <geom name="pinky_dip_link_visual" type="mesh" mesh="pinky_dip_link" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="-0.02146067089120906 0.009861521429232505 0.009000000000000008" quat="0.7068515440438289 -0.7068515440438292 -0.01899722829401211 0.01899722829401211" />
+                            </body>
+                          </body>
+                        </body>
+                      </body>
+                      <body name="pinky_pip_link" pos="-0.01410291713896893 0.0259105717453594 0.002999999999999996" quat="1 -1.99461705183169e-16 -2.220446049250313e-16 1.652517824242614e-31">
+                        <joint name="pinky_pip_output_joint" type="hinge" axis="0 0 1" limited="true" damping="0.01" range="-0.43481492272846856 2.702777730861325" />
+                        <geom name="pinky_pip_link_visual" type="mesh" mesh="pinky_pip_link" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="-0.006049999999999836 0.01147000000000008 -0.001499999999999999" quat="5.067593670599857e-15 5.067593670599853e-15 0.7071067811865472 0.7071067811865478" />
+                      </body>
+                    </body>
+                  </body>
+                </body>
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+      <body name="thumb_cmc_flex_link" pos="-0.008000000000000632 0.02925000000000011 0.01826273086610743" quat="6.123233995736766e-17 -1 4.440892098500626e-16 -2.719262146893782e-32">
+        <joint name="thumb_cmc_flex_motor_joint" type="hinge" axis="0 0 1" limited="false" damping="0.01" />
+        <geom name="thumb_cmc_flex_link_visual" type="mesh" mesh="thumb_cmc_flex_link" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="6.250466376164719e-16 1.091137735649477e-16 0.009762730866107426" quat="0.1830279090119018 -0.1830279090119015 0.6830086269753338 -0.6830086269753344" />
+        <geom name="thumb_cmc_flex_link_part_4_visual" type="mesh" mesh="thumb_cmc_flex_link_part_4" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="-0.02439359992881876 -0.006749611249649858 0.001812730866107422" quat="0.1830279090119022 -0.6830086269753342 -0.183027909011902 -0.6830086269753336" />
+        <geom name="thumb_cmc_flex_link_part_2_visual" type="mesh" mesh="thumb_cmc_flex_link_part_2" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="0.01310516305102503 0.01867229667800603 -0.02383623092545257" quat="0.9659200634863435 -1.053112628369167e-16 -1.431600119015241e-16 0.2588405512174206" />
+        <geom name="thumb_cmc_flex_link_part_3_visual" type="mesh" mesh="thumb_cmc_flex_link_part_3" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="-0.007364569526782255 0.006852875685478915 0.06744871159842167" quat="0.6830086269753347 0.1830279090119019 -0.6830086269753335 0.1830279090119016" />
+        <body name="thumb_cmc_abd_link" pos="-0.02319785913083819 -0.01339466757323239 0.04676273086610745" quat="0.6123803073518821 0.6123803073518815 -0.3535397561344617 -0.3535397561344621">
+          <joint name="thumb_cmc_abd_motor_joint" type="hinge" axis="0 0 1" limited="false" damping="0.01" />
+          <geom name="thumb_cmc_abd_link_visual" type="mesh" mesh="thumb_cmc_abd_link" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="0.01999999999999992 8.177768802477563e-17 -0.02743726913389258" quat="-2.707206889249801e-16 3.573162945485299e-16 0.7071067811865469 0.7071067811865481" />
+          <geom name="thumb_cmc_abd_link_part_3_visual" type="mesh" mesh="thumb_cmc_abd_link_part_3" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="0.04000000000000001 -3.539270228409954e-18 -0.01943726913389261" quat="0.5000000000000001 0.5000000000000004 0.5000000000000002 0.4999999999999993" />
+          <geom name="thumb_cmc_abd_link_part_2_visual" type="mesh" mesh="thumb_cmc_abd_link_part_2" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="0.004762701019133554 0.02230956388699185 -0.02383623092545257" quat="0.8948762414535493 4.470804933532881e-16 2.229788179526617e-16 0.4463143650858315" />
+          <body name="thumb_mcp_connecting_rod_3" pos="0.04000000000000001 0.001499999999999994 -0.01593726913389262" quat="0.6029580460325991 -0.6029580460325981 0.369380013975514 0.3693800139755135">
+            <joint name="thumb_mcp_connecting_rod_joint_3" type="hinge" axis="0 0 1" limited="true" damping="0.01" range="-0.7833981633974949 2.3541944901922984" />
+            <geom name="thumb_mcp_connecting_rod_3_part_2_visual" type="mesh" mesh="thumb_mcp_connecting_rod_3_part_2" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="-0.0138631515233269 -0.035534942522683 -0.02259896179156" quat="0.7490461218485043 1.66321650196478e-16 -1.471085152268e-16 -0.6625178543584435" />
+            <geom name="thumb_mcp_connecting_rod_3_visual" type="mesh" mesh="thumb_mcp_connecting_rod_3" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="1.262190170712e-18 1.150388343066665e-17 -0.001499999999999997" quat="0.8089367892905369 4.041451120215163e-16 2.937128686688784e-16 0.5878956292849246" />
+            <body name="thumb_mcp_drive_link" pos="-0.02593491646962664 -0.01617848486879621 -0.007000000000000017" quat="7.273661547324617e-16 1 -1.110223024625163e-16 8.881784197001249e-16">
+              <joint name="thumb_mcp_motor_joint" type="hinge" axis="0 0 1" limited="false" damping="0.01" />
+              <geom name="thumb_mcp_drive_link_part_2_visual" type="mesh" mesh="thumb_mcp_drive_link_part_2" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="0.02272668316473396 -0.001974293330569281 0.01559896179155806" quat="6.970998239512008e-16 -0.9848540264334223 -0.173385543278198 2.354555375045795e-16" />
+              <geom name="thumb_mcp_drive_link_visual" type="mesh" mesh="thumb_mcp_drive_link" contype="0" conaffinity="0" density="1000" rgba="0.8 0.64 0.31 1" pos="0.003406752158263585 0.006681619544105026 -0.005499999999999999" quat="0.8527114462412866 0 0 0.5223822254337273" />
+              <body name="thumb_mcp_connecting_rod_6" pos="0.006813504316527202 0.01336323908821006 -0.001999999999999964" quat="6.123233995736766e-17 1 0 0">
+                <joint name="thumb_mcp_connecting_rod_joint_6" type="hinge" axis="0 0 1" limited="false" damping="0.01" />
+                <geom name="thumb_mcp_connecting_rod_6_visual" type="mesh" mesh="thumb_mcp_connecting_rod_6" contype="0" conaffinity="0" density="1000" rgba="0.8 0.64 0.31 1" pos="0.008799232549985726 -0.004751158440977477 0.003500000000000002" quat="5.936574446111191e-17 0.969516182175051 -0.2450272892979744 -1.500359427712585e-17" />
+                <body name="thumb_mcp_connecting_rod_1" pos="0.0175984650999724 -0.009502316881955089 0.004999999999999595" quat="1 6.190639466859634e-16 7.771561172376096e-16 1.040127078047631e-16">
+                  <joint name="thumb_mcp_connecting_rod_joint_1" type="hinge" axis="0 0 1" limited="true" damping="0.01" range="-2.5354037848310234 0.60218886875877" />
+                  <geom name="thumb_mcp_connecting_rod_1_visual" type="mesh" mesh="thumb_mcp_connecting_rod_1" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="0.002540763045219796 0.01813269210977914 -0.0015" quat="8.547090556754595e-17 0.9723380600081099 0.2335780320570952 -9.364868072854309e-17" />
+                  <body name="thumb_mcp_link" pos="0.01189503040696682 0.02290214513134819 -0.01150000000000001" quat="1 -6.866746114171194e-17 1.110223024625157e-16 -1.560308451661202e-17">
+                    <joint name="thumb_mcp_output_joint" type="hinge" axis="0 0 1" limited="false" damping="0.01" />
+                    <geom name="thumb_mcp_link_part_2_visual" type="mesh" mesh="thumb_mcp_link_part_2" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="0.02511074101649654 -0.0354105941626113 -0.01109896179155961" quat="0.894995232603562 -2.235699706874e-16 1.114297913709864e-16 -0.4460757039078637" />
+                    <geom name="thumb_mcp_link_visual" type="mesh" mesh="thumb_mcp_link" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="0.01628553973893588 0.01009035614783919 0.01000000000000039" quat="0.3693800139755131 0.3693800139755127 0.6029580460325988 0.6029580460325993" />
+                    <body name="thumb_mcp_connecting_rod_2" pos="0.001852544748812298 0.00570684483350048 0.01150000000000038" quat="1 -3.55476604197051e-17 1.84912308258705e-34 -5.20181373613558e-18">
+                      <joint name="thumb_mcp_connecting_rod_joint_2" type="hinge" axis="0 0 1" limited="true" damping="0.01" range="-2.3541944901923877 0.7833981633974055" />
+                      <geom name="thumb_mcp_connecting_rod_2_visual" type="mesh" mesh="thumb_mcp_connecting_rod_2" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="1.071013116879923e-18 -2.152644149882637e-18 -0.001500000000000001" quat="5.953853464390379e-17 0.9723380600081075 0.2335780320571048 1.430252946549357e-17" />
+                      <body name="thumb_mcp_connecting_rod_4" pos="-0.02405383035877783 -0.01226430776974953 0" quat="1 -9.85113166554071e-32 1.708898936515194e-49 -1.734723475976804e-18">
+                        <joint name="thumb_mcp_connecting_rod_joint_4" type="hinge" axis="0 0 1" limited="true" damping="0.01" range="-0.7833981633974637 2.3541944901923295" />
+                        <geom name="thumb_mcp_connecting_rod_4_visual" type="mesh" mesh="thumb_mcp_connecting_rod_4" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="0.006483906620841691 0.01997395691725147 -0.001499999999999997" quat="0.8089367892905375 8.981002489367035e-17 6.526952637086178e-17 0.5878956292849238" />
+                      </body>
+                    </body>
+                    <body name="thumb_ip_drive_link" pos="0.004978057077542978 -0.02468329258021727 0.01273726913389317" quat="1 -2.983588564388191e-17 -1.110223024625156e-16 -6.015413384834465e-16">
+                      <joint name="thumb_ip_motor_joint" type="hinge" axis="0 0 1" limited="false" damping="0.01" />
+                      <geom name="thumb_ip_drive_link_part_2_visual" type="mesh" mesh="thumb_ip_drive_link_part_2" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="0.006361699674408195 -0.0219072759392413 -0.02383623092545257" quat="0.6511620913339123 -2.049149381526881e-16 4.09329996544611e-16 -0.7589386871214602" />
+                      <geom name="thumb_ip_drive_link_visual" type="mesh" mesh="thumb_ip_drive_link" contype="0" conaffinity="0" density="1000" rgba="0.8 0.64 0.31 1" pos="-0.005723604889725294 -0.009246943931176284 -0.002737269133892774" quat="-5.39226822733986e-19 -0.8735870007065386 -0.4866680102457466 1.267874612695065e-16" />
+                      <body name="thumb_ip_connecting_rod_1" pos="-0.01144720977945026 -0.01849388786235252 -0.004237269133892767" quat="1 -1.302150791617451e-16 2.220446049250313e-16 -1.906781808497613e-17">
+                        <joint name="thumb_ip_connecting_rod_joint_1" type="hinge" axis="0 0 1" limited="false" damping="0.01" />
+                        <geom name="thumb_ip_connecting_rod_1_visual" type="mesh" mesh="thumb_ip_connecting_rod_1" contype="0" conaffinity="0" density="1000" rgba="0.8 0.64 0.31 1" pos="0.0268794477650525 0.01215505194747589 0.001500000000000007" quat="0.2107513690949359 1.319268102224224e-16 -8.513060573432785e-17 -0.977539697620823" />
+                        <body name="thumb_ip_link" pos="0.02687944776505262 0.01215505194747589 -0.0105" quat="1 1.316176989541077e-16 2.966302964879542e-33 2.253726503692965e-17">
+                          <joint name="thumb_ip_output_joint" type="hinge" axis="0 0 1" limited="true" damping="0.01" range="-0.9953715613506855 2.142221092239108" />
+                          <geom name="thumb_ip_link_visual" type="mesh" mesh="thumb_ip_link" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="0.008366669256090366 0.01661321298121445 0.012" quat="0.6029580460325993 -0.6029580460325988 0.3693800139755127 -0.3693800139755131" />
+                        </body>
+                      </body>
+                    </body>
+                  </body>
+                </body>
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+      <body name="index_mcp_abd_connecting_rod_1" pos="0.04000000000000021 0.02400000000000032 0.01523726913389262" quat="1 -7.96578146426567e-16 7.771561172376095e-16 -5.149219719020017e-31">
+        <joint name="index_mcp_abd_motor_joint" type="hinge" axis="0 0 1" limited="false" damping="0.01" />
+        <geom name="index_mcp_abd_connecting_rod_1_visual" type="mesh" mesh="index_mcp_abd_connecting_rod_1" contype="0" conaffinity="0" density="1000" rgba="0.8 0.64 0.31 1" pos="0.003564017278327835 -0.006599074241117552 -0.002737269133892642" quat="-4.282438004809939e-18 0.8588370927530541 -0.5122488146511244 -1.267162650391334e-16" />
+        <geom name="index_mcp_abd_connecting_rod_1_part_2_visual" type="mesh" mesh="index_mcp_abd_connecting_rod_1_part_2" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="0.02276528488499107 -0.001463477342026051 -0.02383623092545257" quat="0.9689886682945535 0 0 -0.2471051612507266" />
+        <body name="index_mcp_abd_connecting_rod_2" pos="0.007128034556655602 -0.0131981484822351 -0.004237269133892642" quat="1 -5.498908886287445e-18 4.659825845645546e-50 -8.47409175530384e-33">
+          <joint name="index_mcp_abd_connecting_rod_joint_2" type="hinge" axis="0 0 1" limited="true" damping="0.01" range="-1.1401401623432745 1.9974524912465188" />
+          <geom name="index_mcp_abd_connecting_rod_2_visual" type="mesh" mesh="index_mcp_abd_connecting_rod_2" contype="0" conaffinity="0" density="1000" rgba="0.8 0.64 0.31 1" pos="0.009977871787673674 0.0006648868992136976 0.001500000000000069" quat="0.7067154977017569 0.7067154977017563 0.02352031692300219 0.02352031692300238" />
+        </body>
+      </body>
+      <body name="middle_mcp_abd_connecting_rod_1" pos="0.04500000000000021 3.05311331771918e-16 0.01523726913389282" quat="1 -1.527316716644207e-16 1.110223024625156e-16 3.330669073875466e-16">
+        <joint name="middle_mcp_abd_motor_joint" type="hinge" axis="0 0 1" limited="false" damping="0.01" />
+        <geom name="middle_mcp_abd_connecting_rod_1_visual" type="mesh" mesh="middle_mcp_abd_connecting_rod_1" contype="0" conaffinity="0" density="1000" rgba="0.8 0.64 0.31 1" pos="0.003564017278327817 -0.006599074241117552 -0.002737269133892817" quat="1.094596476677146e-16 -0.8588370927530541 0.5122488146511244 6.398387791618092e-17" />
+        <geom name="middle_mcp_abd_connecting_rod_1_part_2_visual" type="mesh" mesh="middle_mcp_abd_connecting_rod_1_part_2" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="0.02276528488499107 -0.001463477342026087 -0.02383623092545258" quat="0.9689886682945534 2.689483825353704e-17 -6.858545988106736e-18 -0.2471051612507273" />
+        <body name="middle_mcp_abd_connecting_rod_2" pos="0.007128034556655588 -0.0131981484822351 -0.004237269133892817" quat="1 1.161640830030731e-16 0 0">
+          <joint name="middle_mcp_abd_connecting_rod_joint_2" type="hinge" axis="0 0 1" limited="true" damping="0.01" range="-1.1401401623432752 1.9974524912465181" />
+          <geom name="middle_mcp_abd_connecting_rod_2_visual" type="mesh" mesh="middle_mcp_abd_connecting_rod_2" contype="0" conaffinity="0" density="1000" rgba="0.8 0.64 0.31 1" pos="0.009977871787673663 0.000664886899213695 0.001499999999999992" quat="0.7067154977017565 0.7067154977017568 0.02352031692300182 0.02352031692300181" />
+        </body>
+      </body>
+      <body name="ring_mcp_abd_connecting_rod_1" pos="0.04000000000000021 -0.0239999999999997 0.01523726913389258" quat="1 -4.561626067791357e-16 2.22044604925031e-16 7.771561172376106e-16">
+        <joint name="ring_mcp_abd_motor_joint" type="hinge" axis="0 0 1" limited="false" damping="0.01" />
+        <geom name="ring_mcp_abd_connecting_rod_1_visual" type="mesh" mesh="ring_mcp_abd_connecting_rod_1" contype="0" conaffinity="0" density="1000" rgba="0.8 0.64 0.31 1" pos="0.003564017278327819 -0.006599074241117546 -0.002737269133892578" quat="7.384311193699198e-16 -0.8588370927530538 0.5122488146511248 -1.818923076237358e-16" />
+        <geom name="ring_mcp_abd_connecting_rod_1_part_2_visual" type="mesh" mesh="ring_mcp_abd_connecting_rod_1_part_2" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="0.02276528488499107 -0.001463477342026086 -0.02383623092545258" quat="0.9689886682945534 2.689483825353704e-17 -6.858545988106739e-18 -0.2471051612507273" />
+        <body name="ring_mcp_abd_connecting_rod_2" pos="0.007128034556655588 -0.0131981484822351 -0.004237269133892578" quat="1 4.88366559403277e-17 -1.053426954263196e-48 -2.157041537713704e-32">
+          <joint name="ring_mcp_abd_connecting_rod_joint_2" type="hinge" axis="0 0 1" limited="true" damping="0.01" range="-1.1401401623432739 1.9974524912465195" />
+          <geom name="ring_mcp_abd_connecting_rod_2_visual" type="mesh" mesh="ring_mcp_abd_connecting_rod_2" contype="0" conaffinity="0" density="1000" rgba="0.8 0.64 0.31 1" pos="0.009977871787673663 0.0006648868992136694 0.001499999999999996" quat="0.7067154977017565 0.7067154977017568 0.02352031692300123 0.02352031692300122" />
+        </body>
+      </body>
+      <body name="pinky_mcp_abd_connecting_rod_1" pos="0.03469995419856953 -0.04634060786276058 0.009677269133892575" quat="1 1.34941658443204e-16 4.440892098500626e-16 6.123233995736773e-17">
+        <joint name="pinky_mcp_abd_motor_joint" type="hinge" axis="0 0 1" limited="false" damping="0.01" />
+        <geom name="pinky_mcp_abd_connecting_rod_1_visual" type="mesh" mesh="pinky_mcp_abd_connecting_rod_1" contype="0" conaffinity="0" density="1000" rgba="0.8 0.64 0.31 1" pos="0.00356405893660474 -0.006599051742213301 -0.002737269133893205" quat="6.246902097369659e-16 0.8588387095997589 -0.5122461038339099 -3.725904788223563e-16" />
+        <geom name="pinky_mcp_abd_connecting_rod_1_part_2_visual" type="mesh" mesh="pinky_mcp_abd_connecting_rod_1_part_2" contype="0" conaffinity="0" density="1000" rgba="0.66 0.76 0.84 1" pos="0.02276529412311337 -0.001463333630299826 -0.02383623092545258" quat="0.9689894482470665 0 0 -0.2471021027548038" />
+        <body name="pinky_mcp_abd_connecting_rod_2" pos="0.007128117873209425 -0.01319810348442659 -0.004237269133893204" quat="1 -8.146691671218845e-17 6.024943655919539e-48 -7.395570986446985e-32">
+          <joint name="pinky_mcp_abd_connecting_rod_joint_2" type="hinge" axis="0 0 1" limited="true" damping="0.01" range="-1.140162055275125 1.9974305983146683" />
+          <geom name="pinky_mcp_abd_connecting_rod_2_visual" type="mesh" mesh="pinky_mcp_abd_connecting_rod_2" contype="0" conaffinity="0" density="1000" rgba="0.8 0.64 0.31 1" pos="0.009977853030112088 0.0006651683316898905 0.001500000000000626" quat="0.7067151659281146 0.706715165928114 0.02353028361915546 0.02353028361915611" />
+        </body>
+      </body>
+    </body>
+  </worldbody>
+  <equality>
+    <connect name="closure_00_0" body1="middle_mcp_connecting_rod_1" body2="middle_mcp_connecting_rod_3" anchor="-0.01499999999999999 6.938893903907228e-18 -0.01149999999999998" />
+    <connect name="closure_00_1" body1="middle_mcp_connecting_rod_1" body2="middle_mcp_connecting_rod_3" anchor="-0.01499999999999999 1.387778780781446e-17 0.01850000000000001" />
+    <connect name="closure_01_0" body1="middle_mcp_connecting_rod_2" body2="middle_mcp_connecting_rod_3" anchor="6.938893903907228e-17 -0.02099999999999999 1.526415931756014e-17" />
+    <connect name="closure_01_1" body1="middle_mcp_connecting_rod_2" body2="middle_mcp_connecting_rod_3" anchor="5.551115123125783e-17 -0.021 0.03000000000000002" />
+    <connect name="closure_02_0" body1="middle_mcp_connecting_rod_4" body2="middle_mount_link" anchor="-0.01484924240490547 0.01484924240492957 -1.292733004039878e-16" />
+    <connect name="closure_02_1" body1="middle_mcp_connecting_rod_4" body2="middle_mount_link" anchor="-0.01484924240490548 0.01484924240492955 0.02999999999999987" />
+    <connect name="closure_03_0" body1="middle_mcp_link" body2="middle_pip_link" anchor="0.02890811690796467 0.01909188309205201 0.01989999999999992" />
+    <connect name="closure_03_1" body1="middle_mcp_link" body2="middle_pip_link" anchor="0.02890811690796466 0.019091883092052 0.04989999999999992" />
+    <connect name="closure_04_0" body1="middle_dip_connecting_rod_1" body2="middle_pip_link" anchor="-0.008146840683432299 -0.0002269072029963022 -0.005299999999999985" />
+    <connect name="closure_04_1" body1="middle_dip_connecting_rod_1" body2="middle_pip_link" anchor="-0.008146840683432299 -0.0002269072029963091 0.02470000000000001" />
+    <connect name="closure_05_0" body1="middle_pip_link" body2="middle_dip_link" anchor="0.007390000000000257 0.01519999999999987 0.007500000000000044" />
+    <connect name="closure_05_1" body1="middle_pip_link" body2="middle_dip_link" anchor="0.007390000000000257 0.01519999999999986 0.03750000000000005" />
+    <connect name="closure_06_0" body1="index_mcp_connecting_rod_1" body2="index_mcp_connecting_rod_3" anchor="-0.01500000000000001 -2.775557561562891e-17 -0.01149999999999999" />
+    <connect name="closure_06_1" body1="index_mcp_connecting_rod_1" body2="index_mcp_connecting_rod_3" anchor="-0.01500000000000001 -2.42861286636753e-17 0.0185" />
+    <connect name="closure_07_0" body1="index_mcp_connecting_rod_2" body2="index_mcp_connecting_rod_3" anchor="4.163336342344337e-17 -0.02100000000000001 -1.307765334622284e-18" />
+    <connect name="closure_07_1" body1="index_mcp_connecting_rod_2" body2="index_mcp_connecting_rod_3" anchor="2.775557561562891e-17 -0.021 0.03" />
+    <connect name="closure_08_0" body1="index_mcp_connecting_rod_4" body2="index_mount_link" anchor="-0.014849242404918 0.014849242404917 4.580481742590024e-17" />
+    <connect name="closure_08_1" body1="index_mcp_connecting_rod_4" body2="index_mount_link" anchor="-0.01484924240491801 0.01484924240491699 0.03000000000000004" />
+    <connect name="closure_09_0" body1="index_mcp_link" body2="index_pip_link" anchor="0.02490811690796361 0.01909188309203641 0.01940000000000001" />
+    <connect name="closure_09_1" body1="index_mcp_link" body2="index_pip_link" anchor="0.0249081169079636 0.01909188309203642 0.04940000000000001" />
+    <connect name="closure_10_0" body1="index_dip_connecting_rod_1" body2="index_pip_link" anchor="-0.008091663878326188 -0.0009733836243703137 -0.004799999999999889" />
+    <connect name="closure_10_1" body1="index_dip_connecting_rod_1" body2="index_pip_link" anchor="-0.008091663878326161 -0.0009733836243702755 0.02520000000000011" />
+    <connect name="closure_11_0" body1="index_pip_link" body2="index_dip_link" anchor="0.003711581937565517 0.01524199985306185 0.007000000000000024" />
+    <connect name="closure_11_1" body1="index_pip_link" body2="index_dip_link" anchor="0.003711581937565489 0.01524199985306186 0.03700000000000003" />
+    <connect name="closure_12_0" body1="ring_mcp_connecting_rod_1" body2="ring_mcp_connecting_rod_3" anchor="-0.01500000000000003 -6.938893903907228e-18 -0.01150000000000001" />
+    <connect name="closure_12_1" body1="ring_mcp_connecting_rod_1" body2="ring_mcp_connecting_rod_3" anchor="-0.01500000000000004 -2.775557561562891e-17 0.01849999999999999" />
+    <connect name="closure_13_0" body1="ring_mcp_connecting_rod_2" body2="ring_mcp_connecting_rod_3" anchor="2.775557561562891e-17 -0.02100000000000001 -3.579235994058409e-18" />
+    <connect name="closure_13_1" body1="ring_mcp_connecting_rod_2" body2="ring_mcp_connecting_rod_3" anchor="2.775557561562891e-17 -0.02100000000000002 0.03" />
+    <connect name="closure_14_0" body1="ring_mcp_connecting_rod_4" body2="ring_mount_link" anchor="-0.01484924240489542 0.01484924240493962 2.197197045002946e-16" />
+    <connect name="closure_14_1" body1="ring_mcp_connecting_rod_4" body2="ring_mount_link" anchor="-0.01484924240489542 0.01484924240493959 0.03000000000000022" />
+    <connect name="closure_15_0" body1="ring_mcp_link" body2="ring_pip_link" anchor="0.02490811690798518 0.01909188309201568 0.01939999999999992" />
+    <connect name="closure_15_1" body1="ring_mcp_link" body2="ring_pip_link" anchor="0.02490811690798518 0.01909188309201567 0.04939999999999992" />
+    <connect name="closure_16_0" body1="ring_dip_connecting_rod_1" body2="ring_pip_link" anchor="-0.008134747061059877 -0.0004983876529150132 -0.004800000000000016" />
+    <connect name="closure_16_1" body1="ring_dip_connecting_rod_1" body2="ring_pip_link" anchor="-0.008134747061059877 -0.0004983876529150236 0.02519999999999998" />
+    <connect name="closure_17_0" body1="ring_pip_link" body2="ring_dip_link" anchor="0.005390000000017159 0.01519999999999392 0.007000000000000022" />
+    <connect name="closure_17_1" body1="ring_pip_link" body2="ring_dip_link" anchor="0.005390000000017159 0.01519999999999391 0.03700000000000002" />
+    <connect name="closure_18_0" body1="pinky_mcp_connecting_rod_1" body2="pinky_mcp_connecting_rod_3" anchor="-0.01500000000000003 1.387778780781446e-17 -0.01150000000000002" />
+    <connect name="closure_18_1" body1="pinky_mcp_connecting_rod_1" body2="pinky_mcp_connecting_rod_3" anchor="-0.01500000000000003 -1.040834085586084e-17 0.01849999999999999" />
+    <connect name="closure_19_0" body1="pinky_mcp_connecting_rod_2" body2="pinky_mcp_connecting_rod_3" anchor="4.163336342344337e-17 -0.021 -1.178877814595006e-17" />
+    <connect name="closure_19_1" body1="pinky_mcp_connecting_rod_2" body2="pinky_mcp_connecting_rod_3" anchor="4.163336342344337e-17 -0.02100000000000003 0.02999999999999999" />
+    <connect name="closure_20_0" body1="pinky_mcp_connecting_rod_4" body2="pinky_mount_link" anchor="-0.01484924240491334 0.0148492424049217 -4.672279734895767e-17" />
+    <connect name="closure_20_1" body1="pinky_mcp_connecting_rod_4" body2="pinky_mount_link" anchor="-0.01484924240491334 0.01484924240492166 0.02999999999999995" />
+    <connect name="closure_21_0" body1="pinky_mcp_link" body2="pinky_pip_link" anchor="0.01290811690796381 0.01909188309204178 0.01840000000000002" />
+    <connect name="closure_21_1" body1="pinky_mcp_link" body2="pinky_pip_link" anchor="0.01290811690796381 0.01909188309204175 0.04840000000000002" />
+    <connect name="closure_22_0" body1="pinky_dip_connecting_rod_1" body2="pinky_pip_link" anchor="-0.007473444635549581 -0.003251172908257235 -0.003800000000000009" />
+    <connect name="closure_22_1" body1="pinky_dip_connecting_rod_1" body2="pinky_pip_link" anchor="-0.007473444635549595 -0.00325117290825728 0.02619999999999999" />
+    <connect name="closure_23_0" body1="pinky_pip_link" body2="pinky_dip_link" anchor="0.003450000000000134 0.01146999999999995 0.006000000000000017" />
+    <connect name="closure_23_1" body1="pinky_pip_link" body2="pinky_dip_link" anchor="0.00345000000000012 0.01146999999999992 0.03600000000000002" />
+    <connect name="closure_24_0" body1="thumb_mcp_connecting_rod_1" body2="thumb_mcp_connecting_rod_3" anchor="-0.006813504316527254 0.01336323908821004 -0.0115" />
+    <connect name="closure_24_1" body1="thumb_mcp_connecting_rod_1" body2="thumb_mcp_connecting_rod_3" anchor="-0.006813504316527265 0.01336323908821005 -0.0415" />
+    <connect name="closure_25_0" body1="thumb_mcp_connecting_rod_2" body2="thumb_mcp_connecting_rod_3" anchor="-0.01870853472349389 -0.009538906043138557 1.387778780781446e-17" />
+    <connect name="closure_25_1" body1="thumb_mcp_connecting_rod_2" body2="thumb_mcp_connecting_rod_3" anchor="-0.01870853472349389 -0.009538906043138541 -0.02999999999999999" />
+    <connect name="closure_26_0" body1="thumb_mcp_connecting_rod_4" body2="thumb_cmc_abd_link" anchor="0.006483906620841681 0.0199739569172514 2.42861286636753e-17" />
+    <connect name="closure_26_1" body1="thumb_mcp_connecting_rod_4" body2="thumb_cmc_abd_link" anchor="0.006483906620841683 0.01997395691725142 -0.02999999999999997" />
+    <connect name="closure_27_0" body1="thumb_mcp_link" body2="thumb_ip_link" anchor="0.02423462810821734 -0.005500089455072724 -0.0004999999999996119" />
+    <connect name="closure_27_1" body1="thumb_mcp_link" body2="thumb_ip_link" anchor="0.02423462810821734 -0.005500089455072712 -0.03049999999999961" />
+    <connect name="closure_28_0" body1="index_mcp_abd_connecting_rod_2" body2="index_mount_link" anchor="0.01995574357534732 0.001329773798427402 0.005000000000000065" />
+    <connect name="closure_28_1" body1="index_mcp_abd_connecting_rod_2" body2="index_mount_link" anchor="0.01995574357534732 0.001329773798427397 0.03500000000000007" />
+    <connect name="closure_29_0" body1="middle_mcp_abd_connecting_rod_2" body2="middle_mount_link" anchor="0.01995574357534732 0.001329773798427386 0.002999999999999994" />
+    <connect name="closure_29_1" body1="middle_mcp_abd_connecting_rod_2" body2="middle_mount_link" anchor="0.01995574357534731 0.00132977379842738 0.03299999999999999" />
+    <connect name="closure_30_0" body1="ring_mcp_abd_connecting_rod_2" body2="ring_mount_link" anchor="0.01995574357534733 0.001329773798427368 0.002999999999999996" />
+    <connect name="closure_30_1" body1="ring_mcp_abd_connecting_rod_2" body2="ring_mount_link" anchor="0.01995574357534734 0.00132977379842735 0.03299999999999999" />
+    <connect name="closure_31_0" body1="pinky_mcp_abd_connecting_rod_2" body2="pinky_mount_link" anchor="0.01995570606022418 0.001330336663379769 0.003000000000000655" />
+    <connect name="closure_31_1" body1="pinky_mcp_abd_connecting_rod_2" body2="pinky_mount_link" anchor="0.01995570606022416 0.001330336663379773 0.03300000000000065" />
+  </equality>
+</mujoco>

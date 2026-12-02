@@ -1,0 +1,690 @@
+{
+  "operations": [
+    {
+      "file": "Quest3_肩部压环短公轨总成.SLDASM",
+      "old": "C:\\Users\\123\\Desktop\\新建文件夹 (4)\\Shoulder_band_clearance.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\Shoulder_band_clearance.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "Quest3_肩部压环短公轨总成.SLDASM",
+      "old": "C:\\Users\\123\\Desktop\\新建文件夹 (4)\\Shoulder_mate_tapped.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\Shoulder_mate_tapped.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "中指电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\测试-关节1-1.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\测试-关节1-1.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "中指电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\测试-关节1-2.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\测试-关节1-2.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "中指电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\测试-关节1-3.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\测试-关节1-3.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "中指电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\测试-关节1-4.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\测试-关节1-4.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "中指电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\第一指节从动连杆.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第一指节从动连杆.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "中指电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\第一指节主动连杆.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第一指节主动连杆.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "中指电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\指节3-模型.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\指节3-模型.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "中指电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\指根.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\指根.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "中指电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\中指联动机构.SLDASM",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\中指联动机构.SLDASM",
+      "success": true
+    },
+    {
+      "file": "中指电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\侧摆从动连杆.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\侧摆从动连杆.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "中指联动机构.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\联动机构-外骨骼第三指关节.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\联动机构-外骨骼第三指关节.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "中指联动机构.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\联动机构-外骨骼第一指关节.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\联动机构-外骨骼第一指关节.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "中指联动机构.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\联动机构-外骨骼第二指关节.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\联动机构-外骨骼第二指关节.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "中指联动机构.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\第三指节联动连杆.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第三指节联动连杆.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "中指联动机构.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\第二三指节主动连杆.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第二三指节主动连杆.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "中指联动机构.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\第三指节从动连杆.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第三指节从动连杆.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "中指联动机构.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\第二指节从动连杆.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第二指节从动连杆.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "中指联动机构.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\第二指节联动连杆.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第二指节联动连杆.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "中指联动机构.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\指节3-模型.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\指节3-模型.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "右手.SLDPRT",
+      "old": "C:\\Users\\123\\Desktop\\新建文件夹 (4)\\左手.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\左手.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "大拇指电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\大拇指CMC轴定子.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\大拇指CMC轴定子.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "大拇指电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\指间电机.SLDASM",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\指间电机.SLDASM",
+      "success": true
+    },
+    {
+      "file": "大拇指电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\大拇指CMC轴侧摆动子.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\大拇指CMC轴侧摆动子.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "大拇指电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\大拇指电机外骨骼前端.SLDASM",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\大拇指电机外骨骼前端.SLDASM",
+      "success": true
+    },
+    {
+      "file": "大拇指电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\大线夹.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\大线夹.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "大拇指电机外骨骼前端.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\测试-关节1-1.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\测试-关节1-1.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "大拇指电机外骨骼前端.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\测试-关节1-2.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\测试-关节1-2.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "大拇指电机外骨骼前端.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\测试-关节1-3.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\测试-关节1-3.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "大拇指电机外骨骼前端.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\测试-关节1-4.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\测试-关节1-4.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "大拇指电机外骨骼前端.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\第一指节从动连杆.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第一指节从动连杆.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "大拇指电机外骨骼前端.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\第一指节主动连杆.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第一指节主动连杆.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "大拇指电机外骨骼前端.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\指根.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\指根.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "大拇指电机外骨骼前端.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\大拇指联动机构.SLDASM",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\大拇指联动机构.SLDASM",
+      "success": true
+    },
+    {
+      "file": "大拇指电机外骨骼前端.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\指间电机.SLDASM",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\指间电机.SLDASM",
+      "success": true
+    },
+    {
+      "file": "大拇指联动机构.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\联动机构-外骨骼第一指关节.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\联动机构-外骨骼第一指关节.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "大拇指联动机构.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\第二三指节主动连杆.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第二三指节主动连杆.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "大拇指联动机构.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\联动机构-外骨骼第三指关节.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\联动机构-外骨骼第三指关节.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "大拇指联动机构.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\指间电机.SLDASM",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\指间电机.SLDASM",
+      "success": true
+    },
+    {
+      "file": "大拇指联动机构.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\第二指节从动连杆.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第二指节从动连杆.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "小拇指电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\测试-关节1-1.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\测试-关节1-1.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "小拇指电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\测试-关节1-2.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\测试-关节1-2.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "小拇指电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\测试-关节1-3.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\测试-关节1-3.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "小拇指电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\测试-关节1-4.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\测试-关节1-4.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "小拇指电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\第一指节从动连杆.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第一指节从动连杆.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "小拇指电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\第一指节主动连杆.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第一指节主动连杆.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "小拇指电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\小拇指联动机构.SLDASM",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\小拇指联动机构.SLDASM",
+      "success": true
+    },
+    {
+      "file": "小拇指电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\指节3-模型.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\指节3-模型.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "小拇指电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\指根.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\指根.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "小拇指电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\侧摆从动连杆.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\侧摆从动连杆.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "小拇指联动机构.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\联动机构-外骨骼第三指关节.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\联动机构-外骨骼第三指关节.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "小拇指联动机构.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\联动机构-外骨骼第一指关节.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\联动机构-外骨骼第一指关节.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "小拇指联动机构.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\联动机构-外骨骼第二指关节.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\联动机构-外骨骼第二指关节.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "小拇指联动机构.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\第三指节联动连杆.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第三指节联动连杆.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "小拇指联动机构.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\第二三指节主动连杆.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第二三指节主动连杆.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "小拇指联动机构.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\第三指节从动连杆.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第三指节从动连杆.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "小拇指联动机构.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\第二指节从动连杆.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第二指节从动连杆.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "小拇指联动机构.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\第二指节联动连杆.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第二指节联动连杆.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "小拇指联动机构.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\指节3-模型.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\指节3-模型.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "手部电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\手背底板.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\手背底板.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "手部电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\食指电机外骨骼.SLDASM",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\食指电机外骨骼.SLDASM",
+      "success": true
+    },
+    {
+      "file": "手部电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\无名指电机外骨骼.SLDASM",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\无名指电机外骨骼.SLDASM",
+      "success": true
+    },
+    {
+      "file": "手部电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\小拇指电机外骨骼.SLDASM",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\小拇指电机外骨骼.SLDASM",
+      "success": true
+    },
+    {
+      "file": "手部电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\中指电机外骨骼.SLDASM",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\中指电机外骨骼.SLDASM",
+      "success": true
+    },
+    {
+      "file": "手部电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\大拇指CMC轴屈伸动子.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\大拇指CMC轴屈伸动子.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "手部电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\大拇指电机外骨骼.SLDASM",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\大拇指电机外骨骼.SLDASM",
+      "success": true
+    },
+    {
+      "file": "手部电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\指间电机.SLDASM",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\指间电机.SLDASM",
+      "success": true
+    },
+    {
+      "file": "手部电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\侧摆主动连杆.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\侧摆主动连杆.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "手部电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\侧摆连杆.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\侧摆连杆.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "手部电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\手背顶板.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\手背顶板.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "指间电机.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\指间电机定子.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\指间电机定子.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "指间电机.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\指间电机动子.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\指间电机动子.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "无名指电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\测试-关节1-1.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\测试-关节1-1.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "无名指电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\测试-关节1-2.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\测试-关节1-2.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "无名指电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\测试-关节1-3.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\测试-关节1-3.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "无名指电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\测试-关节1-4.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\测试-关节1-4.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "无名指电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\第一指节从动连杆.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第一指节从动连杆.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "无名指电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\第一指节主动连杆.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第一指节主动连杆.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "无名指电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\指节3-模型.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\指节3-模型.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "无名指电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\指根.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\指根.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "无名指电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\无名指联动机构.SLDASM",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\无名指联动机构.SLDASM",
+      "success": true
+    },
+    {
+      "file": "无名指电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\侧摆从动连杆.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\侧摆从动连杆.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "无名指联动机构.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\联动机构-外骨骼第三指关节.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\联动机构-外骨骼第三指关节.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "无名指联动机构.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\联动机构-外骨骼第一指关节.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\联动机构-外骨骼第一指关节.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "无名指联动机构.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\联动机构-外骨骼第二指关节.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\联动机构-外骨骼第二指关节.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "无名指联动机构.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\第三指节联动连杆.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第三指节联动连杆.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "无名指联动机构.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\第二三指节主动连杆.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第二三指节主动连杆.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "无名指联动机构.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\第三指节从动连杆.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第三指节从动连杆.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "无名指联动机构.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\第二指节从动连杆.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第二指节从动连杆.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "无名指联动机构.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\第二指节联动连杆.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第二指节联动连杆.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "无名指联动机构.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\指节3-模型.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\指节3-模型.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "装配体1.SLDASM",
+      "old": "C:\\Users\\123\\Desktop\\新建文件夹 (4)\\meta quest3.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\meta quest3.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "装配体1.SLDASM",
+      "old": "C:\\Users\\123\\Desktop\\新建文件夹 (4)\\Quest3_肩部压环短公轨总成.SLDASM",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\Quest3_肩部压环短公轨总成.SLDASM",
+      "success": true
+    },
+    {
+      "file": "食指电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\测试-关节1-1.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\测试-关节1-1.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "食指电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\测试-关节1-2.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\测试-关节1-2.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "食指电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\测试-关节1-3.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\测试-关节1-3.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "食指电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\测试-关节1-4.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\测试-关节1-4.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "食指电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\第一指节从动连杆.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第一指节从动连杆.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "食指电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\第一指节主动连杆.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第一指节主动连杆.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "食指电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\食指联动机构.SLDASM",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\食指联动机构.SLDASM",
+      "success": true
+    },
+    {
+      "file": "食指电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\指节3-模型.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\指节3-模型.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "食指电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\指根.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\指根.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "食指电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\侧摆从动连杆.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\侧摆从动连杆.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "食指电机外骨骼.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\小线夹.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\小线夹.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "食指联动机构.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\联动机构-外骨骼第三指关节.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\联动机构-外骨骼第三指关节.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "食指联动机构.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\联动机构-外骨骼第一指关节.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\联动机构-外骨骼第一指关节.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "食指联动机构.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\联动机构-外骨骼第二指关节.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\联动机构-外骨骼第二指关节.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "食指联动机构.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\第三指节联动连杆.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第三指节联动连杆.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "食指联动机构.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\第二三指节主动连杆.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第二三指节主动连杆.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "食指联动机构.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\第三指节从动连杆.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第三指节从动连杆.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "食指联动机构.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\第二指节从动连杆.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第二指节从动连杆.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "食指联动机构.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\第二指节联动连杆.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第二指节联动连杆.SLDPRT",
+      "success": true
+    },
+    {
+      "file": "食指联动机构.SLDASM",
+      "old": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\指节3-模型.SLDPRT",
+      "new": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\指节3-模型.SLDPRT",
+      "success": true
+    }
+  ],
+  "external": [],
+  "mode": "Only the isolated snapshot was relinked to the supplied folder contents"
+}

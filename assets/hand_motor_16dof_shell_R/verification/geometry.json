@@ -1,0 +1,24 @@
+{
+  "configuration": "16自由度",
+  "visible_instances": 114,
+  "unique_mesh_configurations": 40,
+  "hidden_excluded": [],
+  "max_cad_visual_transform_error": 6.838389829612196e-15,
+  "source_files_unchanged": true,
+  "zero_source_saved_at": "2026-12-02T12:53:43.336237+08:00",
+  "zero_closure_gap_m": 8.333897564733124e-17,
+  "closure_jacobian_rank": 64,
+  "mobility": 16,
+  "bounds_m": [
+    [
+      -0.03994253488332199,
+      -0.06758999945044519,
+      -0.04129999967664476
+    ],
+    [
+      0.17550000089405554,
+      0.13034975222159798,
+      0.05270184114501821
+    ]
+  ]
+}

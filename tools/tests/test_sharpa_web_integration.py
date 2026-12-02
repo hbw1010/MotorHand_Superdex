@@ -249,12 +249,14 @@ class SharpaWebIntegrationTest(unittest.TestCase):
         self.assertIn('src="/sharpa-viewer.js"', sharpa_html)
 
     def test_motorhand_materials_three_tier_classification(self):
-        from motorhand.materials import classify_motorhand_part, load_cad_components
+        from motorhand.materials import classify_motorhand_part, load_cad_components, shell_logo_face_mask
+        import trimesh
 
         root = Path(__file__).resolve().parents[2]
         cases = [
             (root / "assets/hand_motor_ve40/hand_motor_ve40_R", 16),
             (root / "assets/hand_motor_16dof_R", 24),
+            (root / "assets/hand_motor_16dof_shell_R", 24),
         ]
         for model_dir, expected_motor_parts in cases:
             by_mesh, _, has_explicit = load_cad_components(model_dir)
@@ -265,6 +267,14 @@ class SharpaWebIntegrationTest(unittest.TestCase):
             self.assertEqual(cats["index_mcp_link.stl"], "nylon_black")
             self.assertEqual(cats["index_mcp_link_part_2.stl"], "motor_silver")
             self.assertEqual(cats["index_mcp_drive_link.stl"], "linkage_black_metal")
+            if "base_link_part_8.stl" in cats:
+                self.assertEqual(cats["base_link_part_8.stl"], "nylon_black")
+                shell_mesh = trimesh.load(str(model_dir / "meshes/base_link_part_8.stl"), force="mesh")
+                mask = shell_logo_face_mask(shell_mesh.vertices, shell_mesh.faces, by_mesh["base_link_part_8.stl"])
+                self.assertIsNotNone(mask)
+                self.assertGreater(int(mask.sum()), 2000)
+                self.assertLess(int(mask.sum()), len(shell_mesh.faces))
+                self.assertIsNone(shell_logo_face_mask(shell_mesh.vertices, shell_mesh.faces, by_mesh["base_link.stl"]))
 
 
 if __name__ == "__main__":

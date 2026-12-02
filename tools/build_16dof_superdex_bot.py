@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""从 assets/hand_motor_16dof_R/hand_tree_only.urdf 生成 SuperDex 闭链资产（.superdex_bot、collision/*.mochi.h5、render/*.glb）。"""
+"""从 assets/hand_motor_16dof_shell_R/hand_tree_only.urdf 生成 SuperDex 闭链资产（.superdex_bot、collision/*.mochi.h5、render/*.glb）。"""
 from __future__ import annotations
 
 import json
@@ -14,7 +14,7 @@ import trimesh
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-SRC_DIR = ROOT / "assets/hand_motor_16dof_R"
+SRC_DIR = ROOT / "assets/hand_motor_16dof_shell_R"
 BOT_NAME = "hand_motor_16dof_right_closed_chain"
 BOT_PATH = SRC_DIR / f"{BOT_NAME}.superdex_bot"
 
@@ -224,13 +224,14 @@ def build_bot(model_dir: Path = SRC_DIR) -> Path:
         "links": links_json,
         "cycles": cycles_json,
     }
-    BOT_PATH.write_text(json.dumps(bot, indent=2) + "\n", encoding="utf-8")
+    bot_path = model_dir / f"{BOT_NAME}.superdex_bot"
+    bot_path.write_text(json.dumps(bot, indent=2) + "\n", encoding="utf-8")
 
     # 校验 SuperDex Robotics 能否原生加载
-    prefab = sdr.load_bot_prefab_from_file(str(BOT_PATH))
-    print(f"构建完成: {BOT_PATH}")
+    prefab = sdr.load_bot_prefab_from_file(str(bot_path))
+    print(f"构建完成: {bot_path}")
     print(f"  links={len(prefab.links)} joints={len(prefab.joints)} revolute={n_dof} cycles={len(cycles_json)}")
-    return BOT_PATH
+    return bot_path
 
 
 if __name__ == "__main__":

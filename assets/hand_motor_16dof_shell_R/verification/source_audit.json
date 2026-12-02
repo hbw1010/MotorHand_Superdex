@@ -1,0 +1,376 @@
+{
+  "source": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\手部电机外骨骼.SLDASM",
+  "source_files": [
+    {
+      "name": "meta quest3.SLDPRT",
+      "path": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\meta quest3.SLDPRT",
+      "sha256": "c65b0d4c97e62d0a6b6fd0e9d0b4c9b738935deddabc040b8d13c1a21da01f3e",
+      "mtime": 1795428580.0
+    },
+    {
+      "name": "PCB.SLDPRT",
+      "path": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\PCB.SLDPRT",
+      "sha256": "342fed46eaa14f8c1d793656714ab0135a83fe0f1816cb1297be9ce6bd7f5020",
+      "mtime": 1795159895.0
+    },
+    {
+      "name": "Quest3_肩部压环短公轨总成.SLDASM",
+      "path": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\Quest3_肩部压环短公轨总成.SLDASM",
+      "sha256": "d9001293491b9aca99d7e6c56e23678d5329f3591eab7f58778e21f7fdf11eea",
+      "mtime": 1796184610.0
+    },
+    {
+      "name": "Shoulder_band_clearance.SLDPRT",
+      "path": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\Shoulder_band_clearance.SLDPRT",
+      "sha256": "2c264702f8348d687a1aabb798ea3ba7472dabd148e708c88b83b616b9a61bbc",
+      "mtime": 1795780275.0
+    },
+    {
+      "name": "Shoulder_mate_tapped.SLDPRT",
+      "path": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\Shoulder_mate_tapped.SLDPRT",
+      "sha256": "52ea810ffb6a6f597ad3888fb653a097f02a13fe140dd68498105c7794a8d2a6",
+      "mtime": 1795780275.0
+    },
+    {
+      "name": "中指电机外骨骼.SLDASM",
+      "path": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\中指电机外骨骼.SLDASM",
+      "sha256": "259b5cbe108e87a19ddd04cf0b195daac56d0ffbb5b1ea6c3642efc666686275",
+      "mtime": 1796185824.528045
+    },
+    {
+      "name": "中指联动机构.SLDASM",
+      "path": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\中指联动机构.SLDASM",
+      "sha256": "84e24757ea6580d4026b43717c4fa54208b305d842030c6b6b06a46501a27fb6",
+      "mtime": 1796185804.3351877
+    },
+    {
+      "name": "侧摆主动连杆.SLDPRT",
+      "path": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\侧摆主动连杆.SLDPRT",
+      "sha256": "67cfb058649c7f3cf3d58e67b9cc3ad5e979dec3ddbd5f604555f73b2a49df36",
+      "mtime": 1795518832.0
+    },
+    {
+      "name": "侧摆从动连杆.SLDPRT",
+      "path": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\侧摆从动连杆.SLDPRT",
+      "sha256": "b476b8f40457adf3320e54f25f9a7f606fb4e30d3727e7e97ba6f23ba61a9afb",
+      "mtime": 1795596285.0
+    },
+    {
+      "name": "侧摆连杆.SLDPRT",
+      "path": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\侧摆连杆.SLDPRT",
+      "sha256": "2a9b4d4d17c2aa2518607a70058bd820a51335f1669e7ed4d17a430bca5a2bc7",
+      "mtime": 1795519636.0
+    },
+    {
+      "name": "右手.SLDPRT",
+      "path": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\右手.SLDPRT",
+      "sha256": "31a063d630ba3b3296e1bd21011356ae2048cad3ce4e2c3fc060ed47a5e9ae79",
+      "mtime": 1796184609.0
+    },
+    {
+      "name": "大拇指CMC轴侧摆动子.SLDPRT",
+      "path": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\大拇指CMC轴侧摆动子.SLDPRT",
+      "sha256": "0dca2440751167310f07325401dbc49762b1b87b24f8a1c00c546c45513781ae",
+      "mtime": 1795579692.0
+    },
+    {
+      "name": "大拇指CMC轴定子.SLDPRT",
+      "path": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\大拇指CMC轴定子.SLDPRT",
+      "sha256": "76ac552d41d21b840f931eac53a5a443bf28e7973fb373d9cd67a3708c0c9acc",
+      "mtime": 1795674467.0
+    },
+    {
+      "name": "大拇指CMC轴屈伸动子.SLDPRT",
+      "path": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\大拇指CMC轴屈伸动子.SLDPRT",
+      "sha256": "5055c207416d1d6013dffc2daed39a23cd4af25fcc862dfc52af87db3d307482",
+      "mtime": 1795687791.0
+    },
+    {
+      "name": "大拇指电机外骨骼.SLDASM",
+      "path": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\大拇指电机外骨骼.SLDASM",
+      "sha256": "26f309bb07ffacd594ec91268bba0b9b2eadc0c8cb648f53363d4de453c36af7",
+      "mtime": 1796187222.9916897
+    },
+    {
+      "name": "大拇指电机外骨骼前端.SLDASM",
+      "path": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\大拇指电机外骨骼前端.SLDASM",
+      "sha256": "b40f7a79f02bb869e5cc4b73f63c6c3951008833230e72123c19549d6f4169fc",
+      "mtime": 1796186458.1408148
+    },
+    {
+      "name": "大拇指联动机构.SLDASM",
+      "path": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\大拇指联动机构.SLDASM",
+      "sha256": "f43d03652abbf21c5c40b8fdc8a9e25ace24483b0afae3aba88a00ba77f06562",
+      "mtime": 1796186441.6195648
+    },
+    {
+      "name": "大线夹.SLDPRT",
+      "path": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\大线夹.SLDPRT",
+      "sha256": "a10e70a708cc3c66217d39ca76aa7d67397341d0a66d6a8066490223e3c11ba4",
+      "mtime": 1795418347.0
+    },
+    {
+      "name": "小拇指电机外骨骼.SLDASM",
+      "path": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\小拇指电机外骨骼.SLDASM",
+      "sha256": "00c5b638b1c700ebf10c5a33a4756914895abf4fce1fa49e3decc694c6ee8df8",
+      "mtime": 1796185995.0586424
+    },
+    {
+      "name": "小拇指联动机构.SLDASM",
+      "path": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\小拇指联动机构.SLDASM",
+      "sha256": "409c70750c770b2d4a9eeea942f74c347179badebfe7f6b9716cc01597174076",
+      "mtime": 1796185975.1570373
+    },
+    {
+      "name": "小线夹.SLDPRT",
+      "path": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\小线夹.SLDPRT",
+      "sha256": "5edf547514bc2758f8d32b759f4915ee79bcf5606252c636cfd2d1aca4fb2c0f",
+      "mtime": 1795418305.0
+    },
+    {
+      "name": "左手.SLDPRT",
+      "path": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\左手.SLDPRT",
+      "sha256": "35564cd0ee928739a69ecefe954fc58a052180790c3aaeadbd8ebf5bc7afcd5d",
+      "mtime": 1790238646.0
+    },
+    {
+      "name": "手背底板.SLDPRT",
+      "path": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\手背底板.SLDPRT",
+      "sha256": "d6d86387f521d763296e57b37a666e04842d0313e811394452144a80f2d64f60",
+      "mtime": 1796186117.1307068
+    },
+    {
+      "name": "手背顶板.SLDPRT",
+      "path": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\手背顶板.SLDPRT",
+      "sha256": "9d714cc3d5dcb4f1721d27690d23b1dac6ebe6fc553ad6da66703d8faf3bb2db",
+      "mtime": 1796098392.0
+    },
+    {
+      "name": "手部外骨骼支架.SLDPRT",
+      "path": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\手部外骨骼支架.SLDPRT",
+      "sha256": "16946e22f374874a82a6e949e5a2d032320deac3702a1d7a11633348e7ec08cd",
+      "mtime": 1796101609.0
+    },
+    {
+      "name": "手部电机外骨骼.SLDASM",
+      "path": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\手部电机外骨骼.SLDASM",
+      "sha256": "cc67aa61be6b0a2b5739e560c222fc4b6b14a0b90ca0d311e3209abcad6f0e54",
+      "mtime": 1796187223.3362367
+    },
+    {
+      "name": "指根.SLDPRT",
+      "path": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\指根.SLDPRT",
+      "sha256": "857e5d84b1cfb6fa50268d1e8d0e8f2ccbbb8f2cf26cb51a15794ac6580096c6",
+      "mtime": 1795513226.0
+    },
+    {
+      "name": "指节3-模型.SLDPRT",
+      "path": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\指节3-模型.SLDPRT",
+      "sha256": "1a6201adcfd8609605526fb2b0cea689cd46a82cee23cc27afd1960b2ddfdf31",
+      "mtime": 1794466603.0
+    },
+    {
+      "name": "指间电机.SLDASM",
+      "path": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\指间电机.SLDASM",
+      "sha256": "1944fd9f8b026e33d46a0aad19f7222d196bf53c002bb2da47a9c380e7edab1c",
+      "mtime": 1796187222.9020808
+    },
+    {
+      "name": "指间电机动子.SLDPRT",
+      "path": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\指间电机动子.SLDPRT",
+      "sha256": "fa11e5cb85411e4c765cd1fb7ecf3a8312664a493a64140d9e0b71a5d631a338",
+      "mtime": 1794466344.0
+    },
+    {
+      "name": "指间电机定子.SLDPRT",
+      "path": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\指间电机定子.SLDPRT",
+      "sha256": "c3ff2d86c22a1ef68a9ee0e9ca46bfbfbcd47d412ed4878691c676d0ce4a520f",
+      "mtime": 1794466246.0
+    },
+    {
+      "name": "无名指电机外骨骼.SLDASM",
+      "path": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\无名指电机外骨骼.SLDASM",
+      "sha256": "8516a2d594527e61f30fb45f6c7ab82b8f87748c5b1b86a64cdec227e6b869d4",
+      "mtime": 1796185926.4935517
+    },
+    {
+      "name": "无名指联动机构.SLDASM",
+      "path": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\无名指联动机构.SLDASM",
+      "sha256": "d2e1240072f7daa180acb98c30fda2e26ba530e9eeefd68871861a066967a2c9",
+      "mtime": 1796185912.9866478
+    },
+    {
+      "name": "测试-F68811.SLDPRT",
+      "path": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\测试-F68811.SLDPRT",
+      "sha256": "0d1b24661f5da852e5a2271082cb8fe794a7da0d75f46cde7e8ff8e747324e6d",
+      "mtime": 1790238632.0
+    },
+    {
+      "name": "测试-关节1-1.SLDPRT",
+      "path": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\测试-关节1-1.SLDPRT",
+      "sha256": "97cde1f4c5be3ce8cbd201500bd5c5d2bc56dba33c61f13f5927ec190f7b9d61",
+      "mtime": 1795513829.0
+    },
+    {
+      "name": "测试-关节1-2.SLDPRT",
+      "path": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\测试-关节1-2.SLDPRT",
+      "sha256": "a8b5f1f712b48c09ed8364e08476af488e7e3c2475a16be50340dacfab31b2f3",
+      "mtime": 1795513882.0
+    },
+    {
+      "name": "测试-关节1-3.SLDPRT",
+      "path": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\测试-关节1-3.SLDPRT",
+      "sha256": "6853a5361f653c55f71c11e329e59412a703ad9c08c1734d762724f82beb8c29",
+      "mtime": 1795513529.0
+    },
+    {
+      "name": "测试-关节1-4.SLDPRT",
+      "path": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\测试-关节1-4.SLDPRT",
+      "sha256": "87e453e3cc9956847c4f0ef8ea8779de5e50d3495d02fb02b8ce7482c3d2b469",
+      "mtime": 1795513736.0
+    },
+    {
+      "name": "第一指节主动连杆.SLDPRT",
+      "path": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\第一指节主动连杆.SLDPRT",
+      "sha256": "acd7de7d8290d9fdc9efff1b5f4681c6649442326a87f1f1ba0bb6987d11775b",
+      "mtime": 1794982448.0
+    },
+    {
+      "name": "第一指节从动连杆.SLDPRT",
+      "path": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\第一指节从动连杆.SLDPRT",
+      "sha256": "d0e4b57230c525df4e05317636ecd3b33fbd5c296a343487b1ff4962b78662c8",
+      "mtime": 1795516460.0
+    },
+    {
+      "name": "第三指节从动连杆.SLDPRT",
+      "path": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\第三指节从动连杆.SLDPRT",
+      "sha256": "5f427217d8c0eeb2d646c7df5ad6834e0fcc404475e129dc63d0d975b80374da",
+      "mtime": 1795516685.0
+    },
+    {
+      "name": "第三指节联动连杆.SLDPRT",
+      "path": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\第三指节联动连杆.SLDPRT",
+      "sha256": "28b521a04df5964fd1b3b482d90294e8259763fadf841ac16ca8f40604f5d241",
+      "mtime": 1795087829.0
+    },
+    {
+      "name": "第二三指节主动连杆.SLDPRT",
+      "path": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\第二三指节主动连杆.SLDPRT",
+      "sha256": "23a71aeba88c4194ba87d35b73653eadb69a44545ba4932f37d1fbaccc430175",
+      "mtime": 1794982139.0
+    },
+    {
+      "name": "第二指节从动连杆.SLDPRT",
+      "path": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\第二指节从动连杆.SLDPRT",
+      "sha256": "2b19aa67838a3f61db6896fd219a68526fce73991bb8f6925ab9659b5d760a8e",
+      "mtime": 1795516967.0
+    },
+    {
+      "name": "第二指节联动连杆.SLDPRT",
+      "path": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\第二指节联动连杆.SLDPRT",
+      "sha256": "54c8522d535d5bed9647592f899e5707f6ce02e787fa1030d4b2fe0152b42736",
+      "mtime": 1795516774.0
+    },
+    {
+      "name": "联动机构-外骨骼第一指关节.SLDPRT",
+      "path": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\联动机构-外骨骼第一指关节.SLDPRT",
+      "sha256": "bbdaf57e6bfa268a8a99f6253be33c0ea10d66a11aeef553e6df6f0f785c5368",
+      "mtime": 1795587445.0
+    },
+    {
+      "name": "联动机构-外骨骼第三指关节.SLDPRT",
+      "path": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\联动机构-外骨骼第三指关节.SLDPRT",
+      "sha256": "f16e2fecc59ba777c3992c77e4a7b6ebabbaa0400e5b89705a9767104ae122bd",
+      "mtime": 1795074415.0
+    },
+    {
+      "name": "联动机构-外骨骼第二指关节.SLDPRT",
+      "path": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\联动机构-外骨骼第二指关节.SLDPRT",
+      "sha256": "1715ea9ccb63d58d2e6dd8302fe78fb9c4f910d9c33bdcefea390e6a83c8ce0e",
+      "mtime": 1794991496.0
+    },
+    {
+      "name": "装配体1.SLDASM",
+      "path": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\装配体1.SLDASM",
+      "sha256": "21bbb404c3ce975b98347ae7ac625c73932d847b71d5d459255cecd69737ee77",
+      "mtime": 1796184609.0
+    },
+    {
+      "name": "轴承盖.SLDPRT",
+      "path": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\轴承盖.SLDPRT",
+      "sha256": "19e4e5b4299c151513644b901b6e875afa2fbd7b516d67ac94f4401f97e9f200",
+      "mtime": 1794897299.0
+    },
+    {
+      "name": "食指电机外骨骼.SLDASM",
+      "path": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\食指电机外骨骼.SLDASM",
+      "sha256": "7b4eb2152883d51e8749505aa7db65bb653a94140a7489db0ffb25eef245adcd",
+      "mtime": 1796185767.661008
+    },
+    {
+      "name": "食指联动机构.SLDASM",
+      "path": "C:\\Users\\current robotics\\Desktop\\新建文件夹 (4)\\食指联动机构.SLDASM",
+      "sha256": "7da884f2007591d350770b4af92ae201e2e8c12942bb0c7182494c092e9b7a10",
+      "mtime": 1796185719.900868
+    }
+  ],
+  "source_sha256": {
+    "meta quest3.SLDPRT": "c65b0d4c97e62d0a6b6fd0e9d0b4c9b738935deddabc040b8d13c1a21da01f3e",
+    "PCB.SLDPRT": "342fed46eaa14f8c1d793656714ab0135a83fe0f1816cb1297be9ce6bd7f5020",
+    "Quest3_肩部压环短公轨总成.SLDASM": "d9001293491b9aca99d7e6c56e23678d5329f3591eab7f58778e21f7fdf11eea",
+    "Shoulder_band_clearance.SLDPRT": "2c264702f8348d687a1aabb798ea3ba7472dabd148e708c88b83b616b9a61bbc",
+    "Shoulder_mate_tapped.SLDPRT": "52ea810ffb6a6f597ad3888fb653a097f02a13fe140dd68498105c7794a8d2a6",
+    "中指电机外骨骼.SLDASM": "259b5cbe108e87a19ddd04cf0b195daac56d0ffbb5b1ea6c3642efc666686275",
+    "中指联动机构.SLDASM": "84e24757ea6580d4026b43717c4fa54208b305d842030c6b6b06a46501a27fb6",
+    "侧摆主动连杆.SLDPRT": "67cfb058649c7f3cf3d58e67b9cc3ad5e979dec3ddbd5f604555f73b2a49df36",
+    "侧摆从动连杆.SLDPRT": "b476b8f40457adf3320e54f25f9a7f606fb4e30d3727e7e97ba6f23ba61a9afb",
+    "侧摆连杆.SLDPRT": "2a9b4d4d17c2aa2518607a70058bd820a51335f1669e7ed4d17a430bca5a2bc7",
+    "右手.SLDPRT": "31a063d630ba3b3296e1bd21011356ae2048cad3ce4e2c3fc060ed47a5e9ae79",
+    "大拇指CMC轴侧摆动子.SLDPRT": "0dca2440751167310f07325401dbc49762b1b87b24f8a1c00c546c45513781ae",
+    "大拇指CMC轴定子.SLDPRT": "76ac552d41d21b840f931eac53a5a443bf28e7973fb373d9cd67a3708c0c9acc",
+    "大拇指CMC轴屈伸动子.SLDPRT": "5055c207416d1d6013dffc2daed39a23cd4af25fcc862dfc52af87db3d307482",
+    "大拇指电机外骨骼.SLDASM": "26f309bb07ffacd594ec91268bba0b9b2eadc0c8cb648f53363d4de453c36af7",
+    "大拇指电机外骨骼前端.SLDASM": "b40f7a79f02bb869e5cc4b73f63c6c3951008833230e72123c19549d6f4169fc",
+    "大拇指联动机构.SLDASM": "f43d03652abbf21c5c40b8fdc8a9e25ace24483b0afae3aba88a00ba77f06562",
+    "大线夹.SLDPRT": "a10e70a708cc3c66217d39ca76aa7d67397341d0a66d6a8066490223e3c11ba4",
+    "小拇指电机外骨骼.SLDASM": "00c5b638b1c700ebf10c5a33a4756914895abf4fce1fa49e3decc694c6ee8df8",
+    "小拇指联动机构.SLDASM": "409c70750c770b2d4a9eeea942f74c347179badebfe7f6b9716cc01597174076",
+    "小线夹.SLDPRT": "5edf547514bc2758f8d32b759f4915ee79bcf5606252c636cfd2d1aca4fb2c0f",
+    "左手.SLDPRT": "35564cd0ee928739a69ecefe954fc58a052180790c3aaeadbd8ebf5bc7afcd5d",
+    "手背底板.SLDPRT": "d6d86387f521d763296e57b37a666e04842d0313e811394452144a80f2d64f60",
+    "手背顶板.SLDPRT": "9d714cc3d5dcb4f1721d27690d23b1dac6ebe6fc553ad6da66703d8faf3bb2db",
+    "手部外骨骼支架.SLDPRT": "16946e22f374874a82a6e949e5a2d032320deac3702a1d7a11633348e7ec08cd",
+    "手部电机外骨骼.SLDASM": "cc67aa61be6b0a2b5739e560c222fc4b6b14a0b90ca0d311e3209abcad6f0e54",
+    "指根.SLDPRT": "857e5d84b1cfb6fa50268d1e8d0e8f2ccbbb8f2cf26cb51a15794ac6580096c6",
+    "指节3-模型.SLDPRT": "1a6201adcfd8609605526fb2b0cea689cd46a82cee23cc27afd1960b2ddfdf31",
+    "指间电机.SLDASM": "1944fd9f8b026e33d46a0aad19f7222d196bf53c002bb2da47a9c380e7edab1c",
+    "指间电机动子.SLDPRT": "fa11e5cb85411e4c765cd1fb7ecf3a8312664a493a64140d9e0b71a5d631a338",
+    "指间电机定子.SLDPRT": "c3ff2d86c22a1ef68a9ee0e9ca46bfbfbcd47d412ed4878691c676d0ce4a520f",
+    "无名指电机外骨骼.SLDASM": "8516a2d594527e61f30fb45f6c7ab82b8f87748c5b1b86a64cdec227e6b869d4",
+    "无名指联动机构.SLDASM": "d2e1240072f7daa180acb98c30fda2e26ba530e9eeefd68871861a066967a2c9",
+    "测试-F68811.SLDPRT": "0d1b24661f5da852e5a2271082cb8fe794a7da0d75f46cde7e8ff8e747324e6d",
+    "测试-关节1-1.SLDPRT": "97cde1f4c5be3ce8cbd201500bd5c5d2bc56dba33c61f13f5927ec190f7b9d61",
+    "测试-关节1-2.SLDPRT": "a8b5f1f712b48c09ed8364e08476af488e7e3c2475a16be50340dacfab31b2f3",
+    "测试-关节1-3.SLDPRT": "6853a5361f653c55f71c11e329e59412a703ad9c08c1734d762724f82beb8c29",
+    "测试-关节1-4.SLDPRT": "87e453e3cc9956847c4f0ef8ea8779de5e50d3495d02fb02b8ce7482c3d2b469",
+    "第一指节主动连杆.SLDPRT": "acd7de7d8290d9fdc9efff1b5f4681c6649442326a87f1f1ba0bb6987d11775b",
+    "第一指节从动连杆.SLDPRT": "d0e4b57230c525df4e05317636ecd3b33fbd5c296a343487b1ff4962b78662c8",
+    "第三指节从动连杆.SLDPRT": "5f427217d8c0eeb2d646c7df5ad6834e0fcc404475e129dc63d0d975b80374da",
+    "第三指节联动连杆.SLDPRT": "28b521a04df5964fd1b3b482d90294e8259763fadf841ac16ca8f40604f5d241",
+    "第二三指节主动连杆.SLDPRT": "23a71aeba88c4194ba87d35b73653eadb69a44545ba4932f37d1fbaccc430175",
+    "第二指节从动连杆.SLDPRT": "2b19aa67838a3f61db6896fd219a68526fce73991bb8f6925ab9659b5d760a8e",
+    "第二指节联动连杆.SLDPRT": "54c8522d535d5bed9647592f899e5707f6ce02e787fa1030d4b2fe0152b42736",
+    "联动机构-外骨骼第一指关节.SLDPRT": "bbdaf57e6bfa268a8a99f6253be33c0ea10d66a11aeef553e6df6f0f785c5368",
+    "联动机构-外骨骼第三指关节.SLDPRT": "f16e2fecc59ba777c3992c77e4a7b6ebabbaa0400e5b89705a9767104ae122bd",
+    "联动机构-外骨骼第二指关节.SLDPRT": "1715ea9ccb63d58d2e6dd8302fe78fb9c4f910d9c33bdcefea390e6a83c8ce0e",
+    "装配体1.SLDASM": "21bbb404c3ce975b98347ae7ac625c73932d847b71d5d459255cecd69737ee77",
+    "轴承盖.SLDPRT": "19e4e5b4299c151513644b901b6e875afa2fbd7b516d67ac94f4401f97e9f200",
+    "食指电机外骨骼.SLDASM": "7b4eb2152883d51e8749505aa7db65bb653a94140a7489db0ffb25eef245adcd",
+    "食指联动机构.SLDASM": "7da884f2007591d350770b4af92ae201e2e8c12942bb0c7182494c092e9b7a10"
+  },
+  "saved_mtime": 1796187223.3362367,
+  "snapshot": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot",
+  "originals_unchanged": true,
+  "relinked_references": 114,
+  "output": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_extract\\hand_motor_16dof"
+}

@@ -1,0 +1,237 @@
+{
+  "selfContained": true,
+  "modules": [
+    {
+      "file": "work\\studio_probe\\node_modules\\three\\build\\three.core.js",
+      "id": "offline:module4",
+      "bytes": 1405971
+    },
+    {
+      "file": "work\\studio_probe\\node_modules\\three\\build\\three.module.js",
+      "id": "offline:module3",
+      "bytes": 626071
+    },
+    {
+      "file": "work\\studio_probe\\src\\core\\robot\\kinematics.ts",
+      "id": "offline:module5",
+      "bytes": 8923
+    },
+    {
+      "file": "work\\studio_probe\\src\\core\\robot\\identity.ts",
+      "id": "offline:module7",
+      "bytes": 920
+    },
+    {
+      "file": "work\\studio_probe\\src\\core\\robot\\mimic.ts",
+      "id": "offline:module6",
+      "bytes": 3608
+    },
+    {
+      "file": "work\\studio_probe\\src\\core\\robot\\passiveSpringJoints.ts",
+      "id": "offline:module8",
+      "bytes": 1737
+    },
+    {
+      "file": "work\\studio_probe\\src\\core\\robot\\closedLoopJointConstraint.ts",
+      "id": "offline:module9",
+      "bytes": 7256
+    },
+    {
+      "file": "work\\studio_probe\\src\\core\\robot\\closedLoops.ts",
+      "id": "offline:module2",
+      "bytes": 54779
+    },
+    {
+      "file": "work\\offline\\solver.mjs",
+      "id": "offline:module1",
+      "bytes": 2989
+    },
+    {
+      "file": "work\\studio_probe\\node_modules\\three\\examples\\jsm\\controls\\OrbitControls.js",
+      "id": "offline:module12",
+      "bytes": 38685
+    },
+    {
+      "file": "work\\studio_probe\\node_modules\\three\\examples\\jsm\\loaders\\STLLoader.js",
+      "id": "offline:module14",
+      "bytes": 10708
+    },
+    {
+      "file": "work\\studio_probe\\node_modules\\three\\examples\\jsm\\loaders\\TGALoader.js",
+      "id": "offline:module16",
+      "bytes": 11811
+    },
+    {
+      "file": "work\\studio_probe\\node_modules\\three\\examples\\jsm\\loaders\\ColladaLoader.js",
+      "id": "offline:module15",
+      "bytes": 85520
+    },
+    {
+      "file": "outputs\\hand_motor_16dof_shell_R\\viewer\\vendor\\urdf-loader\\src\\URDFClasses.js",
+      "id": "offline:module17",
+      "bytes": 12915
+    },
+    {
+      "file": "outputs\\hand_motor_16dof_shell_R\\viewer\\vendor\\urdf-loader\\src\\URDFLoader.js",
+      "id": "offline:module13",
+      "bytes": 20877
+    },
+    {
+      "file": "outputs\\hand_motor_16dof_shell_R\\viewer\\vendor\\urdf-loader\\src\\urdf-viewer-element.js",
+      "id": "offline:module11",
+      "bytes": 17666
+    },
+    {
+      "file": "outputs\\hand_motor_16dof_shell_R\\viewer\\vendor\\three\\build\\three.core.js",
+      "id": "offline:module20",
+      "bytes": 1405971
+    },
+    {
+      "file": "outputs\\hand_motor_16dof_shell_R\\viewer\\vendor\\three\\build\\three.module.js",
+      "id": "offline:module19",
+      "bytes": 626073
+    },
+    {
+      "file": "outputs\\hand_motor_16dof_shell_R\\viewer\\axis-glyph.mjs",
+      "id": "offline:module18",
+      "bytes": 1810
+    },
+    {
+      "file": "outputs\\hand_motor_16dof_shell_R\\viewer\\pose-stream.mjs",
+      "id": "offline:module21",
+      "bytes": 1823
+    },
+    {
+      "file": "outputs\\hand_motor_16dof_shell_R\\viewer\\app.mjs",
+      "id": "offline:module10",
+      "bytes": 13146
+    },
+    {
+      "file": "work\\offline\\entry.mjs",
+      "id": "offline:module0",
+      "bytes": 2112
+    }
+  ],
+  "embeddedFiles": [
+    "hand_tree_only.urdf",
+    "config/joint_roles.json",
+    "viewer/model_info.json",
+    "README.md",
+    "OFFLINE_THIRD_PARTY_NOTICES.txt",
+    "meshes/base_link.stl",
+    "meshes/base_link_part_2.stl",
+    "meshes/base_link_part_3.stl",
+    "meshes/base_link_part_4.stl",
+    "meshes/base_link_part_5.stl",
+    "meshes/base_link_part_6.stl",
+    "meshes/base_link_part_7.stl",
+    "meshes/base_link_part_8.stl",
+    "meshes/index_dip_connecting_rod_1.stl",
+    "meshes/index_dip_connecting_rod_2.stl",
+    "meshes/index_dip_link.stl",
+    "meshes/index_mcp_abd_connecting_rod_1.stl",
+    "meshes/index_mcp_abd_connecting_rod_1_part_2.stl",
+    "meshes/index_mcp_abd_connecting_rod_2.stl",
+    "meshes/index_mcp_connecting_rod_1.stl",
+    "meshes/index_mcp_connecting_rod_2.stl",
+    "meshes/index_mcp_connecting_rod_3.stl",
+    "meshes/index_mcp_connecting_rod_3_part_2.stl",
+    "meshes/index_mcp_connecting_rod_4.stl",
+    "meshes/index_mcp_connecting_rod_6.stl",
+    "meshes/index_mcp_drive_link.stl",
+    "meshes/index_mcp_link.stl",
+    "meshes/index_mcp_link_part_2.stl",
+    "meshes/index_mount_link.stl",
+    "meshes/index_mount_link_part_2.stl",
+    "meshes/index_mount_link_part_3.stl",
+    "meshes/index_pip_connecting_rod_1.stl",
+    "meshes/index_pip_connecting_rod_2.stl",
+    "meshes/index_pip_dip_drive_link.stl",
+    "meshes/index_pip_link.stl",
+    "meshes/middle_dip_connecting_rod_1.stl",
+    "meshes/middle_dip_connecting_rod_2.stl",
+    "meshes/middle_dip_link.stl",
+    "meshes/middle_mcp_abd_connecting_rod_1.stl",
+    "meshes/middle_mcp_abd_connecting_rod_1_part_2.stl",
+    "meshes/middle_mcp_abd_connecting_rod_2.stl",
+    "meshes/middle_mcp_connecting_rod_1.stl",
+    "meshes/middle_mcp_connecting_rod_2.stl",
+    "meshes/middle_mcp_connecting_rod_3.stl",
+    "meshes/middle_mcp_connecting_rod_3_part_2.stl",
+    "meshes/middle_mcp_connecting_rod_4.stl",
+    "meshes/middle_mcp_connecting_rod_6.stl",
+    "meshes/middle_mcp_drive_link.stl",
+    "meshes/middle_mcp_link.stl",
+    "meshes/middle_mcp_link_part_2.stl",
+    "meshes/middle_mount_link.stl",
+    "meshes/middle_mount_link_part_2.stl",
+    "meshes/middle_pip_connecting_rod_1.stl",
+    "meshes/middle_pip_connecting_rod_2.stl",
+    "meshes/middle_pip_dip_drive_link.stl",
+    "meshes/middle_pip_link.stl",
+    "meshes/pinky_dip_connecting_rod_1.stl",
+    "meshes/pinky_dip_connecting_rod_2.stl",
+    "meshes/pinky_dip_link.stl",
+    "meshes/pinky_mcp_abd_connecting_rod_1.stl",
+    "meshes/pinky_mcp_abd_connecting_rod_1_part_2.stl",
+    "meshes/pinky_mcp_abd_connecting_rod_2.stl",
+    "meshes/pinky_mcp_connecting_rod_1.stl",
+    "meshes/pinky_mcp_connecting_rod_2.stl",
+    "meshes/pinky_mcp_connecting_rod_3.stl",
+    "meshes/pinky_mcp_connecting_rod_3_part_2.stl",
+    "meshes/pinky_mcp_connecting_rod_4.stl",
+    "meshes/pinky_mcp_connecting_rod_6.stl",
+    "meshes/pinky_mcp_drive_link.stl",
+    "meshes/pinky_mcp_link.stl",
+    "meshes/pinky_mcp_link_part_2.stl",
+    "meshes/pinky_mount_link.stl",
+    "meshes/pinky_mount_link_part_2.stl",
+    "meshes/pinky_pip_connecting_rod_1.stl",
+    "meshes/pinky_pip_connecting_rod_2.stl",
+    "meshes/pinky_pip_dip_drive_link.stl",
+    "meshes/pinky_pip_link.stl",
+    "meshes/ring_dip_connecting_rod_1.stl",
+    "meshes/ring_dip_connecting_rod_2.stl",
+    "meshes/ring_dip_link.stl",
+    "meshes/ring_mcp_abd_connecting_rod_1.stl",
+    "meshes/ring_mcp_abd_connecting_rod_1_part_2.stl",
+    "meshes/ring_mcp_abd_connecting_rod_2.stl",
+    "meshes/ring_mcp_connecting_rod_1.stl",
+    "meshes/ring_mcp_connecting_rod_2.stl",
+    "meshes/ring_mcp_connecting_rod_3.stl",
+    "meshes/ring_mcp_connecting_rod_3_part_2.stl",
+    "meshes/ring_mcp_connecting_rod_4.stl",
+    "meshes/ring_mcp_connecting_rod_6.stl",
+    "meshes/ring_mcp_drive_link.stl",
+    "meshes/ring_mcp_link.stl",
+    "meshes/ring_mcp_link_part_2.stl",
+    "meshes/ring_mount_link.stl",
+    "meshes/ring_mount_link_part_2.stl",
+    "meshes/ring_pip_connecting_rod_1.stl",
+    "meshes/ring_pip_connecting_rod_2.stl",
+    "meshes/ring_pip_dip_drive_link.stl",
+    "meshes/ring_pip_link.stl",
+    "meshes/thumb_cmc_abd_link.stl",
+    "meshes/thumb_cmc_abd_link_part_2.stl",
+    "meshes/thumb_cmc_abd_link_part_3.stl",
+    "meshes/thumb_cmc_flex_link.stl",
+    "meshes/thumb_cmc_flex_link_part_2.stl",
+    "meshes/thumb_cmc_flex_link_part_3.stl",
+    "meshes/thumb_cmc_flex_link_part_4.stl",
+    "meshes/thumb_ip_connecting_rod_1.stl",
+    "meshes/thumb_ip_drive_link.stl",
+    "meshes/thumb_ip_drive_link_part_2.stl",
+    "meshes/thumb_ip_link.stl",
+    "meshes/thumb_mcp_connecting_rod_1.stl",
+    "meshes/thumb_mcp_connecting_rod_2.stl",
+    "meshes/thumb_mcp_connecting_rod_3.stl",
+    "meshes/thumb_mcp_connecting_rod_3_part_2.stl",
+    "meshes/thumb_mcp_connecting_rod_4.stl",
+    "meshes/thumb_mcp_connecting_rod_6.stl",
+    "meshes/thumb_mcp_drive_link.stl",
+    "meshes/thumb_mcp_drive_link_part_2.stl",
+    "meshes/thumb_mcp_link.stl",
+    "meshes/thumb_mcp_link_part_2.stl"
+  ],
+  "bytes": 34685091
+}

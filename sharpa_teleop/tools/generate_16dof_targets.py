@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""从 assets/hand_motor_16dof_R 生成 sharpa_teleop 独立的 16-DOF 运动学资产、joint_space.json 与 retarget_targets.json。"""
+"""从 assets/hand_motor_16dof_shell_R 生成 sharpa_teleop 独立的 16-DOF 运动学资产、joint_space.json 与 retarget_targets.json。"""
 from __future__ import annotations
 
 import json
@@ -11,7 +11,7 @@ import pinocchio as pin
 
 ROOT = Path(__file__).resolve().parents[2]
 SHARPA_ROOT = ROOT / "sharpa_teleop"
-SRC_16 = ROOT / "assets/hand_motor_16dof_R"
+SRC_16 = ROOT / "assets/hand_motor_16dof_shell_R"
 DST_16 = SHARPA_ROOT / "assets/hand_motor_16dof/hand_motor_16dof_R"
 REF_TEMPLATE = SHARPA_ROOT / "assets/hand_motor_ve33/hand_motor_ve33_R/config/retarget_targets.json"
 
@@ -25,7 +25,7 @@ def build_joint_space_16dof() -> dict:
         "side": "R",
         "dof": 16,
         "angle_unit": "rad",
-        "zero": "相对于 2026-11-25 16DOF CAD 零位的相邻指节转角",
+        "zero": "相对于 2026-12-02 16DOF shell CAD 零位的相邻指节转角",
         "positive_direction": "使用 axis_joint 的局部 +Z 右手定则物理轴，前 12 轴与 vE.4.0 一致，13–16 为四指 MCP 侧摆",
         "independent": [
             {"name": "thumb_cmc_flex_joint", "parent": "base_link", "child": "thumb_cmc_flex_link", "axis_joint": "thumb_cmc_flex_motor_joint", "motor": "thumb_cmc_flex_motor_joint", "label": "拇指 CMC 屈伸"},
@@ -67,13 +67,13 @@ def main() -> None:
             assert m.existFrame(entry[key]), f"Missing link {entry[key]}"
         for key in ("axis_joint", "motor"):
             assert m.existJointName(entry[key]), f"Missing joint {entry[key]}"
-    (DST_16 / "config/joint_space.json").write_text(
-        json.dumps(js, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-    )
+    js_text = json.dumps(js, ensure_ascii=False, indent=2) + "\n"
+    (SRC_16 / "config/joint_space.json").write_text(js_text, encoding="utf-8")
+    (DST_16 / "config/joint_space.json").write_text(js_text, encoding="utf-8")
 
     ref_template = json.loads(REF_TEMPLATE.read_text(encoding="utf-8"))
     targets = build_retarget_targets(SRC_16, ref_template)
-    targets["model_version"] = "hand_motor_16dof_R"
+    targets["model_version"] = "hand_motor_16dof_shell_R"
     (DST_16 / "config/retarget_targets.json").write_text(
         json.dumps(targets, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )

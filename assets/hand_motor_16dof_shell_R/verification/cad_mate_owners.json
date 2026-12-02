@@ -1,0 +1,2326 @@
+[
+  {
+    "component": "手背底板-1",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "食指电机外骨骼-1/指根-1",
+        "actual_component": "食指电机外骨骼-1/指根-1",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "手背底板-1",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "中指电机外骨骼-1/指根-1",
+        "actual_component": "中指电机外骨骼-1/指根-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "手背底板-1",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "无名指电机外骨骼-1/指根-1",
+        "actual_component": "无名指电机外骨骼-1/指根-1",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "手背底板-1",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "小拇指电机外骨骼-2/指根-1",
+        "actual_component": "小拇指电机外骨骼-2/指根-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "手背底板-1",
+    "type": 0,
+    "entities": [
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "小拇指电机外骨骼-2/指根-1",
+        "actual_component": "小拇指电机外骨骼-2/指根-1",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "手背底板-1",
+    "type": 0,
+    "entities": [
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "无名指电机外骨骼-1/指根-1",
+        "actual_component": "无名指电机外骨骼-1/指根-1",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "手背底板-1",
+    "type": 0,
+    "entities": [
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "中指电机外骨骼-1/指根-1",
+        "actual_component": "中指电机外骨骼-1/指根-1",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "手背底板-1",
+    "type": 0,
+    "entities": [
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "食指电机外骨骼-1/指根-1",
+        "actual_component": "食指电机外骨骼-1/指根-1",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "手背底板-1",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "大拇指CMC轴屈伸动子-1",
+        "actual_component": "大拇指CMC轴屈伸动子-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "手背底板-1",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "大拇指CMC轴屈伸动子-1",
+        "actual_component": "大拇指CMC轴屈伸动子-1",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "手背底板-1",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "大拇指电机外骨骼-2/大拇指CMC轴定子-1",
+        "actual_component": "大拇指电机外骨骼-2/大拇指CMC轴定子-1",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "手背底板-1",
+    "type": 0,
+    "entities": [
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "大拇指电机外骨骼-2/大拇指CMC轴定子-1",
+        "actual_component": "大拇指电机外骨骼-2/大拇指CMC轴定子-1",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "手背底板-1",
+    "type": 0,
+    "entities": [
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "大拇指CMC轴屈伸动子-1",
+        "actual_component": "大拇指CMC轴屈伸动子-1",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "手背底板-1",
+    "type": 0,
+    "entities": [
+      {
+        "reference_component": "指间电机-2/指间电机定子-1",
+        "actual_component": "指间电机-2/指间电机定子-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "手背底板-1",
+    "type": 0,
+    "entities": [
+      {
+        "reference_component": "指间电机-3/指间电机定子-1",
+        "actual_component": "指间电机-3/指间电机定子-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "手背底板-1",
+    "type": 0,
+    "entities": [
+      {
+        "reference_component": "指间电机-4/指间电机定子-1",
+        "actual_component": "指间电机-4/指间电机定子-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "手背底板-1",
+    "type": 0,
+    "entities": [
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "指间电机-1/指间电机定子-1",
+        "actual_component": "指间电机-1/指间电机定子-1",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "手背底板-1",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "指间电机-1/指间电机定子-1",
+        "actual_component": "指间电机-1/指间电机定子-1",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "手背底板-1",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "指间电机-1/指间电机定子-1",
+        "actual_component": "指间电机-1/指间电机定子-1",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "手背底板-1",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "指间电机-2/指间电机定子-1",
+        "actual_component": "指间电机-2/指间电机定子-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "手背底板-1",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "指间电机-2/指间电机定子-1",
+        "actual_component": "指间电机-2/指间电机定子-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "手背底板-1",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "指间电机-4/指间电机定子-1",
+        "actual_component": "指间电机-4/指间电机定子-1",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "手背底板-1",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "指间电机-4/指间电机定子-1",
+        "actual_component": "指间电机-4/指间电机定子-1",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "手背底板-1",
+    "type": 6,
+    "entities": [
+      {
+        "reference_component": "食指电机外骨骼-1/食指联动机构-1/联动机构-外骨骼第一指关节-1",
+        "actual_component": "食指电机外骨骼-1/食指联动机构-1/联动机构-外骨骼第一指关节-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "手背底板-1",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "指间电机-3/指间电机定子-1",
+        "actual_component": "指间电机-3/指间电机定子-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "手背底板-1",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "指间电机-3/指间电机定子-1",
+        "actual_component": "指间电机-3/指间电机定子-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "手背底板-1",
+    "type": 6,
+    "entities": [
+      {
+        "reference_component": "中指电机外骨骼-1/中指联动机构-1/联动机构-外骨骼第一指关节-1",
+        "actual_component": "中指电机外骨骼-1/中指联动机构-1/联动机构-外骨骼第一指关节-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "手背底板-1",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": null,
+        "reference_type": 4
+      },
+      {
+        "reference_component": "食指电机外骨骼-1/指根-1",
+        "actual_component": "食指电机外骨骼-1/指根-1",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "手背底板-1",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "手背顶板-1",
+        "actual_component": "手背顶板-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "手背底板-1",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "手背顶板-1",
+        "actual_component": "手背顶板-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "手背底板-1",
+    "type": 0,
+    "entities": [
+      {
+        "reference_component": "手背顶板-1",
+        "actual_component": "手背顶板-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "手背底板-1",
+    "type": 3,
+    "entities": [
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": null,
+        "reference_type": 3
+      },
+      {
+        "reference_component": "食指电机外骨骼-1/食指联动机构-1/联动机构-外骨骼第一指关节-1",
+        "actual_component": "食指电机外骨骼-1/食指联动机构-1/联动机构-外骨骼第一指关节-1",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "手背底板-1",
+    "type": 3,
+    "entities": [
+      {
+        "reference_component": "中指电机外骨骼-1/中指联动机构-1/联动机构-外骨骼第一指关节-1",
+        "actual_component": "中指电机外骨骼-1/中指联动机构-1/联动机构-外骨骼第一指关节-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": null,
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "手背底板-1",
+    "type": 3,
+    "entities": [
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": null,
+        "reference_type": 3
+      },
+      {
+        "reference_component": "无名指电机外骨骼-1/无名指联动机构-1/联动机构-外骨骼第一指关节-1",
+        "actual_component": "无名指电机外骨骼-1/无名指联动机构-1/联动机构-外骨骼第一指关节-1",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "手背底板-1",
+    "type": 3,
+    "entities": [
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": null,
+        "reference_type": 3
+      },
+      {
+        "reference_component": "小拇指电机外骨骼-2/小拇指联动机构-1/联动机构-外骨骼第一指关节-1",
+        "actual_component": "小拇指电机外骨骼-2/小拇指联动机构-1/联动机构-外骨骼第一指关节-1",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "手背底板-1",
+    "type": 3,
+    "entities": [
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "食指电机外骨骼-1/指节3-模型-1",
+        "actual_component": "食指电机外骨骼-1/指节3-模型-1",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "手背底板-1",
+    "type": 3,
+    "entities": [
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "中指电机外骨骼-1/指节3-模型-1",
+        "actual_component": "中指电机外骨骼-1/指节3-模型-1",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "手背底板-1",
+    "type": 3,
+    "entities": [
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "无名指电机外骨骼-1/指节3-模型-1",
+        "actual_component": "无名指电机外骨骼-1/指节3-模型-1",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "手背底板-1",
+    "type": 3,
+    "entities": [
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "小拇指电机外骨骼-2/小拇指联动机构-1/指节3-模型-1",
+        "actual_component": "小拇指电机外骨骼-2/小拇指联动机构-1/指节3-模型-1",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "手背底板-1",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "大拇指电机外骨骼-2/大拇指CMC轴定子-1",
+        "actual_component": "大拇指电机外骨骼-2/大拇指CMC轴定子-1",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "手背顶板-1",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "手背顶板-1",
+        "actual_component": "手背顶板-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "手背顶板-1",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "手背顶板-1",
+        "actual_component": "手背顶板-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "手背顶板-1",
+    "type": 0,
+    "entities": [
+      {
+        "reference_component": "手背顶板-1",
+        "actual_component": "手背顶板-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "大拇指CMC轴屈伸动子-1",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "大拇指CMC轴屈伸动子-1",
+        "actual_component": "大拇指CMC轴屈伸动子-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "大拇指CMC轴屈伸动子-1",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "大拇指CMC轴屈伸动子-1",
+        "actual_component": "大拇指CMC轴屈伸动子-1",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "大拇指CMC轴屈伸动子-1",
+    "type": 0,
+    "entities": [
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "大拇指CMC轴屈伸动子-1",
+        "actual_component": "大拇指CMC轴屈伸动子-1",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "大拇指CMC轴屈伸动子-1",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "大拇指电机外骨骼-2/指间电机-1/指间电机动子-1",
+        "actual_component": "大拇指电机外骨骼-2/指间电机-1/指间电机动子-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "大拇指CMC轴屈伸动子-1",
+        "actual_component": "大拇指CMC轴屈伸动子-1",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "大拇指CMC轴屈伸动子-1",
+    "type": 3,
+    "entities": [
+      {
+        "reference_component": "大拇指CMC轴屈伸动子-1",
+        "actual_component": "大拇指CMC轴屈伸动子-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "大拇指电机外骨骼-2/指间电机-1/指间电机定子-1",
+        "actual_component": "大拇指电机外骨骼-2/指间电机-1/指间电机定子-1",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "大拇指电机外骨骼-2",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "大拇指电机外骨骼-2/大拇指CMC轴定子-1",
+        "actual_component": "大拇指电机外骨骼-2/大拇指CMC轴定子-1",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "大拇指电机外骨骼-2",
+    "type": 0,
+    "entities": [
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "大拇指电机外骨骼-2/大拇指CMC轴定子-1",
+        "actual_component": "大拇指电机外骨骼-2/大拇指CMC轴定子-1",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "大拇指电机外骨骼-2",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "大拇指电机外骨骼-2/指间电机-1/指间电机动子-1",
+        "actual_component": "大拇指电机外骨骼-2/指间电机-1/指间电机动子-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "大拇指CMC轴屈伸动子-1",
+        "actual_component": "大拇指CMC轴屈伸动子-1",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "大拇指电机外骨骼-2",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "大拇指电机外骨骼-2/大拇指CMC轴定子-1",
+        "actual_component": "大拇指电机外骨骼-2/大拇指CMC轴定子-1",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "大拇指电机外骨骼-2",
+    "type": 3,
+    "entities": [
+      {
+        "reference_component": "大拇指CMC轴屈伸动子-1",
+        "actual_component": "大拇指CMC轴屈伸动子-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "大拇指电机外骨骼-2/指间电机-1/指间电机定子-1",
+        "actual_component": "大拇指电机外骨骼-2/指间电机-1/指间电机定子-1",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "指间电机-2",
+    "type": 0,
+    "entities": [
+      {
+        "reference_component": "指间电机-2/指间电机定子-1",
+        "actual_component": "指间电机-2/指间电机定子-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "指间电机-2",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "指间电机-2/指间电机定子-1",
+        "actual_component": "指间电机-2/指间电机定子-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "指间电机-2",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "指间电机-2/指间电机定子-1",
+        "actual_component": "指间电机-2/指间电机定子-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "指间电机-2",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "指间电机-2/指间电机动子-1",
+        "actual_component": "指间电机-2/指间电机动子-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "侧摆主动连杆-2",
+        "actual_component": "侧摆主动连杆-2",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "指间电机-2",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "指间电机-2/指间电机动子-1",
+        "actual_component": "指间电机-2/指间电机动子-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "侧摆主动连杆-2",
+        "actual_component": "侧摆主动连杆-2",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "指间电机-2",
+    "type": 11,
+    "entities": [
+      {
+        "reference_component": "侧摆主动连杆-2",
+        "actual_component": "侧摆主动连杆-2",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "侧摆主动连杆-2",
+        "actual_component": "侧摆主动连杆-2",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "指间电机-2/指间电机动子-1",
+        "actual_component": "指间电机-2/指间电机动子-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "指间电机-2/指间电机动子-1",
+        "actual_component": "指间电机-2/指间电机动子-1",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "指间电机-3",
+    "type": 0,
+    "entities": [
+      {
+        "reference_component": "指间电机-3/指间电机定子-1",
+        "actual_component": "指间电机-3/指间电机定子-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "指间电机-3",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "指间电机-3/指间电机定子-1",
+        "actual_component": "指间电机-3/指间电机定子-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "指间电机-3",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "指间电机-3/指间电机定子-1",
+        "actual_component": "指间电机-3/指间电机定子-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "指间电机-3",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "指间电机-3/指间电机动子-1",
+        "actual_component": "指间电机-3/指间电机动子-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "侧摆主动连杆-4",
+        "actual_component": "侧摆主动连杆-4",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "指间电机-3",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "指间电机-3/指间电机动子-1",
+        "actual_component": "指间电机-3/指间电机动子-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "侧摆主动连杆-4",
+        "actual_component": "侧摆主动连杆-4",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "指间电机-3",
+    "type": 11,
+    "entities": [
+      {
+        "reference_component": "侧摆主动连杆-4",
+        "actual_component": "侧摆主动连杆-4",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "侧摆主动连杆-4",
+        "actual_component": "侧摆主动连杆-4",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "指间电机-3/指间电机动子-1",
+        "actual_component": "指间电机-3/指间电机动子-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "指间电机-3/指间电机动子-1",
+        "actual_component": "指间电机-3/指间电机动子-1",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "侧摆主动连杆-3",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "指间电机-4/指间电机动子-1",
+        "actual_component": "指间电机-4/指间电机动子-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "侧摆主动连杆-3",
+        "actual_component": "侧摆主动连杆-3",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "侧摆主动连杆-3",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "指间电机-4/指间电机动子-1",
+        "actual_component": "指间电机-4/指间电机动子-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "侧摆主动连杆-3",
+        "actual_component": "侧摆主动连杆-3",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "侧摆主动连杆-3",
+    "type": 11,
+    "entities": [
+      {
+        "reference_component": "侧摆主动连杆-3",
+        "actual_component": "侧摆主动连杆-3",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "侧摆主动连杆-3",
+        "actual_component": "侧摆主动连杆-3",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "指间电机-4/指间电机动子-1",
+        "actual_component": "指间电机-4/指间电机动子-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "指间电机-4/指间电机动子-1",
+        "actual_component": "指间电机-4/指间电机动子-1",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "侧摆主动连杆-3",
+    "type": 11,
+    "entities": [
+      {
+        "reference_component": "侧摆连杆-3",
+        "actual_component": "侧摆连杆-3",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "侧摆连杆-3",
+        "actual_component": "侧摆连杆-3",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "侧摆主动连杆-3",
+        "actual_component": "侧摆主动连杆-3",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "侧摆主动连杆-3",
+        "actual_component": "侧摆主动连杆-3",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "侧摆主动连杆-3",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "侧摆主动连杆-3",
+        "actual_component": "侧摆主动连杆-3",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "侧摆连杆-3",
+        "actual_component": "侧摆连杆-3",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "小拇指电机外骨骼-2",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "小拇指电机外骨骼-2/指根-1",
+        "actual_component": "小拇指电机外骨骼-2/指根-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "小拇指电机外骨骼-2",
+    "type": 0,
+    "entities": [
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "小拇指电机外骨骼-2/指根-1",
+        "actual_component": "小拇指电机外骨骼-2/指根-1",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "小拇指电机外骨骼-2",
+    "type": 3,
+    "entities": [
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": null,
+        "reference_type": 3
+      },
+      {
+        "reference_component": "小拇指电机外骨骼-2/小拇指联动机构-1/联动机构-外骨骼第一指关节-1",
+        "actual_component": "小拇指电机外骨骼-2/小拇指联动机构-1/联动机构-外骨骼第一指关节-1",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "小拇指电机外骨骼-2",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "小拇指电机外骨骼-2/侧摆从动连杆-1",
+        "actual_component": "小拇指电机外骨骼-2/侧摆从动连杆-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "侧摆连杆-4",
+        "actual_component": "侧摆连杆-4",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "小拇指电机外骨骼-2",
+    "type": 3,
+    "entities": [
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "小拇指电机外骨骼-2/小拇指联动机构-1/指节3-模型-1",
+        "actual_component": "小拇指电机外骨骼-2/小拇指联动机构-1/指节3-模型-1",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "指间电机-1",
+    "type": 0,
+    "entities": [
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "指间电机-1/指间电机定子-1",
+        "actual_component": "指间电机-1/指间电机定子-1",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "指间电机-1",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "指间电机-1/指间电机定子-1",
+        "actual_component": "指间电机-1/指间电机定子-1",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "指间电机-1",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "指间电机-1/指间电机定子-1",
+        "actual_component": "指间电机-1/指间电机定子-1",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "指间电机-1",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "指间电机-1/指间电机动子-1",
+        "actual_component": "指间电机-1/指间电机动子-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "侧摆主动连杆-1",
+        "actual_component": "侧摆主动连杆-1",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "指间电机-1",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "指间电机-1/指间电机动子-1",
+        "actual_component": "指间电机-1/指间电机动子-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "侧摆主动连杆-1",
+        "actual_component": "侧摆主动连杆-1",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "指间电机-1",
+    "type": 11,
+    "entities": [
+      {
+        "reference_component": "侧摆主动连杆-1",
+        "actual_component": "侧摆主动连杆-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "侧摆主动连杆-1",
+        "actual_component": "侧摆主动连杆-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "指间电机-1/指间电机动子-1",
+        "actual_component": "指间电机-1/指间电机动子-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "指间电机-1/指间电机动子-1",
+        "actual_component": "指间电机-1/指间电机动子-1",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "无名指电机外骨骼-1",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "无名指电机外骨骼-1/指根-1",
+        "actual_component": "无名指电机外骨骼-1/指根-1",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "无名指电机外骨骼-1",
+    "type": 0,
+    "entities": [
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "无名指电机外骨骼-1/指根-1",
+        "actual_component": "无名指电机外骨骼-1/指根-1",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "无名指电机外骨骼-1",
+    "type": 3,
+    "entities": [
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": null,
+        "reference_type": 3
+      },
+      {
+        "reference_component": "无名指电机外骨骼-1/无名指联动机构-1/联动机构-外骨骼第一指关节-1",
+        "actual_component": "无名指电机外骨骼-1/无名指联动机构-1/联动机构-外骨骼第一指关节-1",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "无名指电机外骨骼-1",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "无名指电机外骨骼-1/侧摆从动连杆-1",
+        "actual_component": "无名指电机外骨骼-1/侧摆从动连杆-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "侧摆连杆-3",
+        "actual_component": "侧摆连杆-3",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "无名指电机外骨骼-1",
+    "type": 3,
+    "entities": [
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "无名指电机外骨骼-1/指节3-模型-1",
+        "actual_component": "无名指电机外骨骼-1/指节3-模型-1",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "侧摆主动连杆-1",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "指间电机-1/指间电机动子-1",
+        "actual_component": "指间电机-1/指间电机动子-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "侧摆主动连杆-1",
+        "actual_component": "侧摆主动连杆-1",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "侧摆主动连杆-1",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "指间电机-1/指间电机动子-1",
+        "actual_component": "指间电机-1/指间电机动子-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "侧摆主动连杆-1",
+        "actual_component": "侧摆主动连杆-1",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "侧摆主动连杆-1",
+    "type": 11,
+    "entities": [
+      {
+        "reference_component": "侧摆主动连杆-1",
+        "actual_component": "侧摆主动连杆-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "侧摆主动连杆-1",
+        "actual_component": "侧摆主动连杆-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "指间电机-1/指间电机动子-1",
+        "actual_component": "指间电机-1/指间电机动子-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "指间电机-1/指间电机动子-1",
+        "actual_component": "指间电机-1/指间电机动子-1",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "侧摆主动连杆-1",
+    "type": 11,
+    "entities": [
+      {
+        "reference_component": "侧摆连杆-1",
+        "actual_component": "侧摆连杆-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "侧摆连杆-1",
+        "actual_component": "侧摆连杆-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "侧摆主动连杆-1",
+        "actual_component": "侧摆主动连杆-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "侧摆主动连杆-1",
+        "actual_component": "侧摆主动连杆-1",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "侧摆主动连杆-1",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "侧摆主动连杆-1",
+        "actual_component": "侧摆主动连杆-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "侧摆连杆-1",
+        "actual_component": "侧摆连杆-1",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "侧摆连杆-2",
+    "type": 11,
+    "entities": [
+      {
+        "reference_component": "侧摆连杆-2",
+        "actual_component": "侧摆连杆-2",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "侧摆连杆-2",
+        "actual_component": "侧摆连杆-2",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "侧摆主动连杆-2",
+        "actual_component": "侧摆主动连杆-2",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "侧摆主动连杆-2",
+        "actual_component": "侧摆主动连杆-2",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "侧摆连杆-2",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "侧摆主动连杆-2",
+        "actual_component": "侧摆主动连杆-2",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "侧摆连杆-2",
+        "actual_component": "侧摆连杆-2",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "侧摆连杆-2",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "中指电机外骨骼-1/侧摆从动连杆-1",
+        "actual_component": "中指电机外骨骼-1/侧摆从动连杆-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "侧摆连杆-2",
+        "actual_component": "侧摆连杆-2",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "侧摆主动连杆-2",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "指间电机-2/指间电机动子-1",
+        "actual_component": "指间电机-2/指间电机动子-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "侧摆主动连杆-2",
+        "actual_component": "侧摆主动连杆-2",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "侧摆主动连杆-2",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "指间电机-2/指间电机动子-1",
+        "actual_component": "指间电机-2/指间电机动子-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "侧摆主动连杆-2",
+        "actual_component": "侧摆主动连杆-2",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "侧摆主动连杆-2",
+    "type": 11,
+    "entities": [
+      {
+        "reference_component": "侧摆主动连杆-2",
+        "actual_component": "侧摆主动连杆-2",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "侧摆主动连杆-2",
+        "actual_component": "侧摆主动连杆-2",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "指间电机-2/指间电机动子-1",
+        "actual_component": "指间电机-2/指间电机动子-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "指间电机-2/指间电机动子-1",
+        "actual_component": "指间电机-2/指间电机动子-1",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "侧摆主动连杆-2",
+    "type": 11,
+    "entities": [
+      {
+        "reference_component": "侧摆连杆-2",
+        "actual_component": "侧摆连杆-2",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "侧摆连杆-2",
+        "actual_component": "侧摆连杆-2",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "侧摆主动连杆-2",
+        "actual_component": "侧摆主动连杆-2",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "侧摆主动连杆-2",
+        "actual_component": "侧摆主动连杆-2",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "侧摆主动连杆-2",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "侧摆主动连杆-2",
+        "actual_component": "侧摆主动连杆-2",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "侧摆连杆-2",
+        "actual_component": "侧摆连杆-2",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "食指电机外骨骼-1",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "食指电机外骨骼-1/指根-1",
+        "actual_component": "食指电机外骨骼-1/指根-1",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "食指电机外骨骼-1",
+    "type": 0,
+    "entities": [
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "食指电机外骨骼-1/指根-1",
+        "actual_component": "食指电机外骨骼-1/指根-1",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "食指电机外骨骼-1",
+    "type": 6,
+    "entities": [
+      {
+        "reference_component": "食指电机外骨骼-1/食指联动机构-1/联动机构-外骨骼第一指关节-1",
+        "actual_component": "食指电机外骨骼-1/食指联动机构-1/联动机构-外骨骼第一指关节-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "食指电机外骨骼-1",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "侧摆连杆-1",
+        "actual_component": "侧摆连杆-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "食指电机外骨骼-1/侧摆从动连杆-1",
+        "actual_component": "食指电机外骨骼-1/侧摆从动连杆-1",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "食指电机外骨骼-1",
+    "type": 11,
+    "entities": [
+      {
+        "reference_component": "食指电机外骨骼-1/侧摆从动连杆-1",
+        "actual_component": "食指电机外骨骼-1/侧摆从动连杆-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "食指电机外骨骼-1/侧摆从动连杆-1",
+        "actual_component": "食指电机外骨骼-1/侧摆从动连杆-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "侧摆连杆-1",
+        "actual_component": "侧摆连杆-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "侧摆连杆-1",
+        "actual_component": "侧摆连杆-1",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "食指电机外骨骼-1",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": null,
+        "reference_type": 4
+      },
+      {
+        "reference_component": "食指电机外骨骼-1/指根-1",
+        "actual_component": "食指电机外骨骼-1/指根-1",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "食指电机外骨骼-1",
+    "type": 3,
+    "entities": [
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": null,
+        "reference_type": 3
+      },
+      {
+        "reference_component": "食指电机外骨骼-1/食指联动机构-1/联动机构-外骨骼第一指关节-1",
+        "actual_component": "食指电机外骨骼-1/食指联动机构-1/联动机构-外骨骼第一指关节-1",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "食指电机外骨骼-1",
+    "type": 3,
+    "entities": [
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "食指电机外骨骼-1/指节3-模型-1",
+        "actual_component": "食指电机外骨骼-1/指节3-模型-1",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "中指电机外骨骼-1",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "中指电机外骨骼-1/指根-1",
+        "actual_component": "中指电机外骨骼-1/指根-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "中指电机外骨骼-1",
+    "type": 0,
+    "entities": [
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "中指电机外骨骼-1/指根-1",
+        "actual_component": "中指电机外骨骼-1/指根-1",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "中指电机外骨骼-1",
+    "type": 6,
+    "entities": [
+      {
+        "reference_component": "中指电机外骨骼-1/中指联动机构-1/联动机构-外骨骼第一指关节-1",
+        "actual_component": "中指电机外骨骼-1/中指联动机构-1/联动机构-外骨骼第一指关节-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "中指电机外骨骼-1",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "中指电机外骨骼-1/侧摆从动连杆-1",
+        "actual_component": "中指电机外骨骼-1/侧摆从动连杆-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "侧摆连杆-2",
+        "actual_component": "侧摆连杆-2",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "中指电机外骨骼-1",
+    "type": 3,
+    "entities": [
+      {
+        "reference_component": "中指电机外骨骼-1/中指联动机构-1/联动机构-外骨骼第一指关节-1",
+        "actual_component": "中指电机外骨骼-1/中指联动机构-1/联动机构-外骨骼第一指关节-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": null,
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "中指电机外骨骼-1",
+    "type": 3,
+    "entities": [
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "中指电机外骨骼-1/指节3-模型-1",
+        "actual_component": "中指电机外骨骼-1/指节3-模型-1",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "侧摆连杆-1",
+    "type": 11,
+    "entities": [
+      {
+        "reference_component": "侧摆连杆-1",
+        "actual_component": "侧摆连杆-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "侧摆连杆-1",
+        "actual_component": "侧摆连杆-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "侧摆主动连杆-1",
+        "actual_component": "侧摆主动连杆-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "侧摆主动连杆-1",
+        "actual_component": "侧摆主动连杆-1",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "侧摆连杆-1",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "侧摆主动连杆-1",
+        "actual_component": "侧摆主动连杆-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "侧摆连杆-1",
+        "actual_component": "侧摆连杆-1",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "侧摆连杆-1",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "侧摆连杆-1",
+        "actual_component": "侧摆连杆-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "食指电机外骨骼-1/侧摆从动连杆-1",
+        "actual_component": "食指电机外骨骼-1/侧摆从动连杆-1",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "侧摆连杆-1",
+    "type": 11,
+    "entities": [
+      {
+        "reference_component": "食指电机外骨骼-1/侧摆从动连杆-1",
+        "actual_component": "食指电机外骨骼-1/侧摆从动连杆-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "食指电机外骨骼-1/侧摆从动连杆-1",
+        "actual_component": "食指电机外骨骼-1/侧摆从动连杆-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "侧摆连杆-1",
+        "actual_component": "侧摆连杆-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "侧摆连杆-1",
+        "actual_component": "侧摆连杆-1",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "指间电机-4",
+    "type": 0,
+    "entities": [
+      {
+        "reference_component": "指间电机-4/指间电机定子-1",
+        "actual_component": "指间电机-4/指间电机定子-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "指间电机-4",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "指间电机-4/指间电机定子-1",
+        "actual_component": "指间电机-4/指间电机定子-1",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "指间电机-4",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "手背底板-1",
+        "actual_component": "手背底板-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "指间电机-4/指间电机定子-1",
+        "actual_component": "指间电机-4/指间电机定子-1",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "指间电机-4",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "指间电机-4/指间电机动子-1",
+        "actual_component": "指间电机-4/指间电机动子-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "侧摆主动连杆-3",
+        "actual_component": "侧摆主动连杆-3",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "指间电机-4",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "指间电机-4/指间电机动子-1",
+        "actual_component": "指间电机-4/指间电机动子-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "侧摆主动连杆-3",
+        "actual_component": "侧摆主动连杆-3",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "指间电机-4",
+    "type": 11,
+    "entities": [
+      {
+        "reference_component": "侧摆主动连杆-3",
+        "actual_component": "侧摆主动连杆-3",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "侧摆主动连杆-3",
+        "actual_component": "侧摆主动连杆-3",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "指间电机-4/指间电机动子-1",
+        "actual_component": "指间电机-4/指间电机动子-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "指间电机-4/指间电机动子-1",
+        "actual_component": "指间电机-4/指间电机动子-1",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "侧摆连杆-3",
+    "type": 11,
+    "entities": [
+      {
+        "reference_component": "侧摆连杆-3",
+        "actual_component": "侧摆连杆-3",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "侧摆连杆-3",
+        "actual_component": "侧摆连杆-3",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "侧摆主动连杆-3",
+        "actual_component": "侧摆主动连杆-3",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "侧摆主动连杆-3",
+        "actual_component": "侧摆主动连杆-3",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "侧摆连杆-3",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "侧摆主动连杆-3",
+        "actual_component": "侧摆主动连杆-3",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "侧摆连杆-3",
+        "actual_component": "侧摆连杆-3",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "侧摆连杆-3",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "无名指电机外骨骼-1/侧摆从动连杆-1",
+        "actual_component": "无名指电机外骨骼-1/侧摆从动连杆-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "侧摆连杆-3",
+        "actual_component": "侧摆连杆-3",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "侧摆主动连杆-4",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "指间电机-3/指间电机动子-1",
+        "actual_component": "指间电机-3/指间电机动子-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "侧摆主动连杆-4",
+        "actual_component": "侧摆主动连杆-4",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "侧摆主动连杆-4",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "指间电机-3/指间电机动子-1",
+        "actual_component": "指间电机-3/指间电机动子-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "侧摆主动连杆-4",
+        "actual_component": "侧摆主动连杆-4",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "侧摆主动连杆-4",
+    "type": 11,
+    "entities": [
+      {
+        "reference_component": "侧摆主动连杆-4",
+        "actual_component": "侧摆主动连杆-4",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "侧摆主动连杆-4",
+        "actual_component": "侧摆主动连杆-4",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "指间电机-3/指间电机动子-1",
+        "actual_component": "指间电机-3/指间电机动子-1",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "指间电机-3/指间电机动子-1",
+        "actual_component": "指间电机-3/指间电机动子-1",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "侧摆主动连杆-4",
+    "type": 11,
+    "entities": [
+      {
+        "reference_component": "侧摆连杆-4",
+        "actual_component": "侧摆连杆-4",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "侧摆连杆-4",
+        "actual_component": "侧摆连杆-4",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "侧摆主动连杆-4",
+        "actual_component": "侧摆主动连杆-4",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "侧摆主动连杆-4",
+        "actual_component": "侧摆主动连杆-4",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "侧摆主动连杆-4",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "侧摆主动连杆-4",
+        "actual_component": "侧摆主动连杆-4",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "侧摆连杆-4",
+        "actual_component": "侧摆连杆-4",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "侧摆连杆-4",
+    "type": 11,
+    "entities": [
+      {
+        "reference_component": "侧摆连杆-4",
+        "actual_component": "侧摆连杆-4",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "侧摆连杆-4",
+        "actual_component": "侧摆连杆-4",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "侧摆主动连杆-4",
+        "actual_component": "侧摆主动连杆-4",
+        "reference_type": 3
+      },
+      {
+        "reference_component": "侧摆主动连杆-4",
+        "actual_component": "侧摆主动连杆-4",
+        "reference_type": 3
+      }
+    ]
+  },
+  {
+    "component": "侧摆连杆-4",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "小拇指电机外骨骼-2/侧摆从动连杆-1",
+        "actual_component": "小拇指电机外骨骼-2/侧摆从动连杆-1",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "侧摆连杆-4",
+        "actual_component": "侧摆连杆-4",
+        "reference_type": 4
+      }
+    ]
+  },
+  {
+    "component": "侧摆连杆-4",
+    "type": 1,
+    "entities": [
+      {
+        "reference_component": "侧摆主动连杆-4",
+        "actual_component": "侧摆主动连杆-4",
+        "reference_type": 4
+      },
+      {
+        "reference_component": "侧摆连杆-4",
+        "actual_component": "侧摆连杆-4",
+        "reference_type": 4
+      }
+    ]
+  }
+]

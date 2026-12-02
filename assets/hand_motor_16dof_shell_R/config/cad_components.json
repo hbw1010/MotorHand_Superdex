@@ -1,0 +1,3992 @@
+[
+  {
+    "cad_name": "中指电机外骨骼-1/中指联动机构-1/指节3-模型-1",
+    "link": "middle_mcp_link",
+    "mesh": "middle_mcp_link_part_2.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\指节3-模型.SLDPRT",
+    "source_mesh": "meshes/part_9638ec86210b1a3c.3dxml",
+    "world": [
+      [
+        0.9848077530122105,
+        -0.17364817766691723,
+        -2.7301308694738648e-17,
+        0.14504470831586566
+      ],
+      [
+        2.220446049250313e-16,
+        2.731144643386112e-16,
+        1.0,
+        -0.021098961791559984
+      ],
+      [
+        -0.17364817766691723,
+        -0.9848077530122104,
+        7.515499458421394e-17,
+        0.003305843111515284
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 13338
+  },
+  {
+    "cad_name": "中指电机外骨骼-1/中指联动机构-1/第三指节从动连杆-1",
+    "link": "middle_dip_connecting_rod_2",
+    "mesh": "middle_dip_connecting_rod_2.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第三指节从动连杆.SLDPRT",
+    "source_mesh": "meshes/part_3d98e4521b4c01e7.3dxml",
+    "world": [
+      [
+        0.0749435002911642,
+        -0.9971877815958778,
+        -5.273559366969494e-16,
+        0.15684643435831466
+      ],
+      [
+        4.440892098500626e-16,
+        -5.151591958324459e-16,
+        1.0,
+        2.8317072205376174e-17
+      ],
+      [
+        -0.9971877815958781,
+        -0.07494350029116419,
+        2.220446049250313e-16,
+        0.02433471497136197
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 1024
+  },
+  {
+    "cad_name": "中指电机外骨骼-1/中指联动机构-1/第三指节联动连杆-1",
+    "link": "middle_dip_connecting_rod_1",
+    "mesh": "middle_dip_connecting_rod_1.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第三指节联动连杆.SLDPRT",
+    "source_mesh": "meshes/part_80a2a3634697b9ab.3dxml",
+    "world": [
+      [
+        -0.9996123537953797,
+        0.027841374600772417,
+        -4.632196396163119e-16,
+        0.15146342034170152
+      ],
+      [
+        -4.440892098500626e-16,
+        -6.735333810485588e-17,
+        1.0000000000000004,
+        2.4134270260893057e-17
+      ],
+      [
+        0.02784137460077241,
+        0.9996123537953802,
+        3.0012230647196136e-16,
+        0.025886546398502706
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 1314
+  },
+  {
+    "cad_name": "中指电机外骨骼-1/中指联动机构-1/第二三指节主动连杆-1",
+    "link": "middle_pip_dip_drive_link",
+    "mesh": "middle_pip_dip_drive_link.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第二三指节主动连杆.SLDPRT",
+    "source_mesh": "meshes/part_ce6168037b98e9f3.3dxml",
+    "world": [
+      [
+        -0.5070999734064912,
+        0.8618872414481701,
+        6.661338147750939e-16,
+        0.13185769374259085
+      ],
+      [
+        -1.1102230246251565e-15,
+        4.618563513945191e-16,
+        -1.0000000000000002,
+        4.603107795681646e-17
+      ],
+      [
+        -0.8618872414481701,
+        -0.5070999734064912,
+        5.551115123125783e-16,
+        0.025741992361479733
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 2494
+  },
+  {
+    "cad_name": "中指电机外骨骼-1/中指联动机构-1/第二指节从动连杆-1",
+    "link": "middle_pip_connecting_rod_1",
+    "mesh": "middle_pip_connecting_rod_1.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第二指节从动连杆.SLDPRT",
+    "source_mesh": "meshes/part_2a994b48ec412efa.3dxml",
+    "world": [
+      [
+        -0.07585064564743071,
+        0.9971191902450117,
+        -1.249000902703301e-16,
+        0.13960999999998566
+      ],
+      [
+        -2.220446049250313e-16,
+        1.0193755818823266e-16,
+        1.0,
+        1.0456333443181949e-16
+      ],
+      [
+        0.9971191902450117,
+        0.07585064564743073,
+        2.220446049250313e-16,
+        0.005700000000000746
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 1690
+  },
+  {
+    "cad_name": "中指电机外骨骼-1/中指联动机构-1/第二指节联动连杆-1",
+    "link": "middle_pip_connecting_rod_2",
+    "mesh": "middle_pip_connecting_rod_2.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第二指节联动连杆.SLDPRT",
+    "source_mesh": "meshes/part_a0f74dbccda2bd50.3dxml",
+    "world": [
+      [
+        0.747590569852254,
+        0.6641598752318467,
+        0.0,
+        0.14953742636035333
+      ],
+      [
+        -8.881784197001252e-16,
+        8.997703355721896e-16,
+        1.0,
+        3.183699234727905e-17
+      ],
+      [
+        0.6641598752318467,
+        -0.7475905698522539,
+        1.2212453270876722e-15,
+        0.020443209798268983
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 1002
+  },
+  {
+    "cad_name": "中指电机外骨骼-1/中指联动机构-1/联动机构-外骨骼第一指关节-1",
+    "link": "middle_mcp_link",
+    "mesh": "middle_mcp_link.stl",
+    "configuration": "中指",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\联动机构-外骨骼第一指关节.SLDPRT",
+    "source_mesh": "meshes/part_8e06c1684d78dbf5.3dxml",
+    "world": [
+      [
+        -1.0,
+        -2.220446049250313e-16,
+        1.495864391898319e-14,
+        0.09399999999998587
+      ],
+      [
+        -2.220446049250313e-16,
+        1.0,
+        8.165538900609352e-17,
+        7.663026903939473e-18
+      ],
+      [
+        -1.495864391898319e-14,
+        8.165538900609035e-17,
+        -1.0,
+        -0.009499999999999932
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 3654
+  },
+  {
+    "cad_name": "中指电机外骨骼-1/中指联动机构-1/联动机构-外骨骼第三指关节-1",
+    "link": "middle_dip_link",
+    "mesh": "middle_dip_link.stl",
+    "configuration": "中指",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\联动机构-外骨骼第三指关节.SLDPRT",
+    "source_mesh": "meshes/part_10a78d3c7e276840.3dxml",
+    "world": [
+      [
+        1.0,
+        2.220446049250313e-16,
+        1.495864391898319e-14,
+        0.1529999999999859
+      ],
+      [
+        2.220446049250313e-16,
+        -1.0,
+        1.926776914686092e-16,
+        1.7070966326017106e-17
+      ],
+      [
+        1.495864391898319e-14,
+        -1.92677691468606e-16,
+        -1.0,
+        -0.009499999999999054
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 7074
+  },
+  {
+    "cad_name": "中指电机外骨骼-1/中指联动机构-1/联动机构-外骨骼第二指关节-1",
+    "link": "middle_pip_link",
+    "mesh": "middle_pip_link.stl",
+    "configuration": "中指",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\联动机构-外骨骼第二指关节.SLDPRT",
+    "source_mesh": "meshes/part_087599c341d41351.3dxml",
+    "world": [
+      [
+        -1.0,
+        -2.220446049250313e-16,
+        1.495864391898319e-14,
+        0.13249999999998588
+      ],
+      [
+        -2.220446049250313e-16,
+        1.0,
+        8.165538900609352e-17,
+        1.2270052439916884e-17
+      ],
+      [
+        -1.495864391898319e-14,
+        8.165538900609035e-17,
+        -1.0,
+        -0.009499999999999361
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 4284
+  },
+  {
+    "cad_name": "中指电机外骨骼-1/侧摆从动连杆-1",
+    "link": "middle_mount_link",
+    "mesh": "middle_mount_link_part_2.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\侧摆从动连杆.SLDPRT",
+    "source_mesh": "meshes/part_06f0c3993472eb3e.3dxml",
+    "world": [
+      [
+        -1.0,
+        -4.002202558265238e-17,
+        -2.220446049250313e-16,
+        0.07
+      ],
+      [
+        -2.220446049250313e-16,
+        -1.2861128747639748e-16,
+        1.0,
+        -5.068164766088851e-05
+      ],
+      [
+        -4.0022025582652406e-17,
+        1.0,
+        1.2861128747639748e-16,
+        0.012499999999999999
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 1088
+  },
+  {
+    "cad_name": "中指电机外骨骼-1/指根-1",
+    "link": "middle_mount_link",
+    "mesh": "middle_mount_link.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\指根.SLDPRT",
+    "source_mesh": "meshes/part_2f58a99cd4e9aa94.3dxml",
+    "world": [
+      [
+        -1.249000902703301e-16,
+        -8.541312537662864e-16,
+        0.9999999999999999,
+        0.07
+      ],
+      [
+        1.0,
+        -1.2861128747639758e-16,
+        1.2490009027033e-16,
+        6.69227679474084e-36
+      ],
+      [
+        1.286112874763975e-16,
+        0.9999999999999999,
+        7.101137446984735e-16,
+        0.008
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 1580
+  },
+  {
+    "cad_name": "中指电机外骨骼-1/指节3-模型-1",
+    "link": "middle_mcp_connecting_rod_3",
+    "mesh": "middle_mcp_connecting_rod_3_part_2.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\指节3-模型.SLDPRT",
+    "source_mesh": "meshes/part_9638ec86210b1a3c.3dxml",
+    "world": [
+      [
+        0.9396926207857658,
+        0.34202014332606073,
+        1.6340319640700415e-16,
+        0.09536035267809492
+      ],
+      [
+        2.8611168356436653e-34,
+        4.705151864158415e-16,
+        1.0000000000000002,
+        -0.02109896179156001
+      ],
+      [
+        0.34202014332606073,
+        -0.9396926207857658,
+        9.628899104798603e-18,
+        0.03999160617255329
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 13338
+  },
+  {
+    "cad_name": "中指电机外骨骼-1/测试-关节1-1-1",
+    "link": "middle_mcp_connecting_rod_1",
+    "mesh": "middle_mcp_connecting_rod_1.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\测试-关节1-1.SLDPRT",
+    "source_mesh": "meshes/part_9e5d5acc312ab268.3dxml",
+    "world": [
+      [
+        2.9015144693552075e-16,
+        1.0,
+        -6.810684201048939e-17,
+        0.0890918830920212
+      ],
+      [
+        2.220446049250313e-16,
+        -6.810684201048945e-17,
+        -1.0,
+        1.169591171480653e-16
+      ],
+      [
+        -1.0,
+        2.9015144693552075e-16,
+        -2.220446049250313e-16,
+        0.02009188309205244
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 1832
+  },
+  {
+    "cad_name": "中指电机外骨骼-1/测试-关节1-2-1",
+    "link": "middle_mcp_connecting_rod_2",
+    "mesh": "middle_mcp_connecting_rod_2.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\测试-关节1-2.SLDPRT",
+    "source_mesh": "meshes/part_86e0e0711aed5754.3dxml",
+    "world": [
+      [
+        -2.340792460137817e-15,
+        1.0,
+        1.2034641088750395e-16,
+        0.08484924240490543
+      ],
+      [
+        -8.36534599342605e-34,
+        1.2034641088750395e-16,
+        -1.0,
+        1.4259032726836781e-16
+      ],
+      [
+        -1.0,
+        -2.340792460137817e-15,
+        -8.365345993426268e-34,
+        0.005349242404929546
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 1004
+  },
+  {
+    "cad_name": "中指电机外骨骼-1/测试-关节1-3-1",
+    "link": "middle_mcp_connecting_rod_3",
+    "mesh": "middle_mcp_connecting_rod_3.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\测试-关节1-3.SLDPRT",
+    "source_mesh": "meshes/part_531835b8304c94b3.3dxml",
+    "world": [
+      [
+        -0.7071067811862504,
+        -0.7071067811868447,
+        0.0,
+        0.07000000000000173
+      ],
+      [
+        -5.915192878925762e-34,
+        6.835808648828741e-17,
+        1.0,
+        -6.840080689851711e-19
+      ],
+      [
+        -0.7071067811868448,
+        0.7071067811862504,
+        -1.1102230246251565e-16,
+        0.01149999999999973
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 2236
+  },
+  {
+    "cad_name": "中指电机外骨骼-1/测试-关节1-4-1",
+    "link": "middle_mcp_connecting_rod_4",
+    "mesh": "middle_mcp_connecting_rod_4.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\测试-关节1-4.SLDPRT",
+    "source_mesh": "meshes/part_177b56a95a72225f.3dxml",
+    "world": [
+      [
+        -0.7071067811858246,
+        -0.7071067811872704,
+        -1.1102230246251565e-16,
+        0.06999999999999804
+      ],
+      [
+        -5.915192878929323e-34,
+        -1.9967346227697e-16,
+        1.0,
+        -1.2626318158554124e-18
+      ],
+      [
+        -0.7071067811872704,
+        0.7071067811858246,
+        1.1102230246251565e-16,
+        0.017500000000000016
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 2392
+  },
+  {
+    "cad_name": "中指电机外骨骼-1/第一指节主动连杆-1",
+    "link": "middle_mcp_drive_link",
+    "mesh": "middle_mcp_drive_link.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第一指节主动连杆.SLDPRT",
+    "source_mesh": "meshes/part_e7b73036a3c65998.3dxml",
+    "world": [
+      [
+        1.0,
+        -4.2555033142979185e-14,
+        0.0,
+        0.08013261973811886
+      ],
+      [
+        3.5598757600273366e-47,
+        -5.559366297953071e-17,
+        -1.0,
+        -1.4713685615241432e-18
+      ],
+      [
+        4.2555033142979185e-14,
+        1.0,
+        -5.559366297953071e-17,
+        0.04195377773365513
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 2794
+  },
+  {
+    "cad_name": "中指电机外骨骼-1/第一指节从动连杆-1",
+    "link": "middle_mcp_connecting_rod_6",
+    "mesh": "middle_mcp_connecting_rod_6.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第一指节从动连杆.SLDPRT",
+    "source_mesh": "meshes/part_53b7845de64d26e1.3dxml",
+    "world": [
+      [
+        0.8229631676951166,
+        0.5680947320801518,
+        1.3322676295501878e-15,
+        0.09586225141507002
+      ],
+      [
+        1.3322676295501878e-15,
+        4.730435424502887e-16,
+        -1.0,
+        -1.1358366289189402e-18
+      ],
+      [
+        -0.5680947320801518,
+        0.8229631676951166,
+        -3.3306690738754696e-16,
+        0.03627283041285394
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 836
+  },
+  {
+    "cad_name": "侧摆主动连杆-1",
+    "link": "index_mcp_abd_connecting_rod_1",
+    "mesh": "index_mcp_abd_connecting_rod_1.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\侧摆主动连杆.SLDPRT",
+    "source_mesh": "meshes/part_9af9896904b59690.3dxml",
+    "world": [
+      [
+        0.475202303777036,
+        -0.8798765654823395,
+        -1.58743256674123e-15,
+        0.043564017278328045
+      ],
+      [
+        -0.8798765654823395,
+        -0.475202303777036,
+        -1.6257723415316766e-15,
+        0.017400925758882767
+      ],
+      [
+        6.76127371316947e-16,
+        2.169315476871927e-15,
+        -1.0,
+        0.012499999999999978
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 3022
+  },
+  {
+    "cad_name": "侧摆主动连杆-2",
+    "link": "middle_mcp_abd_connecting_rod_1",
+    "mesh": "middle_mcp_abd_connecting_rod_1.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\侧摆主动连杆.SLDPRT",
+    "source_mesh": "meshes/part_9af9896904b59690.3dxml",
+    "world": [
+      [
+        0.47520230377703665,
+        -0.8798765654823391,
+        8.750959444381814e-18,
+        0.04856401727832803
+      ],
+      [
+        -0.8798765654823393,
+        -0.47520230377703665,
+        -3.461835823232606e-17,
+        -0.006599074241117245
+      ],
+      [
+        3.461835823232614e-17,
+        8.750959444382209e-18,
+        -1.0,
+        0.012500000000000002
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 3022
+  },
+  {
+    "cad_name": "侧摆主动连杆-3",
+    "link": "ring_mcp_abd_connecting_rod_1",
+    "mesh": "ring_mcp_abd_connecting_rod_1.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\侧摆主动连杆.SLDPRT",
+    "source_mesh": "meshes/part_9af9896904b59690.3dxml",
+    "world": [
+      [
+        0.4752023037770366,
+        -0.8798765654823392,
+        -9.422218560439681e-17,
+        0.04356401727832804
+      ],
+      [
+        -0.8798765654823391,
+        -0.4752023037770366,
+        -7.984582230313884e-16,
+        -0.030599074241117238
+      ],
+      [
+        6.577700792958727e-16,
+        4.623330801160708e-16,
+        -1.0,
+        0.01250000000000001
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 3022
+  },
+  {
+    "cad_name": "侧摆主动连杆-4",
+    "link": "pinky_mcp_abd_connecting_rod_1",
+    "mesh": "pinky_mcp_abd_connecting_rod_1.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\侧摆主动连杆.SLDPRT",
+    "source_mesh": "meshes/part_9af9896904b59690.3dxml",
+    "world": [
+      [
+        0.4752078582139584,
+        -0.8798735656284387,
+        -9.119670778447255e-16,
+        0.03826401313517427
+      ],
+      [
+        -0.8798735656284387,
+        -0.4752078582139584,
+        9.410549264880028e-17,
+        -0.052939659604973884
+      ],
+      [
+        -5.16174857186355e-16,
+        7.576960549111808e-16,
+        -1.0,
+        0.006939999999999364
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 3022
+  },
+  {
+    "cad_name": "侧摆连杆-1",
+    "link": "index_mcp_abd_connecting_rod_2",
+    "mesh": "index_mcp_abd_connecting_rod_2.stl",
+    "configuration": "食指",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\侧摆连杆.SLDPRT",
+    "source_mesh": "meshes/part_76d055a6dcf453f2.3dxml",
+    "world": [
+      [
+        0.9977871787673661,
+        1.2249060367138074e-15,
+        0.06648868992137036,
+        0.05710590634432948
+      ],
+      [
+        0.06648868992137036,
+        1.3092455607472396e-15,
+        -0.9977871787673661,
+        0.011466738416978917
+      ],
+      [
+        -1.3092455607472396e-15,
+        1.0,
+        1.2249060367138074e-15,
+        0.012500000000000035
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 856
+  },
+  {
+    "cad_name": "侧摆连杆-2",
+    "link": "middle_mcp_abd_connecting_rod_2",
+    "mesh": "middle_mcp_abd_connecting_rod_2.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\侧摆连杆.SLDPRT",
+    "source_mesh": "meshes/part_fbc318d6a2f687ed.3dxml",
+    "world": [
+      [
+        0.997787178767366,
+        -3.302060667024509e-18,
+        0.06648868992137014,
+        0.06210590634432947
+      ],
+      [
+        0.06648868992136991,
+        -6.746673618539697e-18,
+        -0.997787178767366,
+        -0.012533261583021088
+      ],
+      [
+        3.743331287292845e-18,
+        1.0,
+        -6.512194748115598e-18,
+        0.012499999999999994
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 856
+  },
+  {
+    "cad_name": "侧摆连杆-3",
+    "link": "ring_mcp_abd_connecting_rod_2",
+    "mesh": "ring_mcp_abd_connecting_rod_2.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\侧摆连杆.SLDPRT",
+    "source_mesh": "meshes/part_fbc318d6a2f687ed.3dxml",
+    "world": [
+      [
+        0.9977871787673663,
+        1.0973050847841394e-16,
+        0.06648868992136903,
+        0.05710590634432948
+      ],
+      [
+        0.06648868992136925,
+        8.292855864169038e-16,
+        -0.9977871787673663,
+        -0.036533261583021094
+      ],
+      [
+        -1.6462580669091942e-16,
+        1.0,
+        8.201546879102278e-16,
+        0.01250000000000001
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 856
+  },
+  {
+    "cad_name": "侧摆连杆-4",
+    "link": "pinky_mcp_abd_connecting_rod_2",
+    "mesh": "pinky_mcp_abd_connecting_rod_2.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\侧摆连杆.SLDPRT",
+    "source_mesh": "meshes/part_fbc318d6a2f687ed.3dxml",
+    "world": [
+      [
+        0.9977853030112084,
+        4.423031069001789e-17,
+        0.06651683316898904,
+        0.05180592510189104
+      ],
+      [
+        0.06651683316898915,
+        8.779668825323645e-16,
+        -0.9977853030112084,
+        -0.058873543015497284
+      ],
+      [
+        -1.0253193060742203e-16,
+        1.0,
+        7.620580892616652e-16,
+        0.0069399999999999774
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 856
+  },
+  {
+    "cad_name": "大拇指CMC轴屈伸动子-1",
+    "link": "base_link",
+    "mesh": "base_link_part_2.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\大拇指CMC轴屈伸动子.SLDPRT",
+    "source_mesh": "meshes/part_cb0a2c0d7c5bbc43.3dxml",
+    "world": [
+      [
+        -1.0,
+        -7.914950232418087e-17,
+        -4.440892098500626e-16,
+        0.004000000000000184
+      ],
+      [
+        -4.440892098500626e-16,
+        -9.345027612827813e-17,
+        1.0,
+        0.025250000000000227
+      ],
+      [
+        -7.914950232418092e-17,
+        1.0,
+        9.34502761282781e-17,
+        0.015
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 536
+  },
+  {
+    "cad_name": "大拇指电机外骨骼-2/大拇指CMC轴侧摆动子-2",
+    "link": "thumb_cmc_abd_link",
+    "mesh": "thumb_cmc_abd_link.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\大拇指CMC轴侧摆动子.SLDPRT",
+    "source_mesh": "meshes/part_d65f8aeb565fb431.3dxml",
+    "world": [
+      [
+        -0.5000385633295426,
+        -0.8660031380909234,
+        -1.3089990213149266e-16,
+        0.0025636733063481992
+      ],
+      [
+        -0.8660031380909232,
+        0.5000385633295426,
+        -7.417760564914983e-17,
+        0.04624503769565331
+      ],
+      [
+        1.296930382700441e-16,
+        7.626806266164116e-17,
+        -1.0,
+        -0.02850000000000008
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 4072
+  },
+  {
+    "cad_name": "大拇指电机外骨骼-2/大拇指CMC轴定子-1",
+    "link": "thumb_cmc_flex_link",
+    "mesh": "thumb_cmc_flex_link.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\大拇指CMC轴定子.SLDPRT",
+    "source_mesh": "meshes/part_8cecfdbecfc595c1.3dxml",
+    "world": [
+      [
+        -0.8660031380909237,
+        1.8372698695171527e-16,
+        0.5000385633295423,
+        -0.008
+      ],
+      [
+        0.5000385633295426,
+        6.637147382815662e-17,
+        0.8660031380909237,
+        0.02925
+      ],
+      [
+        1.2591985083307985e-16,
+        1.0,
+        -1.493484832151045e-16,
+        0.0085
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 1884
+  },
+  {
+    "cad_name": "大拇指电机外骨骼-2/大拇指电机外骨骼前端-1/大拇指联动机构-1/指间电机-1/指间电机动子-1",
+    "link": "thumb_ip_drive_link",
+    "mesh": "thumb_ip_drive_link_part_2.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\指间电机动子.SLDPRT",
+    "source_mesh": "meshes/part_1a701f30f2f09715.3dxml",
+    "world": [
+      [
+        -0.10026675410490353,
+        0.9949605911900565,
+        5.888112033837646e-16,
+        0.027556610221985474
+      ],
+      [
+        0.9949605911900565,
+        0.10026675410490353,
+        1.5384517421618765e-15,
+        0.13083142481749166
+      ],
+      [
+        1.4716606667548607e-15,
+        7.400995055516443e-16,
+        -1.0,
+        -0.007401038208440089
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 708
+  },
+  {
+    "cad_name": "大拇指电机外骨骼-2/大拇指电机外骨骼前端-1/大拇指联动机构-1/指间电机-1/指间电机定子-1",
+    "link": "thumb_mcp_link",
+    "mesh": "thumb_mcp_link_part_2.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\指间电机定子.SLDPRT",
+    "source_mesh": "meshes/part_b06c252979a13baf.3dxml",
+    "world": [
+      [
+        0.6428217207553526,
+        0.7660158192394773,
+        9.032505625242586e-16,
+        0.0407263208728046
+      ],
+      [
+        0.7660158192394775,
+        -0.6428217207553526,
+        1.5664581987988695e-15,
+        0.1189490616010342
+      ],
+      [
+        1.780560841332396e-15,
+        -2.040268327501651e-16,
+        -1.0,
+        -0.0074010382084398856
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 12630
+  },
+  {
+    "cad_name": "大拇指电机外骨骼-2/大拇指电机外骨骼前端-1/大拇指联动机构-1/第二三指节主动连杆-1",
+    "link": "thumb_ip_drive_link",
+    "mesh": "thumb_ip_drive_link.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第二三指节主动连杆.SLDPRT",
+    "source_mesh": "meshes/part_ce6168037b98e9f3.3dxml",
+    "world": [
+      [
+        0.48128645098346795,
+        0.8765633759744573,
+        -1.1215992523397296e-15,
+        0.014828020501476077
+      ],
+      [
+        -0.8765633759744573,
+        0.48128645098346795,
+        -1.2542903433767566e-15,
+        0.11881803242860989
+      ],
+      [
+        -5.596544542581916e-16,
+        1.5868257749879752e-15,
+        1.0,
+        -0.02849999999999991
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 2494
+  },
+  {
+    "cad_name": "大拇指电机外骨骼-2/大拇指电机外骨骼前端-1/大拇指联动机构-1/第二指节从动连杆-1",
+    "link": "thumb_ip_connecting_rod_1",
+    "mesh": "thumb_ip_connecting_rod_1.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第二指节从动连杆.SLDPRT",
+    "source_mesh": "meshes/part_2a994b48ec412efa.3dxml",
+    "world": [
+      [
+        -0.8884595428088896,
+        0.45895494418495886,
+        1.108718497983326e-15,
+        0.035803586859893585
+      ],
+      [
+        0.45895494418495875,
+        0.8884595428088896,
+        1.2786522531330571e-15,
+        0.114811488288876
+      ],
+      [
+        -3.982077563533703e-16,
+        1.6448826325889217e-15,
+        -1.0,
+        -0.028499999999999897
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 1690
+  },
+  {
+    "cad_name": "大拇指电机外骨骼-2/大拇指电机外骨骼前端-1/大拇指联动机构-1/联动机构-外骨骼第一指关节-1",
+    "link": "thumb_mcp_link",
+    "mesh": "thumb_mcp_link.stl",
+    "configuration": "大拇指",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\联动机构-外骨骼第一指关节.SLDPRT",
+    "source_mesh": "meshes/part_9a1a16d07add2ec1.3dxml",
+    "world": [
+      [
+        -0.5000385633295429,
+        8.364530175089231e-16,
+        0.8660031380909233,
+        0.029542149243069797
+      ],
+      [
+        -0.8660031380909234,
+        1.5947515365980167e-15,
+        -0.5000385633295429,
+        0.07396978902243224
+      ],
+      [
+        -1.799318600337027e-15,
+        -1.0,
+        -7.306632919970376e-17,
+        -0.028499999999999966
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 4174
+  },
+  {
+    "cad_name": "大拇指电机外骨骼-2/大拇指电机外骨骼前端-1/大拇指联动机构-1/联动机构-外骨骼第三指关节-1",
+    "link": "thumb_ip_link",
+    "mesh": "thumb_ip_link.stl",
+    "configuration": "大拇指",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\联动机构-外骨骼第三指关节.SLDPRT",
+    "source_mesh": "meshes/part_b3fd199a2fb57c96.3dxml",
+    "world": [
+      [
+        0.5000385633295428,
+        -9.628972156160008e-16,
+        0.8660031380909233,
+        0.04329320973463259
+      ],
+      [
+        0.8660031380909234,
+        -1.521741437232556e-15,
+        -0.5000385633295428,
+        0.09778487531993268
+      ],
+      [
+        1.799318600337027e-15,
+        1.0,
+        1.839649108121842e-16,
+        -0.028499999999999918
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 8092
+  },
+  {
+    "cad_name": "大拇指电机外骨骼-2/大拇指电机外骨骼前端-1/指根-1",
+    "link": "thumb_cmc_abd_link",
+    "mesh": "thumb_cmc_abd_link_part_3.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\指根.SLDPRT",
+    "source_mesh": "meshes/part_2f58a99cd4e9aa94.3dxml",
+    "world": [
+      [
+        8.364534436309923e-16,
+        -0.8660031380909234,
+        0.5000385633295427,
+        0.005636419468211709
+      ],
+      [
+        1.5543122344752192e-15,
+        0.5000385633295429,
+        0.8660031380909234,
+        0.06756540896410819
+      ],
+      [
+        -1.0,
+        4.182995592307419e-34,
+        1.7763568394002505e-15,
+        -0.028499999999999998
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 1580
+  },
+  {
+    "cad_name": "大拇指电机外骨骼-2/大拇指电机外骨骼前端-1/指间电机-1/指间电机动子-1",
+    "link": "thumb_mcp_drive_link",
+    "mesh": "thumb_mcp_drive_link_part_2.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\指间电机动子.SLDPRT",
+    "source_mesh": "meshes/part_1a701f30f2f09715.3dxml",
+    "world": [
+      [
+        0.95639388735558,
+        0.2920800099782286,
+        -1.0052142626615365e-15,
+        0.00014168452860165853
+      ],
+      [
+        0.29208000997822836,
+        -0.95639388735558,
+        4.4184631786107415e-16,
+        0.08366761286189393
+      ],
+      [
+        -8.323262993624338e-16,
+        -7.161821094213412e-16,
+        -1.0,
+        -0.007401038208441939
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 708
+  },
+  {
+    "cad_name": "大拇指电机外骨骼-2/大拇指电机外骨骼前端-1/指间电机-1/指间电机定子-1",
+    "link": "thumb_mcp_connecting_rod_3",
+    "mesh": "thumb_mcp_connecting_rod_3_part_2.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\指间电机定子.SLDPRT",
+    "source_mesh": "meshes/part_b06c252979a13baf.3dxml",
+    "world": [
+      [
+        0.1736920306588224,
+        0.9848000195398123,
+        8.098849450270938e-16,
+        -0.00938725755108951
+      ],
+      [
+        0.9848000195398123,
+        -0.1736920306588224,
+        1.6426616987021097e-15,
+        0.10552459075556181
+      ],
+      [
+        1.7583638336809036e-15,
+        5.122574635546418e-16,
+        -1.0,
+        -0.0074010382084399515
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 12630
+  },
+  {
+    "cad_name": "大拇指电机外骨骼-2/大拇指电机外骨骼前端-1/测试-关节1-1-1",
+    "link": "thumb_mcp_connecting_rod_1",
+    "mesh": "thumb_mcp_connecting_rod_1.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\测试-关节1-1.SLDPRT",
+    "source_mesh": "meshes/part_9e5d5acc312ab268.3dxml",
+    "world": [
+      [
+        0.8660031380909137,
+        0.5000385633295596,
+        -8.46064221320142e-16,
+        0.004711488557677487
+      ],
+      [
+        -0.5000385633295599,
+        0.8660031380909137,
+        -1.611396934862473e-15,
+        0.090145447483168
+      ],
+      [
+        -7.306633757259842e-17,
+        1.818539540014447e-15,
+        1.0,
+        -0.028499999999999578
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 1832
+  },
+  {
+    "cad_name": "大拇指电机外骨骼-2/大拇指电机外骨骼前端-1/测试-关节1-2-1",
+    "link": "thumb_mcp_connecting_rod_2",
+    "mesh": "thumb_mcp_connecting_rod_2.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\测试-关节1-2.SLDPRT",
+    "source_mesh": "meshes/part_86e0e0711aed5754.3dxml",
+    "world": [
+      [
+        0.8660031380909039,
+        0.5000385633295766,
+        -8.459920797293984e-16,
+        0.015357177702559097
+      ],
+      [
+        -0.500038563329577,
+        0.8660031380909039,
+        -1.6115218941881472e-15,
+        0.07909941846545926
+      ],
+      [
+        -7.319129689829e-17,
+        1.818611681605221e-15,
+        1.0,
+        -0.02849999999999997
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 1004
+  },
+  {
+    "cad_name": "大拇指电机外骨骼-2/大拇指电机外骨骼前端-1/测试-关节1-3-1",
+    "link": "thumb_mcp_connecting_rod_3",
+    "mesh": "thumb_mcp_connecting_rod_3.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\测试-关节1-3.SLDPRT",
+    "source_mesh": "meshes/part_531835b8304c94b3.3dxml",
+    "world": [
+      [
+        0.2587760324878221,
+        -0.965937350458021,
+        8.266374355433197e-16,
+        0.002605408484893476
+      ],
+      [
+        -0.9659373504580211,
+        -0.2587760324878221,
+        1.592121587034562e-15,
+        0.06931554393576159
+      ],
+      [
+        -1.3239757515113765e-15,
+        -1.210482881809146e-15,
+        -1.0,
+        -0.028499999999999998
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 2236
+  },
+  {
+    "cad_name": "大拇指电机外骨骼-2/大拇指电机外骨骼前端-1/测试-关节1-4-1",
+    "link": "thumb_mcp_connecting_rod_4",
+    "mesh": "thumb_mcp_connecting_rod_4.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\测试-关节1-4.SLDPRT",
+    "source_mesh": "meshes/part_177b56a95a72225f.3dxml",
+    "world": [
+      [
+        0.2587760324878228,
+        -0.9659373504580208,
+        6.844905085918115e-16,
+        -0.002590610343652079
+      ],
+      [
+        -0.9659373504580206,
+        -0.2587760324878228,
+        1.5474295221040238e-15,
+        0.07231577531573882
+      ],
+      [
+        -1.3175902345127211e-15,
+        -1.0616126205674446e-15,
+        -1.0,
+        -0.028499999999999998
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 2392
+  },
+  {
+    "cad_name": "大拇指电机外骨骼-2/大拇指电机外骨骼前端-1/第一指节主动连杆-1",
+    "link": "thumb_mcp_drive_link",
+    "mesh": "thumb_mcp_drive_link.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第一指节主动连杆.SLDPRT",
+    "source_mesh": "meshes/part_e7b73036a3c65998.3dxml",
+    "world": [
+      [
+        0.5000385633295569,
+        -0.8660031380909152,
+        8.209506786540934e-16,
+        -0.01870095798254747
+      ],
+      [
+        0.8660031380909152,
+        0.5000385633295569,
+        -6.651789780712922e-16,
+        0.09331848769196838
+      ],
+      [
+        1.6554008448322948e-16,
+        1.1545833069466187e-15,
+        1.0,
+        -0.028499999999999977
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 2794
+  },
+  {
+    "cad_name": "大拇指电机外骨骼-2/大拇指电机外骨骼前端-1/第一指节从动连杆-1",
+    "link": "thumb_mcp_connecting_rod_6",
+    "mesh": "thumb_mcp_connecting_rod_6.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第一指节从动连杆.SLDPRT",
+    "source_mesh": "meshes/part_53b7845de64d26e1.3dxml",
+    "world": [
+      [
+        0.9034851407620567,
+        -0.42861941209208754,
+        8.704612014544889e-16,
+        -0.005915817349955228
+      ],
+      [
+        0.42861941209208765,
+        0.9034851407620567,
+        -7.302229976355262e-16,
+        0.10409970534857113
+      ],
+      [
+        -4.734610091813569e-16,
+        1.0328421962228194e-15,
+        1.0,
+        -0.02849999999999995
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 836
+  },
+  {
+    "cad_name": "大拇指电机外骨骼-2/大线夹-1",
+    "link": "thumb_cmc_flex_link",
+    "mesh": "thumb_cmc_flex_link_part_4.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\大线夹.SLDPRT",
+    "source_mesh": "meshes/part_36a25053ee32bb3d.3dxml",
+    "world": [
+      [
+        -2.511460966456427e-16,
+        0.5000385633295426,
+        0.8660031380909236,
+        -0.03239359992881937
+      ],
+      [
+        -8.36534599342605e-34,
+        0.8660031380909236,
+        -0.5000385633295426,
+        0.03599961124964999
+      ],
+      [
+        -1.0,
+        -1.1102230246251565e-16,
+        -2.220446049250313e-16,
+        0.016450000000000006
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 440
+  },
+  {
+    "cad_name": "大拇指电机外骨骼-2/指间电机-1/指间电机动子-1",
+    "link": "base_link",
+    "mesh": "base_link_part_3.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\指间电机动子.SLDPRT",
+    "source_mesh": "meshes/part_1a701f30f2f09715.3dxml",
+    "world": [
+      [
+        -0.6158667146142869,
+        -0.7878503600495493,
+        -5.594605365159086e-17,
+        -0.02831670620181049
+      ],
+      [
+        -0.7878503600495492,
+        0.6158667146142869,
+        1.5988539229378615e-16,
+        0.018875444060839765
+      ],
+      [
+        -9.151045162728297e-17,
+        1.4254520977954776e-16,
+        -1.0,
+        0.042098961791559995
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 708
+  },
+  {
+    "cad_name": "大拇指电机外骨骼-2/指间电机-1/指间电机定子-1",
+    "link": "thumb_cmc_flex_link",
+    "mesh": "thumb_cmc_flex_link_part_2.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\指间电机定子.SLDPRT",
+    "source_mesh": "meshes/part_b06c252979a13baf.3dxml",
+    "world": [
+      [
+        0.8660031380909236,
+        -0.5000385633295426,
+        -1.837269869517153e-16,
+        0.005105163051024382
+      ],
+      [
+        -0.5000385633295428,
+        -0.8660031380909236,
+        -6.63714738281566e-17,
+        0.01057770332199406
+      ],
+      [
+        -1.2591985083307985e-16,
+        1.4934848321510456e-16,
+        -1.0,
+        0.042098961791559995
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 12630
+  },
+  {
+    "cad_name": "大拇指电机外骨骼-2/指间电机-2/指间电机动子-1",
+    "link": "thumb_cmc_abd_link",
+    "mesh": "thumb_cmc_abd_link_part_2.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\指间电机动子.SLDPRT",
+    "source_mesh": "meshes/part_1a701f30f2f09715.3dxml",
+    "world": [
+      [
+        0.3008266874860645,
+        -0.39942692562323984,
+        -0.866003138090924,
+        -0.008174074173961252
+      ],
+      [
+        0.5209935282786178,
+        -0.6917565891808511,
+        0.5000385633295416,
+        0.03485014693443653
+      ],
+      [
+        -0.798792243069472,
+        -0.601606975036062,
+        -7.990674476869965e-16,
+        -0.05080956388699186
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 708
+  },
+  {
+    "cad_name": "大拇指电机外骨骼-2/指间电机-2/指间电机定子-1",
+    "link": "thumb_cmc_flex_link",
+    "mesh": "thumb_cmc_flex_link_part_3.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\指间电机定子.SLDPRT",
+    "source_mesh": "meshes/part_b06c252979a13baf.3dxml",
+    "world": [
+      [
+        -9.10634560239568e-16,
+        -0.5000385633295424,
+        -0.8660031380909236,
+        -0.01536456952678289
+      ],
+      [
+        -1.3322676295501878e-15,
+        -0.8660031380909237,
+        0.5000385633295424,
+        0.022397124314521212
+      ],
+      [
+        -1.0,
+        1.5543122344752192e-15,
+        1.1102230246251565e-16,
+        -0.049185980732314234
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 12630
+  },
+  {
+    "cad_name": "小拇指电机外骨骼-2/侧摆从动连杆-1",
+    "link": "pinky_mount_link",
+    "mesh": "pinky_mount_link_part_2.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\侧摆从动连杆.SLDPRT",
+    "source_mesh": "meshes/part_06f0c3993472eb3e.3dxml",
+    "world": [
+      [
+        -1.0,
+        4.47513878716005e-16,
+        0.0,
+        0.0597
+      ],
+      [
+        3.743608432319483e-49,
+        9.914636835002437e-18,
+        1.0,
+        -0.046390681647660886
+      ],
+      [
+        4.47513878716005e-16,
+        1.0,
+        -9.914636835002434e-18,
+        0.006939999999999999
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 1088
+  },
+  {
+    "cad_name": "小拇指电机外骨骼-2/小拇指联动机构-1/指节3-模型-1",
+    "link": "pinky_mcp_link",
+    "mesh": "pinky_mcp_link_part_2.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\指节3-模型.SLDPRT",
+    "source_mesh": "meshes/part_9638ec86210b1a3c.3dxml",
+    "world": [
+      [
+        0.9848077530122102,
+        -0.17364817766691773,
+        0.0,
+        0.12190170831587499
+      ],
+      [
+        -1.4526270873116848e-34,
+        -2.8017635265541e-17,
+        1.0,
+        -0.06743896179156
+      ],
+      [
+        -0.1736481776669177,
+        -0.9848077530122104,
+        -5.551115123125783e-17,
+        -0.002723156888484622
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 13338
+  },
+  {
+    "cad_name": "小拇指电机外骨骼-2/小拇指联动机构-1/第三指节从动连杆-1",
+    "link": "pinky_dip_connecting_rod_2",
+    "mesh": "pinky_dip_connecting_rod_2.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第三指节从动连杆.SLDPRT",
+    "source_mesh": "meshes/part_3d98e4521b4c01e7.3dxml",
+    "world": [
+      [
+        0.09553551689649081,
+        -0.9954260218676826,
+        -1.3328548348024208e-15,
+        0.1352856285073706
+      ],
+      [
+        4.440892098500626e-16,
+        -1.098600294613248e-15,
+        1.0,
+        -0.046339999999999916
+      ],
+      [
+        -0.9954260218676827,
+        -0.09553551689649079,
+        2.3189202119689934e-16,
+        0.008819291229750361
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 1024
+  },
+  {
+    "cad_name": "小拇指电机外骨骼-2/小拇指联动机构-1/第三指节联动连杆-1",
+    "link": "pinky_dip_connecting_rod_1",
+    "mesh": "pinky_dip_connecting_rod_1.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第三指节联动连杆.SLDPRT",
+    "source_mesh": "meshes/part_80a2a3634697b9ab.3dxml",
+    "world": [
+      [
+        -0.9169870718465214,
+        0.3989169212584784,
+        2.7284930945530586e-16,
+        0.12516672231776993
+      ],
+      [
+        1.1102230246251565e-15,
+        1.965178415472833e-16,
+        1.0000000000000007,
+        -0.046340000000000006
+      ],
+      [
+        0.3989169212584784,
+        0.9169870718465214,
+        -6.789971084005472e-16,
+        0.012874413545871918
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 1314
+  },
+  {
+    "cad_name": "小拇指电机外骨骼-2/小拇指联动机构-1/第二三指节主动连杆-1",
+    "link": "pinky_pip_dip_drive_link",
+    "mesh": "pinky_pip_dip_drive_link.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第二三指节主动连杆.SLDPRT",
+    "source_mesh": "meshes/part_ce6168037b98e9f3.3dxml",
+    "world": [
+      [
+        -0.8346168799526401,
+        0.5508308848440875,
+        -5.452665423202892e-16,
+        0.11227645856947915
+      ],
+      [
+        6.661338147750939e-16,
+        1.1826268209280192e-17,
+        -1.0,
+        -0.04634
+      ],
+      [
+        -0.5508308848440875,
+        -0.8346168799526401,
+        -2.2263844322892837e-16,
+        0.01633028587268062
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 2494
+  },
+  {
+    "cad_name": "小拇指电机外骨骼-2/小拇指联动机构-1/第二指节从动连杆-1",
+    "link": "pinky_pip_connecting_rod_1",
+    "mesh": "pinky_pip_connecting_rod_1.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第二指节从动连杆.SLDPRT",
+    "source_mesh": "meshes/part_2a994b48ec412efa.3dxml",
+    "world": [
+      [
+        0.47806498776164674,
+        0.8783244659443664,
+        -5.551115123125783e-17,
+        0.10724999999999452
+      ],
+      [
+        7.347488052115781e-34,
+        2.428174133913229e-17,
+        0.9999999999999999,
+        -0.04634000000000001
+      ],
+      [
+        0.8783244659443664,
+        -0.47806498776164674,
+        -1.1102230246251565e-16,
+        -0.0035899999999974893
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 1690
+  },
+  {
+    "cad_name": "小拇指电机外骨骼-2/小拇指联动机构-1/第二指节联动连杆-1",
+    "link": "pinky_pip_connecting_rod_2",
+    "mesh": "pinky_pip_connecting_rod_2.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第二指节联动连杆.SLDPRT",
+    "source_mesh": "meshes/part_a0f74dbccda2bd50.3dxml",
+    "world": [
+      [
+        0.825009518703703,
+        0.5651188317940612,
+        -7.771561172376096e-16,
+        0.12228274324794638
+      ],
+      [
+        2.220446049250313e-16,
+        9.223000470292275e-16,
+        0.9999999999999999,
+        -0.04634
+      ],
+      [
+        0.5651188317940612,
+        -0.8250095187037029,
+        5.551115123125783e-16,
+        0.0067137484665981025
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 1002
+  },
+  {
+    "cad_name": "小拇指电机外骨骼-2/小拇指联动机构-1/联动机构-外骨骼第一指关节-1",
+    "link": "pinky_mcp_link",
+    "mesh": "pinky_mcp_link.stl",
+    "configuration": "小拇指",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\联动机构-外骨骼第一指关节.SLDPRT",
+    "source_mesh": "meshes/part_b089094c3995767c.3dxml",
+    "world": [
+      [
+        -1.0,
+        0.0,
+        1.4339269030510298e-14,
+        0.07569999999999519
+      ],
+      [
+        -1.1995294673303755e-47,
+        1.0,
+        9.36302896167373e-17,
+        -0.04634
+      ],
+      [
+        -1.4339269030510298e-14,
+        9.36302896167373e-17,
+        -1.0,
+        -0.01505999999999975
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 3850
+  },
+  {
+    "cad_name": "小拇指电机外骨骼-2/小拇指联动机构-1/联动机构-外骨骼第三指关节-1",
+    "link": "pinky_dip_link",
+    "mesh": "pinky_dip_link.stl",
+    "configuration": "小拇指",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\联动机构-外骨骼第三指关节.SLDPRT",
+    "source_mesh": "meshes/part_749fc021263c2441.3dxml",
+    "world": [
+      [
+        0.9985564212685809,
+        4.440892098500626e-16,
+        -0.05371288060870256,
+        0.11519350389570396
+      ],
+      [
+        -4.493268305953818e-35,
+        -1.0000000000000002,
+        -4.1176218795194354e-17,
+        -0.04634
+      ],
+      [
+        -0.05371288060870257,
+        1.3877787807814455e-17,
+        -0.9985564212685807,
+        -0.015301707962737988
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 8352
+  },
+  {
+    "cad_name": "小拇指电机外骨骼-2/小拇指联动机构-1/联动机构-外骨骼第二指关节-1",
+    "link": "pinky_pip_link",
+    "mesh": "pinky_pip_link.stl",
+    "configuration": "小拇指",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\联动机构-外骨骼第二指关节.SLDPRT",
+    "source_mesh": "meshes/part_ab469d0a557a2460.3dxml",
+    "world": [
+      [
+        -1.0,
+        0.0,
+        1.4339269030510298e-14,
+        0.10119999999999535
+      ],
+      [
+        -1.1995294673303755e-47,
+        1.0,
+        9.36302896167373e-17,
+        -0.04634
+      ],
+      [
+        -1.4339269030510298e-14,
+        9.36302896167373e-17,
+        -1.0,
+        -0.015059999999999423
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 4020
+  },
+  {
+    "cad_name": "小拇指电机外骨骼-2/指根-1",
+    "link": "pinky_mount_link",
+    "mesh": "pinky_mount_link.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\指根.SLDPRT",
+    "source_mesh": "meshes/part_2f58a99cd4e9aa94.3dxml",
+    "world": [
+      [
+        0.0,
+        3.662468625327012e-18,
+        1.0,
+        0.0597
+      ],
+      [
+        1.0,
+        9.914636835002411e-18,
+        -9.212429229206695e-35,
+        -0.04634
+      ],
+      [
+        -9.914636835002411e-18,
+        0.9999999999999998,
+        -1.0213634834019551e-17,
+        0.0024400000000000003
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 1580
+  },
+  {
+    "cad_name": "小拇指电机外骨骼-2/指节3-模型-1",
+    "link": "pinky_mcp_connecting_rod_3",
+    "mesh": "pinky_mcp_connecting_rod_3_part_2.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\指节3-模型.SLDPRT",
+    "source_mesh": "meshes/part_9638ec86210b1a3c.3dxml",
+    "world": [
+      [
+        0.9396926207859109,
+        0.34202014332566233,
+        -3.3306690738754696e-16,
+        0.08506035267810627
+      ],
+      [
+        2.8611168356403336e-34,
+        -5.2861694819716424e-18,
+        1.0000000000000002,
+        -0.06743896179156
+      ],
+      [
+        0.34202014332566244,
+        -0.9396926207859106,
+        -1.6653345369377348e-16,
+        0.0344316061725428
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 13338
+  },
+  {
+    "cad_name": "小拇指电机外骨骼-2/测试-关节1-1-1",
+    "link": "pinky_mcp_connecting_rod_1",
+    "mesh": "pinky_mcp_connecting_rod_1.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\测试-关节1-1.SLDPRT",
+    "source_mesh": "meshes/part_9e5d5acc312ab268.3dxml",
+    "world": [
+      [
+        -1.9738445736313623e-16,
+        1.0,
+        -2.467047524869264e-16,
+        0.07879188309203136
+      ],
+      [
+        -8.36534599342605e-34,
+        -2.467047524869264e-16,
+        -1.0,
+        -0.04634
+      ],
+      [
+        -1.0,
+        -1.9738445736313623e-16,
+        -8.365345993426268e-34,
+        0.014531883092042265
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 1832
+  },
+  {
+    "cad_name": "小拇指电机外骨骼-2/测试-关节1-2-1",
+    "link": "pinky_mcp_connecting_rod_2",
+    "mesh": "pinky_mcp_connecting_rod_2.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\测试-关节1-2.SLDPRT",
+    "source_mesh": "meshes/part_86e0e0711aed5754.3dxml",
+    "world": [
+      [
+        -2.8283283644364735e-15,
+        1.0,
+        -1.6379310533609782e-16,
+        0.07454924240491326
+      ],
+      [
+        -8.36534599342605e-34,
+        -1.6379310533609782e-16,
+        -1.0,
+        -0.046339999999999965
+      ],
+      [
+        -1.0,
+        -2.8283283644364735e-15,
+        -8.365345993426268e-34,
+        -0.00021075759507831323
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 1004
+  },
+  {
+    "cad_name": "小拇指电机外骨骼-2/测试-关节1-3-1",
+    "link": "pinky_mcp_connecting_rod_3",
+    "mesh": "pinky_mcp_connecting_rod_3.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\测试-关节1-3.SLDPRT",
+    "source_mesh": "meshes/part_531835b8304c94b3.3dxml",
+    "world": [
+      [
+        -0.7071067811865499,
+        -0.707106781186545,
+        0.0,
+        0.05970000000000101
+      ],
+      [
+        -5.915192878923256e-34,
+        8.86511592917632e-17,
+        1.0,
+        -0.04634
+      ],
+      [
+        -0.7071067811865452,
+        0.7071067811865498,
+        1.1102230246251565e-16,
+        0.005940000000000001
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 2236
+  },
+  {
+    "cad_name": "小拇指电机外骨骼-2/测试-关节1-4-1",
+    "link": "pinky_mcp_connecting_rod_4",
+    "mesh": "pinky_mcp_connecting_rod_4.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\测试-关节1-4.SLDPRT",
+    "source_mesh": "meshes/part_177b56a95a72225f.3dxml",
+    "world": [
+      [
+        -0.7071067811865551,
+        -0.7071067811865399,
+        -1.1102230246251565e-16,
+        0.05970000000000282
+      ],
+      [
+        -5.9151928789232125e-34,
+        -1.0087576610488997e-16,
+        1.0,
+        -0.04634
+      ],
+      [
+        -0.70710678118654,
+        0.7071067811865549,
+        2.220446049250313e-16,
+        0.011940000000000006
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 2392
+  },
+  {
+    "cad_name": "小拇指电机外骨骼-2/第一指节主动连杆-1",
+    "link": "pinky_mcp_drive_link",
+    "mesh": "pinky_mcp_drive_link.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第一指节主动连杆.SLDPRT",
+    "source_mesh": "meshes/part_e7b73036a3c65998.3dxml",
+    "world": [
+      [
+        1.0,
+        -4.112785535587193e-14,
+        -2.220446049250313e-16,
+        0.06983261973813523
+      ],
+      [
+        -2.220446049250313e-16,
+        8.293226133187839e-17,
+        -1.0,
+        -0.04634
+      ],
+      [
+        4.112785535587193e-14,
+        1.0,
+        8.293226133187206e-17,
+        0.03639377773365395
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 2794
+  },
+  {
+    "cad_name": "小拇指电机外骨骼-2/第一指节从动连杆-1",
+    "link": "pinky_mcp_connecting_rod_6",
+    "mesh": "pinky_mcp_connecting_rod_6.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第一指节从动连杆.SLDPRT",
+    "source_mesh": "meshes/part_53b7845de64d26e1.3dxml",
+    "world": [
+      [
+        0.8229631676946481,
+        0.5680947320808306,
+        -5.540961025342515e-16,
+        0.08556225141509122
+      ],
+      [
+        -2.220446049250313e-16,
+        -7.922125967764697e-16,
+        -1.0,
+        -0.04634
+      ],
+      [
+        -0.5680947320808307,
+        0.822963167694648,
+        -7.551170602977613e-16,
+        0.03071283041284103
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 836
+  },
+  {
+    "cad_name": "手背底板-1",
+    "link": "base_link",
+    "mesh": "base_link.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\手背底板.SLDPRT",
+    "source_mesh": "meshes/part_1b35c26685dcfa6b.3dxml",
+    "world": [
+      [
+        0.0,
+        0.0,
+        -1.0,
+        0.04
+      ],
+      [
+        -1.0,
+        8.36534599342605e-34,
+        0.0,
+        0.0
+      ],
+      [
+        -8.365345993426268e-34,
+        1.0,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 12046
+  },
+  {
+    "cad_name": "指间电机-1/指间电机动子-1",
+    "link": "index_mcp_abd_connecting_rod_1",
+    "mesh": "index_mcp_abd_connecting_rod_1_part_2.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\指间电机动子.SLDPRT",
+    "source_mesh": "meshes/part_1a701f30f2f09715.3dxml",
+    "world": [
+      [
+        0.8778780785665049,
+        0.4788842022581049,
+        1.4967797032499571e-15,
+        0.06276528488499125
+      ],
+      [
+        -0.478884202258105,
+        0.8778780785665049,
+        1.5931562928531343e-15,
+        0.022536522657974234
+      ],
+      [
+        -5.510527095509627e-16,
+        -2.115381139373024e-15,
+        1.0,
+        -0.00859896179155999
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 708
+  },
+  {
+    "cad_name": "指间电机-1/指间电机定子-1",
+    "link": "base_link",
+    "mesh": "base_link_part_4.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\指间电机定子.SLDPRT",
+    "source_mesh": "meshes/part_b06c252979a13baf.3dxml",
+    "world": [
+      [
+        1.0,
+        -4.440892098500626e-16,
+        4.3116663363946656e-16,
+        0.06068598073231421
+      ],
+      [
+        4.440892098500626e-16,
+        1.0,
+        8.752558434895297e-16,
+        0.03361718061428431
+      ],
+      [
+        -4.31166633639467e-16,
+        -8.752558434895295e-16,
+        1.0,
+        -0.008598961791560018
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 12630
+  },
+  {
+    "cad_name": "指间电机-2/指间电机动子-1",
+    "link": "middle_mcp_abd_connecting_rod_1",
+    "mesh": "middle_mcp_abd_connecting_rod_1_part_2.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\指间电机动子.SLDPRT",
+    "source_mesh": "meshes/part_1a701f30f2f09715.3dxml",
+    "world": [
+      [
+        0.8778780785665046,
+        0.4788842022581056,
+        1.51741302242417e-16,
+        0.06776528488499128
+      ],
+      [
+        -0.4788842022581057,
+        0.8778780785665046,
+        3.054633433288414e-16,
+        -0.0014634773420257735
+      ],
+      [
+        1.307120663737371e-17,
+        -3.4082608538798967e-16,
+        1.0,
+        -0.00859896179155976
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 708
+  },
+  {
+    "cad_name": "指间电机-2/指间电机定子-1",
+    "link": "base_link",
+    "mesh": "base_link_part_5.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\指间电机定子.SLDPRT",
+    "source_mesh": "meshes/part_b06c252979a13baf.3dxml",
+    "world": [
+      [
+        1.0,
+        -2.220446049250313e-16,
+        5.851112650562092e-16,
+        0.06568598073231421
+      ],
+      [
+        2.220446049250313e-16,
+        1.0,
+        -6.361340620314633e-16,
+        0.009617180614284316
+      ],
+      [
+        -5.851112650562091e-16,
+        6.361340620314634e-16,
+        1.0,
+        -0.008598961791560021
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 12630
+  },
+  {
+    "cad_name": "指间电机-3/指间电机动子-1",
+    "link": "pinky_mcp_abd_connecting_rod_1",
+    "mesh": "pinky_mcp_abd_connecting_rod_1_part_2.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\指间电机动子.SLDPRT",
+    "source_mesh": "meshes/part_1a701f30f2f09715.3dxml",
+    "world": [
+      [
+        0.8778811016283089,
+        0.4788786604181343,
+        9.373622719956709e-16,
+        0.05746524832168288
+      ],
+      [
+        -0.4788786604181343,
+        0.8778811016283089,
+        -2.69883316886408e-16,
+        -0.0478039414930604
+      ],
+      [
+        -9.521339852241399e-16,
+        -3.229796280629595e-16,
+        1.0,
+        -0.014158961791560022
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 708
+  },
+  {
+    "cad_name": "指间电机-3/指间电机定子-1",
+    "link": "base_link",
+    "mesh": "base_link_part_6.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\指间电机定子.SLDPRT",
+    "source_mesh": "meshes/part_b06c252979a13baf.3dxml",
+    "world": [
+      [
+        1.0,
+        1.887379141862768e-15,
+        3.378062434739137e-16,
+        0.05538593493088355
+      ],
+      [
+        -1.9984014443252818e-15,
+        1.0,
+        7.724167811512445e-16,
+        -0.03672342724847666
+      ],
+      [
+        -3.3780624347391313e-16,
+        -7.724167811512445e-16,
+        1.0,
+        -0.014158961791560011
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 12630
+  },
+  {
+    "cad_name": "指间电机-4/指间电机动子-1",
+    "link": "ring_mcp_abd_connecting_rod_1",
+    "mesh": "ring_mcp_abd_connecting_rod_1_part_2.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\指间电机动子.SLDPRT",
+    "source_mesh": "meshes/part_1a701f30f2f09715.3dxml",
+    "world": [
+      [
+        0.8778780785665048,
+        0.478884202258105,
+        2.355922109605642e-16,
+        0.06276528488499128
+      ],
+      [
+        -0.478884202258105,
+        0.8778780785665048,
+        9.123252135582714e-16,
+        -0.025463477342025767
+      ],
+      [
+        2.300768946115133e-16,
+        -8.027093910478687e-16,
+        1.0,
+        -0.008598961791559995
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 708
+  },
+  {
+    "cad_name": "指间电机-4/指间电机定子-1",
+    "link": "base_link",
+    "mesh": "base_link_part_7.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\指间电机定子.SLDPRT",
+    "source_mesh": "meshes/part_b06c252979a13baf.3dxml",
+    "world": [
+      [
+        1.0,
+        -2.220446049250313e-16,
+        2.3800525409369877e-16,
+        0.06068598073231421
+      ],
+      [
+        2.220446049250313e-16,
+        1.0,
+        7.931167664062772e-16,
+        -0.014382819385715707
+      ],
+      [
+        -2.380052540936989e-16,
+        -7.931167664062771e-16,
+        1.0,
+        -0.008598961791560012
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 12630
+  },
+  {
+    "cad_name": "无名指电机外骨骼-1/侧摆从动连杆-1",
+    "link": "ring_mount_link",
+    "mesh": "ring_mount_link_part_2.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\侧摆从动连杆.SLDPRT",
+    "source_mesh": "meshes/part_06f0c3993472eb3e.3dxml",
+    "world": [
+      [
+        -1.0,
+        7.051039231035572e-16,
+        -2.220446049250313e-16,
+        0.065
+      ],
+      [
+        -2.220446049250313e-16,
+        2.4451006782413194e-16,
+        1.0,
+        -0.024050681647660884
+      ],
+      [
+        7.051039231035573e-16,
+        1.0,
+        -2.445100678241318e-16,
+        0.012499999999999997
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 1088
+  },
+  {
+    "cad_name": "无名指电机外骨骼-1/指根-1",
+    "link": "ring_mount_link",
+    "mesh": "ring_mount_link.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\指根.SLDPRT",
+    "source_mesh": "meshes/part_2f58a99cd4e9aa94.3dxml",
+    "world": [
+      [
+        -1.3877787807814454e-16,
+        3.897010832846378e-17,
+        1.0,
+        0.065
+      ],
+      [
+        1.0,
+        2.445100678241317e-16,
+        1.3877787807814454e-16,
+        -0.023999999999999997
+      ],
+      [
+        -2.445100678241317e-16,
+        1.0,
+        -3.897010832846382e-17,
+        0.008
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 1580
+  },
+  {
+    "cad_name": "无名指电机外骨骼-1/指节3-模型-1",
+    "link": "ring_mcp_connecting_rod_3",
+    "mesh": "ring_mcp_connecting_rod_3_part_2.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\指节3-模型.SLDPRT",
+    "source_mesh": "meshes/part_9638ec86210b1a3c.3dxml",
+    "world": [
+      [
+        0.9396926207855407,
+        0.34202014332667896,
+        -1.1102230246251565e-16,
+        0.0903603526780759
+      ],
+      [
+        2.220446049250313e-16,
+        -2.6553810971431153e-16,
+        1.0,
+        -0.04509896179155999
+      ],
+      [
+        0.34202014332667896,
+        -0.9396926207855406,
+        -2.7755575615628914e-16,
+        0.03999160617257025
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 13338
+  },
+  {
+    "cad_name": "无名指电机外骨骼-1/无名指联动机构-1/指节3-模型-1",
+    "link": "ring_mcp_link",
+    "mesh": "ring_mcp_link_part_2.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\指节3-模型.SLDPRT",
+    "source_mesh": "meshes/part_9638ec86210b1a3c.3dxml",
+    "world": [
+      [
+        0.9848077530124035,
+        -0.17364817766582188,
+        1.3009180975077555e-16,
+        0.1360447083158591
+      ],
+      [
+        -1.4526270873025179e-34,
+        -3.423423483987799e-16,
+        1.0,
+        -0.045098961791559984
+      ],
+      [
+        -0.17364817766582188,
+        -0.9848077530124034,
+        1.942737686420247e-16,
+        0.003305843111594601
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 13338
+  },
+  {
+    "cad_name": "无名指电机外骨骼-1/无名指联动机构-1/第三指节从动连杆-1",
+    "link": "ring_dip_connecting_rod_2",
+    "mesh": "ring_dip_connecting_rod_2.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第三指节从动连杆.SLDPRT",
+    "source_mesh": "meshes/part_3d98e4521b4c01e7.3dxml",
+    "world": [
+      [
+        0.015717436723151755,
+        -0.999876473462024,
+        -4.683753385137379e-16,
+        0.14745407872819885
+      ],
+      [
+        -8.364312651196512e-34,
+        -5.740931061951288e-16,
+        1.0000000000000002,
+        -0.02399999999999996
+      ],
+      [
+        -0.9998764734620242,
+        -0.01571743672315175,
+        4.440892098500626e-16,
+        0.02424970888258048
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 1024
+  },
+  {
+    "cad_name": "无名指电机外骨骼-1/无名指联动机构-1/第三指节联动连杆-1",
+    "link": "ring_dip_connecting_rod_1",
+    "mesh": "ring_dip_connecting_rod_1.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第三指节联动连杆.SLDPRT",
+    "source_mesh": "meshes/part_80a2a3634697b9ab.3dxml",
+    "world": [
+      [
+        -0.9981284737496751,
+        0.06115185925337446,
+        -1.1102230246251565e-16,
+        0.1424973735304837
+      ],
+      [
+        -2.220446049250313e-16,
+        2.4906284368245815e-16,
+        1.0,
+        -0.023999999999999962
+      ],
+      [
+        0.06115185925337447,
+        0.998128473749675,
+        -2.42861286636753e-16,
+        0.025990806173625283
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 1314
+  },
+  {
+    "cad_name": "无名指电机外骨骼-1/无名指联动机构-1/第二三指节主动连杆-1",
+    "link": "ring_pip_dip_drive_link",
+    "mesh": "ring_pip_dip_drive_link.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第二三指节主动连杆.SLDPRT",
+    "source_mesh": "meshes/part_ce6168037b98e9f3.3dxml",
+    "world": [
+      [
+        -0.5071020482561058,
+        0.8618860206862984,
+        -1.1102230246251565e-16,
+        0.12285773477473552
+      ],
+      [
+        -4.440892098500626e-16,
+        -1.9668006440616248e-16,
+        -1.0,
+        -0.023999999999999966
+      ],
+      [
+        -0.8618860206862983,
+        -0.5071020482561059,
+        5.551115123125783e-16,
+        0.025742010475038827
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 2494
+  },
+  {
+    "cad_name": "无名指电机外骨骼-1/无名指联动机构-1/第二指节从动连杆-1",
+    "link": "ring_pip_connecting_rod_1",
+    "mesh": "ring_pip_connecting_rod_1.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第二指节从动连杆.SLDPRT",
+    "source_mesh": "meshes/part_2a994b48ec412efa.3dxml",
+    "world": [
+      [
+        -0.07584848984514686,
+        0.997119354234091,
+        -1.5265566588595902e-16,
+        0.13060999999997694
+      ],
+      [
+        2.220446049250313e-16,
+        5.390170120446986e-17,
+        1.0,
+        -0.02399999999999999
+      ],
+      [
+        0.997119354234091,
+        0.07584848984514686,
+        -2.220446049250313e-16,
+        0.005700000000073983
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 1690
+  },
+  {
+    "cad_name": "无名指电机外骨骼-1/无名指联动机构-1/第二指节联动连杆-1",
+    "link": "ring_pip_connecting_rod_2",
+    "mesh": "ring_pip_connecting_rod_2.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第二指节联动连杆.SLDPRT",
+    "source_mesh": "meshes/part_a0f74dbccda2bd50.3dxml",
+    "world": [
+      [
+        0.7493280169372466,
+        0.6621990056115258,
+        0.0,
+        0.1405513897250922
+      ],
+      [
+        2.220446049250313e-16,
+        -1.0796598658726628e-16,
+        1.0,
+        -0.023999999999999966
+      ],
+      [
+        0.6621990056115257,
+        -0.7493280169372468,
+        -3.3306690738754696e-16,
+        0.020427465327135297
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 1002
+  },
+  {
+    "cad_name": "无名指电机外骨骼-1/无名指联动机构-1/联动机构-外骨骼第一指关节-1",
+    "link": "ring_mcp_link",
+    "mesh": "ring_mcp_link.stl",
+    "configuration": "无名指",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\联动机构-外骨骼第一指关节.SLDPRT",
+    "source_mesh": "meshes/part_370d97f911c41299.3dxml",
+    "world": [
+      [
+        -1.0,
+        -2.220446049250313e-16,
+        1.1277047616241937e-12,
+        0.08699999999999355
+      ],
+      [
+        -2.220446049250313e-16,
+        1.0,
+        -2.8183139496534286e-16,
+        -0.023999999999999994
+      ],
+      [
+        -1.1277047616241937e-12,
+        -2.8183139496554476e-16,
+        -1.0,
+        -0.009499999999975157
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 3814
+  },
+  {
+    "cad_name": "无名指电机外骨骼-1/无名指联动机构-1/联动机构-外骨骼第三指关节-1",
+    "link": "ring_dip_link",
+    "mesh": "ring_dip_link.stl",
+    "configuration": "无名指",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\联动机构-外骨骼第三指关节.SLDPRT",
+    "source_mesh": "meshes/part_cae90579b4113004.3dxml",
+    "world": [
+      [
+        0.9999998462990115,
+        -3.3306690738754696e-16,
+        0.0005544384127943062,
+        0.14199999907778815
+      ],
+      [
+        4.638069155070347e-37,
+        -1.0000000000000002,
+        -3.716395061247026e-16,
+        -0.023999999999999987
+      ],
+      [
+        0.0005544384127943062,
+        3.7155608451078237e-16,
+        -0.9999998462990116,
+        -0.009496673369443173
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 7126
+  },
+  {
+    "cad_name": "无名指电机外骨骼-1/无名指联动机构-1/联动机构-外骨骼第二指关节-1",
+    "link": "ring_pip_link",
+    "mesh": "ring_pip_link.stl",
+    "configuration": "无名指",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\联动机构-外骨骼第二指关节.SLDPRT",
+    "source_mesh": "meshes/part_d931ed4da6c762ff.3dxml",
+    "world": [
+      [
+        -1.0,
+        -2.220446049250313e-16,
+        1.1277047616241937e-12,
+        0.12249999999999409
+      ],
+      [
+        -2.220446049250313e-16,
+        1.0,
+        -2.8183139496534286e-16,
+        -0.02399999999999999
+      ],
+      [
+        -1.1277047616241937e-12,
+        -2.8183139496554476e-16,
+        -1.0,
+        -0.009499999999935164
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 4426
+  },
+  {
+    "cad_name": "无名指电机外骨骼-1/测试-关节1-1-1",
+    "link": "ring_mcp_connecting_rod_1",
+    "mesh": "ring_mcp_connecting_rod_1.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\测试-关节1-1.SLDPRT",
+    "source_mesh": "meshes/part_9e5d5acc312ab268.3dxml",
+    "world": [
+      [
+        -2.3292989682565753e-16,
+        1.0,
+        -1.0885291900626171e-17,
+        0.08409188309200832
+      ],
+      [
+        -2.220446049250313e-16,
+        -1.0885291900626224e-17,
+        -1.0,
+        -0.023999999999999896
+      ],
+      [
+        -1.0,
+        -2.3292989682565753e-16,
+        2.220446049250313e-16,
+        0.020091883092065332
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 1832
+  },
+  {
+    "cad_name": "无名指电机外骨骼-1/测试-关节1-2-1",
+    "link": "ring_mcp_connecting_rod_2",
+    "mesh": "ring_mcp_connecting_rod_2.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\测试-关节1-2.SLDPRT",
+    "source_mesh": "meshes/part_86e0e0711aed5754.3dxml",
+    "world": [
+      [
+        -2.8638738038989954e-15,
+        1.0,
+        2.2706060126412838e-17,
+        0.07984924240489533
+      ],
+      [
+        -4.440892098500626e-16,
+        2.2706060126411565e-17,
+        -1.0,
+        -0.024000000000000216
+      ],
+      [
+        -1.0,
+        -2.8638738038989954e-15,
+        4.440892098500626e-16,
+        0.005349242404939619
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 1004
+  },
+  {
+    "cad_name": "无名指电机外骨骼-1/测试-关节1-3-1",
+    "link": "ring_mcp_connecting_rod_3",
+    "mesh": "ring_mcp_connecting_rod_3.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\测试-关节1-3.SLDPRT",
+    "source_mesh": "meshes/part_531835b8304c94b3.3dxml",
+    "world": [
+      [
+        -0.7071067811857846,
+        -0.7071067811873103,
+        -2.220446049250313e-16,
+        0.06500000000000145
+      ],
+      [
+        -2.220446049250313e-16,
+        -7.788229381992975e-17,
+        1.0,
+        -0.023999999999999997
+      ],
+      [
+        -0.7071067811873105,
+        0.7071067811857845,
+        1.1102230246251565e-16,
+        0.0115
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 2236
+  },
+  {
+    "cad_name": "无名指电机外骨骼-1/测试-关节1-4-1",
+    "link": "ring_mcp_connecting_rod_4",
+    "mesh": "ring_mcp_connecting_rod_4.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\测试-关节1-4.SLDPRT",
+    "source_mesh": "meshes/part_177b56a95a72225f.3dxml",
+    "world": [
+      [
+        -0.7071067811857211,
+        -0.7071067811873739,
+        -1.1102230246251565e-16,
+        0.06500000000000308
+      ],
+      [
+        -2.220446049250313e-16,
+        -2.2371142487737753e-17,
+        1.0,
+        -0.023999999999999994
+      ],
+      [
+        -0.707106781187374,
+        0.707106781185721,
+        8.365345993426268e-34,
+        0.017500000000000005
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 2392
+  },
+  {
+    "cad_name": "无名指电机外骨骼-1/第一指节主动连杆-1",
+    "link": "ring_mcp_drive_link",
+    "mesh": "ring_mcp_drive_link.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第一指节主动连杆.SLDPRT",
+    "source_mesh": "meshes/part_e7b73036a3c65998.3dxml",
+    "world": [
+      [
+        1.0,
+        -3.95310587880307e-14,
+        0.0,
+        0.07513261973809846
+      ],
+      [
+        3.3069098424834224e-47,
+        3.1752769232100615e-16,
+        -1.0,
+        -0.023999999999999987
+      ],
+      [
+        3.95310587880307e-14,
+        1.0,
+        3.1752769232100615e-16,
+        0.04195377773365712
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 2794
+  },
+  {
+    "cad_name": "无名指电机外骨骼-1/第一指节从动连杆-1",
+    "link": "ring_mcp_connecting_rod_6",
+    "mesh": "ring_mcp_connecting_rod_6.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第一指节从动连杆.SLDPRT",
+    "source_mesh": "meshes/part_53b7845de64d26e1.3dxml",
+    "world": [
+      [
+        0.8229631676954943,
+        0.5680947320796047,
+        1.2212453270876722e-15,
+        0.09086225141505341
+      ],
+      [
+        1.1102230246251565e-15,
+        7.370439121074355e-16,
+        -1.0,
+        -0.023999999999999987
+      ],
+      [
+        -0.5680947320796048,
+        0.8229631676954943,
+        -8.365345993426268e-34,
+        0.036272830412861376
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 836
+  },
+  {
+    "cad_name": "食指电机外骨骼-1/侧摆从动连杆-1",
+    "link": "index_mount_link",
+    "mesh": "index_mount_link_part_2.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\侧摆从动连杆.SLDPRT",
+    "source_mesh": "meshes/part_06f0c3993472eb3e.3dxml",
+    "world": [
+      [
+        -1.0,
+        2.259169210789783e-15,
+        -8.881784197001252e-16,
+        0.065
+      ],
+      [
+        -8.881784197001252e-16,
+        1.8901889224299447e-15,
+        1.0,
+        0.023949318352339127
+      ],
+      [
+        2.2591692107897844e-15,
+        1.0,
+        -1.8901889224299427e-15,
+        0.012499999999999966
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 1088
+  },
+  {
+    "cad_name": "食指电机外骨骼-1/小线夹-1",
+    "link": "index_mount_link",
+    "mesh": "index_mount_link_part_3.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\小线夹.SLDPRT",
+    "source_mesh": "meshes/part_3115ca9aeffec2e0.3dxml",
+    "world": [
+      [
+        -0.3766285016931751,
+        -8.326672684688674e-16,
+        -0.9263643838751325,
+        0.06226748652303268
+      ],
+      [
+        2.4424906541753444e-15,
+        1.0,
+        -1.9460571346776143e-15,
+        0.031500000000000035
+      ],
+      [
+        0.9263643838751326,
+        -2.886579864025407e-15,
+        -0.37662850169317497,
+        0.024119907637002842
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 480
+  },
+  {
+    "cad_name": "食指电机外骨骼-1/指根-1",
+    "link": "index_mount_link",
+    "mesh": "index_mount_link.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\指根.SLDPRT",
+    "source_mesh": "meshes/part_2f58a99cd4e9aa94.3dxml",
+    "world": [
+      [
+        -1.040834085586084e-16,
+        3.871694967175567e-16,
+        1.0,
+        0.065
+      ],
+      [
+        1.0,
+        1.890190515255138e-15,
+        1.040834085586072e-16,
+        0.024000000000000004
+      ],
+      [
+        -1.8901905152551385e-15,
+        0.9999999999999997,
+        -6.06336472628947e-16,
+        0.007999999999999972
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 1580
+  },
+  {
+    "cad_name": "食指电机外骨骼-1/指节3-模型-1",
+    "link": "index_mcp_connecting_rod_3",
+    "mesh": "index_mcp_connecting_rod_3_part_2.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\指节3-模型.SLDPRT",
+    "source_mesh": "meshes/part_9638ec86210b1a3c.3dxml",
+    "world": [
+      [
+        0.9396926207859213,
+        0.3420201433256333,
+        -3.337818782436936e-16,
+        0.09036035267810656
+      ],
+      [
+        6.661338147750939e-16,
+        -1.5697068549815848e-15,
+        0.9999999999999999,
+        0.0029010382084400585
+      ],
+      [
+        0.3420201433256331,
+        -0.9396926207859215,
+        -1.6838829821804765e-15,
+        0.03999160617254167
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 13338
+  },
+  {
+    "cad_name": "食指电机外骨骼-1/测试-关节1-1-1",
+    "link": "index_mcp_connecting_rod_1",
+    "mesh": "index_mcp_connecting_rod_1.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\测试-关节1-1.SLDPRT",
+    "source_mesh": "meshes/part_9e5d5acc312ab268.3dxml",
+    "world": [
+      [
+        -5.934999037809887e-16,
+        1.0,
+        -1.4941069393092512e-16,
+        0.08409188309203691
+      ],
+      [
+        -1.7763568394002505e-15,
+        -1.494106939309263e-16,
+        -1.0,
+        0.02400000000000002
+      ],
+      [
+        -1.0,
+        -5.934999037809885e-16,
+        1.7763568394002516e-15,
+        0.020091883092036633
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 1832
+  },
+  {
+    "cad_name": "食指电机外骨骼-1/测试-关节1-2-1",
+    "link": "index_mcp_connecting_rod_2",
+    "mesh": "index_mcp_connecting_rod_2.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\测试-关节1-2.SLDPRT",
+    "source_mesh": "meshes/part_86e0e0711aed5754.3dxml",
+    "world": [
+      [
+        -3.224443810854327e-15,
+        1.0,
+        1.0622526302114894e-16,
+        0.07984924240491789
+      ],
+      [
+        -1.9984014443252818e-15,
+        1.062252630211425e-16,
+        -1.0,
+        0.023999999999999945
+      ],
+      [
+        -1.0,
+        -3.2244438108543274e-15,
+        1.9984014443252818e-15,
+        0.0053492424049169755
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 1004
+  },
+  {
+    "cad_name": "食指电机外骨骼-1/测试-关节1-3-1",
+    "link": "index_mcp_connecting_rod_3",
+    "mesh": "index_mcp_connecting_rod_3.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\测试-关节1-3.SLDPRT",
+    "source_mesh": "meshes/part_531835b8304c94b3.3dxml",
+    "world": [
+      [
+        -0.7071067811865746,
+        -0.7071067811865207,
+        2.2405532968353927e-16,
+        0.06500000000000042
+      ],
+      [
+        -1.3322676295501878e-15,
+        1.4263256279420718e-15,
+        1.0000000000000002,
+        0.02400000000000001
+      ],
+      [
+        -0.7071067811865207,
+        0.7071067811865747,
+        -1.4323618526751184e-15,
+        0.011499999999999611
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 2236
+  },
+  {
+    "cad_name": "食指电机外骨骼-1/测试-关节1-4-1",
+    "link": "index_mcp_connecting_rod_4",
+    "mesh": "index_mcp_connecting_rod_4.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\测试-关节1-4.SLDPRT",
+    "source_mesh": "meshes/part_177b56a95a72225f.3dxml",
+    "world": [
+      [
+        -0.7071067811863121,
+        -0.707106781186783,
+        -2.7710069708500925e-16,
+        0.06499999999999655
+      ],
+      [
+        -1.3322676295501878e-15,
+        1.1452204948488976e-15,
+        1.0000000000000002,
+        0.02400000000000002
+      ],
+      [
+        -0.7071067811867829,
+        0.7071067811863123,
+        -1.2530774207601905e-15,
+        0.017499999999999953
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 2392
+  },
+  {
+    "cad_name": "食指电机外骨骼-1/第一指节主动连杆-1",
+    "link": "index_mcp_drive_link",
+    "mesh": "index_mcp_drive_link.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第一指节主动连杆.SLDPRT",
+    "source_mesh": "meshes/part_e7b73036a3c65998.3dxml",
+    "world": [
+      [
+        1.0,
+        -4.493237280652101e-14,
+        0.0,
+        0.07513261973814442
+      ],
+      [
+        3.758748448321561e-47,
+        1.855719451064934e-15,
+        -1.0,
+        0.02400000000000007
+      ],
+      [
+        4.493237280652101e-14,
+        1.0,
+        1.855719451064934e-15,
+        0.04195377773365279
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 2794
+  },
+  {
+    "cad_name": "食指电机外骨骼-1/第一指节从动连杆-1",
+    "link": "index_mcp_connecting_rod_6",
+    "mesh": "index_mcp_connecting_rod_6.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第一指节从动连杆.SLDPRT",
+    "source_mesh": "meshes/part_53b7845de64d26e1.3dxml",
+    "world": [
+      [
+        0.822963167694583,
+        0.5680947320809248,
+        6.661338147750939e-16,
+        0.09086225141509363
+      ],
+      [
+        -4.440892098500626e-16,
+        1.7111056153432524e-15,
+        -1.0,
+        0.02400000000000006
+      ],
+      [
+        -0.5680947320809249,
+        0.8229631676945829,
+        1.5543122344752192e-15,
+        0.03627283041284213
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 836
+  },
+  {
+    "cad_name": "食指电机外骨骼-1/食指联动机构-1/指节3-模型-1",
+    "link": "index_mcp_link",
+    "mesh": "index_mcp_link_part_2.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\指节3-模型.SLDPRT",
+    "source_mesh": "meshes/part_9638ec86210b1a3c.3dxml",
+    "world": [
+      [
+        0.9848077530122102,
+        -0.17364817766691787,
+        -1.1102230246251565e-16,
+        0.13604470831588036
+      ],
+      [
+        -2.220446049250313e-16,
+        -1.9113536800936302e-15,
+        1.0,
+        0.0029010382084400065
+      ],
+      [
+        -0.17364817766691787,
+        -0.9848077530122102,
+        -1.915134717478395e-15,
+        0.003305843111515114
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 13338
+  },
+  {
+    "cad_name": "食指电机外骨骼-1/食指联动机构-1/第三指节从动连杆-1",
+    "link": "index_dip_connecting_rod_2",
+    "mesh": "index_dip_connecting_rod_2.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第三指节从动连杆.SLDPRT",
+    "source_mesh": "meshes/part_3d98e4521b4c01e7.3dxml",
+    "world": [
+      [
+        -0.04901133785557238,
+        -0.9987982222459184,
+        -9.252507609212849e-16,
+        0.14673208741478136
+      ],
+      [
+        -1.1102230246251565e-15,
+        -1.0029767533036142e-15,
+        1.0000000000000002,
+        0.024000000000000014
+      ],
+      [
+        -0.9987982222459185,
+        0.04901133785557237,
+        -8.112067006644092e-16,
+        0.024217784533673528
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 1024
+  },
+  {
+    "cad_name": "食指电机外骨骼-1/食指联动机构-1/第三指节联动连杆-1",
+    "link": "index_dip_connecting_rod_1",
+    "mesh": "index_dip_connecting_rod_1.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第三指节联动连杆.SLDPRT",
+    "source_mesh": "meshes/part_80a2a3634697b9ab.3dxml",
+    "world": [
+      [
+        -0.9941028922318034,
+        0.10844095008973063,
+        -1.1102230246251565e-15,
+        0.14211096928584466
+      ],
+      [
+        -8.881784197001252e-16,
+        1.0866054143164954e-15,
+        0.9999999999999999,
+        0.02399999999999998
+      ],
+      [
+        0.10844095008973059,
+        0.9941028922318037,
+        -9.298117831235686e-16,
+        0.026182103128384974
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 1314
+  },
+  {
+    "cad_name": "食指电机外骨骼-1/食指联动机构-1/第二三指节主动连杆-1",
+    "link": "index_pip_dip_drive_link",
+    "mesh": "index_pip_dip_drive_link.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第二三指节主动连杆.SLDPRT",
+    "source_mesh": "meshes/part_ce6168037b98e9f3.3dxml",
+    "world": [
+      [
+        -0.5047437574940993,
+        0.8632692159869587,
+        3.4650183183561807e-16,
+        0.1228320883627487
+      ],
+      [
+        -1.7763568394002505e-15,
+        -1.1273067375824016e-15,
+        -1.0000000000000002,
+        0.024000000000000007
+      ],
+      [
+        -0.8632692159869584,
+        -0.5047437574940995,
+        2.0524653771242597e-15,
+        0.02575705272385817
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 2494
+  },
+  {
+    "cad_name": "食指电机外骨骼-1/食指联动机构-1/第二指节从动连杆-1",
+    "link": "index_pip_connecting_rod_1",
+    "mesh": "index_pip_connecting_rod_1.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第二指节从动连杆.SLDPRT",
+    "source_mesh": "meshes/part_2a994b48ec412efa.3dxml",
+    "world": [
+      [
+        -0.060977060152656144,
+        0.998139167719181,
+        5.1856784364537226e-17,
+        0.13012000000000035
+      ],
+      [
+        1.7763568394002505e-15,
+        4.265361033514909e-17,
+        0.9999999999999999,
+        0.023999999999999938
+      ],
+      [
+        0.998139167719181,
+        0.06097706015265615,
+        -1.774718378120008e-15,
+        0.005700000000000517
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 1690
+  },
+  {
+    "cad_name": "食指电机外骨骼-1/食指联动机构-1/第二指节联动连杆-1",
+    "link": "index_pip_connecting_rod_2",
+    "mesh": "index_pip_connecting_rod_2.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\第二指节联动连杆.SLDPRT",
+    "source_mesh": "meshes/part_a0f74dbccda2bd50.3dxml",
+    "world": [
+      [
+        0.7460804041932801,
+        0.6658558631406587,
+        -1.1102230246251565e-16,
+        0.14017520560328559
+      ],
+      [
+        1.3322676295501878e-15,
+        -1.4166351328370185e-15,
+        0.9999999999999999,
+        0.023999999999999997
+      ],
+      [
+        0.6658558631406588,
+        -0.74608040419328,
+        -1.9984014443252818e-15,
+        0.020397214769974612
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 1002
+  },
+  {
+    "cad_name": "食指电机外骨骼-1/食指联动机构-1/联动机构-外骨骼第一指关节-1",
+    "link": "index_mcp_link",
+    "mesh": "index_mcp_link.stl",
+    "configuration": "食指",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\联动机构-外骨骼第一指关节.SLDPRT",
+    "source_mesh": "meshes/part_b843848ebd76602a.3dxml",
+    "world": [
+      [
+        -1.0,
+        0.0,
+        1.4158259295113564e-14,
+        0.08700000000000056
+      ],
+      [
+        -1.1843873766826538e-47,
+        1.0,
+        -1.8289522594886898e-15,
+        0.023999999999999976
+      ],
+      [
+        -1.4158259295113564e-14,
+        -1.8289522594886898e-15,
+        -1.0,
+        -0.009500000000000092
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 3538
+  },
+  {
+    "cad_name": "食指电机外骨骼-1/食指联动机构-1/联动机构-外骨骼第三指关节-1",
+    "link": "index_dip_link",
+    "mesh": "index_dip_link.stl",
+    "configuration": "食指",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\联动机构-外骨骼第三指关节.SLDPRT",
+    "source_mesh": "meshes/part_2d9c36ea53ff34b9.3dxml",
+    "world": [
+      [
+        1.0,
+        0.0,
+        1.4158245742586408e-14,
+        0.14000000000000057
+      ],
+      [
+        1.1843862429668662e-47,
+        -1.0,
+        -1.828965812015846e-15,
+        0.023999999999999952
+      ],
+      [
+        1.4158245742586408e-14,
+        1.828965812015846e-15,
+        -1.0,
+        -0.009499999999999346
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 6854
+  },
+  {
+    "cad_name": "食指电机外骨骼-1/食指联动机构-1/联动机构-外骨骼第二指关节-1",
+    "link": "index_pip_link",
+    "mesh": "index_pip_link.stl",
+    "configuration": "食指",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\联动机构-外骨骼第二指关节.SLDPRT",
+    "source_mesh": "meshes/part_e91c9d5f24e5a4a0.3dxml",
+    "world": [
+      [
+        -1.0,
+        0.0,
+        1.4158259295113564e-14,
+        0.12150000000000058
+      ],
+      [
+        -1.1843873766826538e-47,
+        1.0,
+        -1.8289522594886898e-15,
+        0.02399999999999998
+      ],
+      [
+        -1.4158259295113564e-14,
+        -1.8289522594886898e-15,
+        -1.0,
+        -0.00949999999999961
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 4166
+  },
+  {
+    "cad_name": "手背顶板-1",
+    "link": "base_link",
+    "mesh": "base_link_part_8.stl",
+    "configuration": "默认",
+    "source_part": "C:\\Users\\current robotics\\Documents\\Codex\\2026-12-02\\hand_motor_16dof_shell\\work\\shell_cad_snapshot\\手背顶板.SLDPRT",
+    "source_mesh": "meshes/part_14f3123860942ac8.3dxml",
+    "world": [
+      [
+        0.0,
+        0.0,
+        -1.0,
+        0.008999999999999998
+      ],
+      [
+        -1.0,
+        8.36534599342605e-34,
+        0.0,
+        -0.01617
+      ],
+      [
+        -8.365345993426268e-34,
+        1.0,
+        0.0,
+        0.041999999999999996
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "triangles": 4776
+  }
+]

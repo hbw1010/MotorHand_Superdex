@@ -1,0 +1,8 @@
+{
+  "modulesParse": 22,
+  "assetBytesMatch": 119,
+  "externalScriptOrStyle": false,
+  "modelEmbedded": true,
+  "browserUIValidated": false,
+  "browserLimitation": "Browser tool rejects file://; local server start was auto-review blocked. User must open the offline HTML."
+}
