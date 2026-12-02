@@ -176,10 +176,10 @@ function showTaskTabs(state) {
 
 function showHandModelTabs(state) {
   if (!handModelTabs) return;
-  const current = state.hand_model || '12dof';
-  const rawModels = Array.isArray(state.available_hand_models) ? state.available_hand_models : ['12dof', '16dof'];
+  const current = state.hand_model || '16dof';
+  const rawModels = Array.isArray(state.available_hand_models) ? state.available_hand_models : ['16dof'];
   const models = rawModels.map(item => (typeof item === 'string' ? item : item?.id)).filter(Boolean);
-  handModelTabs.hidden = models.length < 2;
+  handModelTabs.hidden = handModelButtons.length === 0;
   if (!loadedHandModel && current) loadedHandModel = current;
   if (switchingToHandModel && current === switchingToHandModel) {
     window.location.replace(`${window.location.pathname}?m=${current}&t=${Date.now()}`);

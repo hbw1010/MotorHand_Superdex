@@ -43,6 +43,10 @@ output{min-width:38px;color:var(--cyan);font-size:14px;font-variant-numeric:tabu
 .pane-hud-pill.right{border-color:rgba(244,202,137,.45);color:#fae0b2}
 .sharpa-3d-overlay button{pointer-events:auto;padding:5px 11px;font-size:13px;flex-shrink:0}
 .split-sync-tip{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);background:rgba(13,23,35,.78);padding:3px 10px;border-radius:999px;font-size:12px;color:var(--soft);border:1px solid rgba(52,74,93,.75);pointer-events:none;z-index:3;white-space:nowrap}
+.wuji-pad-toggle{position:absolute;right:12px;bottom:10px;z-index:4;padding:5px 11px;font-size:13px;font-weight:600;border-radius:8px;background:rgba(13,23,35,.86);color:#dfe9f2;border:1px solid rgba(58,86,108,.9);backdrop-filter:blur(4px);transition:background .15s ease,border-color .15s ease,color .15s ease}
+.wuji-pad-toggle:hover{background:#20384b;color:var(--bright)}
+.wuji-pad-toggle[aria-pressed="true"]{background:rgba(244,202,137,.18);color:#fae0b2;border-color:rgba(244,202,137,.65)}
+.wuji-pad-toggle[hidden]{display:none}
 
 /* 2. 极简两行主控条 */
 .control-card{border:1px solid var(--border);border-radius:12px;background:var(--panel);padding:12px 16px;display:flex;flex-direction:column;gap:10px}
@@ -96,10 +100,6 @@ tbody tr:hover{background:#1b3040}
       <button type="button" class="task-tab" data-task="tabletop" aria-pressed="false">VR 桌面多物体</button>
       <button type="button" class="task-tab" data-task="sharpa_real" aria-pressed="true">真机力反馈</button>
     </nav>
-    <nav id="hand-model-tabs" class="model-tabs" aria-label="手部自由度型号切换">
-      <button type="button" class="model-tab" data-hand-model="12dof" aria-pressed="true">12-DOF (VE40)</button>
-      <button type="button" class="model-tab" data-hand-model="16dof" aria-pressed="false">16-DOF</button>
-    </nav>
     <button type="button" id="global-servo-home" class="global-home-btn" title="在 2 秒内以柔顺限流模式将真机手套平滑伺服回到标定零位并自动卸力">手动伺服回零 (2s)</button>
     <span id="task-switch-status" role="status"></span>
   </div>
@@ -120,6 +120,7 @@ tbody tr:hover{background:#1b3040}
       </div>
     </div>
     <div class="split-sync-tip">左右双窗同步视角 · 拖拽旋转 · 滚轮缩放 · 右键平移</div>
+    <button type="button" id="wuji-pad-toggle" class="wuji-pad-toggle" aria-pressed="true" title="切换是否显示 WujiHand2 掌心与指腹软垫">软垫：开</button>
   </div>
 
   <!-- 2. 极简两行主控条 -->
@@ -128,8 +129,8 @@ tbody tr:hover{background:#1b3040}
     <div class="control-row">
       <div class="control-group">
         <nav id="robot-tabs" class="robot-tabs" aria-label="灵巧手切换">
-          <button type="button" class="robot-tab" data-robot="sharpa" aria-pressed="true">Sharpa WaveSE</button>
-          <button type="button" class="robot-tab" data-robot="wuji" aria-pressed="false">WujiHand2</button>
+          <button type="button" class="robot-tab" data-robot="wuji" aria-pressed="true">WujiHand2</button>
+          <button type="button" class="robot-tab" data-robot="sharpa" aria-pressed="false">Sharpa WaveSE</button>
         </nav>
         <button type="button" id="sharpa-discover" class="sharpa-btn-secondary">自动识别</button>
         <span id="sharpa-detected-badge" class="detected-pill">未扫描</span>
@@ -171,16 +172,16 @@ tbody tr:hover{background:#1b3040}
     <div class="drawer-body">
       <div class="sharpa-grid">
         <div>
-          <h2 id="sharpa-joints-heading" style="margin:0 0 8px">Sharpa WaveSE 22 轴实时姿态与受力反馈</h2>
+          <h2 id="sharpa-joints-heading" style="margin:0 0 8px">WujiHand2 20 轴实时姿态与受力反馈</h2>
           <div class="g4-table">
             <table>
-              <thead><tr><th>#</th><th id="sharpa-joints-col-name">关节</th><th>实测 rad</th><th>目标 rad</th><th id="sharpa-joints-col-load">负载力矩 N·m</th><th>受阻</th></tr></thead>
+              <thead><tr><th>#</th><th id="sharpa-joints-col-name">WujiHand2 关节</th><th>实测 rad</th><th>目标 rad</th><th id="sharpa-joints-col-load">负载电流 A</th><th>受阻</th></tr></thead>
               <tbody id="sharpa-joints-body"></tbody>
             </table>
           </div>
         </div>
         <div>
-          <h2 id="sharpa-glove-heading" style="margin:0 0 8px">MotorHand 手套位置阻抗力反馈</h2>
+          <h2 id="sharpa-glove-heading" style="margin:0 0 8px">MotorHand 16 轴位置阻抗力反馈</h2>
           <div class="g4-table">
             <table>
               <thead><tr><th>轴</th><th>实测角 rad</th><th>目标角 rad</th><th>Kp</th><th>Kd</th><th>估算力矩 N·m</th></tr></thead>

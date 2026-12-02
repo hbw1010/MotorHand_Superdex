@@ -71,7 +71,7 @@ let sharpaBusy = false;
 let switchingToTask = null;
 let loadedHandModel = null;
 let switchingToHandModel = null;
-let currentRobot = 'sharpa';
+let currentRobot = 'wuji';
 let dataTarget = (() => {
   try {
     return localStorage.getItem('superdex_data_target') === 'real' ? 'real' : 'sim';
@@ -81,7 +81,7 @@ let dataTarget = (() => {
 })();
 let selectedSerial = '';
 let selectedHand = 'right';
-let selectedFirmware = '3.0.10';
+let selectedFirmware = '';
 let lastRenderedRobot = null;
 let lastState = null;
 let knownRecKey = '';
@@ -442,7 +442,7 @@ async function poll() {
       window.location.replace(`${window.location.pathname}?t=${Date.now()}`);
       return;
     }
-    const curModel = data.hand_model || data.sharpa?.hand_model || '12dof';
+    const curModel = data.hand_model || data.sharpa?.hand_model || '16dof';
     if (!loadedHandModel) loadedHandModel = curModel;
     if (switchingToHandModel && curModel === switchingToHandModel) {
       window.location.replace(`${window.location.pathname}?m=${curModel}&t=${Date.now()}`);

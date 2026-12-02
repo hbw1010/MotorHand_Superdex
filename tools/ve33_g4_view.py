@@ -1369,8 +1369,8 @@ def main():
     startup = parser.add_mutually_exclusive_group()
     startup.add_argument("--feedback", action="store_true", help="默认请求启用真机力反馈")
     startup.add_argument("--preview", action="store_true", help="启动时仅预览，通过网页可启用反馈")
-    parser.add_argument("--hand-model", choices=("12dof", "16dof"), default="12dof",
-                        help="初始手部型号（12dof / 16dof，网页可随时并列切换）")
+    parser.add_argument("--hand-model", choices=("12dof", "16dof"), default="16dof",
+                        help="初始手部型号（默认 16dof，WebUI 仅保留 16-DOF）")
     parser.add_argument("--mapping", type=Path, help="右手轴标定文件（默认按手部型号自动选择）")
     parser.add_argument("--zero", action="store_true", help="将当前静止参考姿态存为零位并退出")
     parser.add_argument("--zero-file", type=Path, default=None, help="软件标零文件（默认按手部型号独立存放）")

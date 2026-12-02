@@ -246,7 +246,7 @@ class Hand16AllPipelinesTest(unittest.TestCase):
             )
             self.assertEqual(sc_vr["hand_model"], "16dof")
 
-            # 4) 切换到 Sharpa 遥操作链路（继承 16-DOF，启动 sim 并验证 J13–J16 驱动 Sharpa MCP_AA）
+            # 4) 切换到真机力反馈链路（继承 16-DOF，默认 WujiHand2，随后切到 Sharpa 验证 J13–J16 驱动 MCP_AA）
             _post_json(port, "/api/v1/control", {"action": "switch_task", "task": "sharpa_real"})
             st_sh = _wait_for(
                 lambda: (
@@ -256,10 +256,24 @@ class Hand16AllPipelinesTest(unittest.TestCase):
                 timeout=25.0,
             )
             self.assertEqual(st_sh["dof"], 16)
+            self.assertEqual(st_sh["sharpa"]["robot"], "wuji")
+            wuji_scene = _wait_for(
+                lambda: (
+                    s if (s := _get_json(port, "/api/v1/sharpa-scene")).get("ready")
+                    and s.get("glove_model") == "16dof"
+                    and s.get("robot") == "wuji" else None
+                ),
+                timeout=20.0,
+            )
+            self.assertEqual(len([k for k in wuji_scene["bodies"] if k.startswith("glove_")]), 81)
+            self.assertGreaterEqual(len([k for k in wuji_scene["bodies"] if k.startswith("wuji_")]), 20)
+
+            _post_json(port, "/api/v1/sharpa", {"action": "set_robot", "robot": "sharpa"})
             sh_scene = _wait_for(
                 lambda: (
                     s if (s := _get_json(port, "/api/v1/sharpa-scene")).get("ready")
-                    and s.get("glove_model") == "16dof" else None
+                    and s.get("glove_model") == "16dof"
+                    and s.get("robot") == "sharpa" else None
                 ),
                 timeout=20.0,
             )
@@ -271,6 +285,7 @@ class Hand16AllPipelinesTest(unittest.TestCase):
             # 启动 16-DOF Sharpa 离线仿真
             _post_json(port, "/api/v1/sharpa", {
                 "action": "start",
+                "robot": "sharpa",
                 "mode": "sim",
                 "hand": "right",
                 "hardness": 0.3,

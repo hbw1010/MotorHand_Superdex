@@ -229,6 +229,7 @@ class SharpaSceneBridge:
 def load_web_config() -> dict:
     """读取独立的 Sharpa Web 默认配置（sharpa_teleop/config/web_config.json）。"""
     defaults = {
+        "default_robot": "wuji",
         "default_mode": "force-contact",
         "default_hand": "right",
         "approved_firmware": "3.0.10",
@@ -1126,9 +1127,11 @@ class SharpaManager:
 def run_sharpa_web_host(port: int, web_control, glove_port: str | None,
                         zero_path: Path | None, stop_event) -> None:
     """在切换到 sharpa_real 标签时承载同一端口的 Web 控制台与 Sharpa 独立控制进程。"""
-    initial_model = web_control.current_hand_model() if hasattr(web_control, "current_hand_model") else "12dof"
-    manager = SharpaManager(glove_port=glove_port, zero_path=zero_path, hand_model=initial_model)
-    scene_bridge = SharpaSceneBridge(hand=load_web_config().get("default_hand", "right"), glove_model=initial_model)
+    web_cfg = load_web_config()
+    initial_model = web_control.current_hand_model() if hasattr(web_control, "current_hand_model") else "16dof"
+    default_robot = normalize_robot(web_cfg.get("default_robot", "wuji"))
+    manager = SharpaManager(glove_port=glove_port, zero_path=zero_path, hand_model=initial_model, robot=default_robot)
+    scene_bridge = SharpaSceneBridge(hand=web_cfg.get("default_hand", "right"), glove_model=initial_model, robot=default_robot)
     manager.attach_scene_bridge(scene_bridge)
     tools_dir = Path(__file__).resolve().parent
 

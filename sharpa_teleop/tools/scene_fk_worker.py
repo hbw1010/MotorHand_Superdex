@@ -169,126 +169,104 @@ def _compute_crease_normals(
     )
 
 
-def _load_glb_primitives(path: Path, *, rx90: bool = True, mirror_x: bool = False) -> list[tuple[np.ndarray, np.ndarray, np.ndarray, tuple[float, float, float, float, float, float]]]:
-    """读取单部件 GLB 网格、顶点法线与官方 PBR 材质参数，并可选从 glTF Y-up 转至 MJCF Z-up。"""
-    raw = path.read_bytes()
-    if len(raw) < 28 or raw[:4] != b"glTF":
-        return []
-    jlen = struct.unpack_from("<I", raw, 12)[0]
-    g = json.loads(raw[20:20 + jlen].decode("utf-8"))
-    boff = 20 + jlen + 8
-    accessors = g.get("accessors", [])
-    bvs = g.get("bufferViews", [])
-    mats = g.get("materials", [])
-    comp_dtype = {5120: "<i1", 5121: "<u1", 5122: "<i2", 5123: "<u2", 5125: "<u4", 5126: "<f4"}
-    type_cnt = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
+def _cylinder_mesh(
+    radius: float,
+    half_length: float,
+    gpos: np.ndarray,
+    R: np.ndarray,
+    segments: int = 28,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """生成 MuJoCo mjGEOM_CYLINDER 的封闭三角网格（带分离侧壁/端盖法线）并变换到 body 坐标系。"""
+    ang = np.linspace(0.0, 2.0 * math.pi, segments, endpoint=False, dtype=np.float64)
+    ca = np.cos(ang)
+    sa = np.sin(ang)
 
-    def read_acc(idx: int) -> np.ndarray:
-        acc = accessors[idx]
-        bv = bvs[acc["bufferView"]]
-        stride = bv.get("byteStride", 0)
-        off = boff + bv.get("byteOffset", 0) + acc.get("byteOffset", 0)
-        dt = np.dtype(comp_dtype[acc["componentType"]])
-        nc = type_cnt[acc["type"]]
-        cnt = int(acc["count"])
-        if stride and stride != dt.itemsize * nc:
-            out = np.empty((cnt, nc), dtype=dt)
-            for i in range(cnt):
-                out[i] = np.frombuffer(raw, dtype=dt, count=nc, offset=off + i * stride)
-            return out if nc > 1 else out.reshape(-1)
-        arr = np.frombuffer(raw, dtype=dt, count=cnt * nc, offset=off)
-        return arr.reshape(cnt, nc).copy() if nc > 1 else arr.copy()
+    # 侧壁顶点（平滑径向法线）
+    side_bot = np.column_stack([radius * ca, radius * sa, np.full(segments, -half_length)])
+    side_top = np.column_stack([radius * ca, radius * sa, np.full(segments, half_length)])
+    side_n = np.column_stack([ca, sa, np.zeros(segments)])
 
-    out = []
-    for mesh in g.get("meshes", []):
-        for prim in mesh.get("primitives", []):
-            attrs = prim.get("attributes", {})
-            if "POSITION" not in attrs:
-                continue
-            verts = read_acc(attrs["POSITION"]).astype(np.float32)
-            if "indices" in prim:
-                faces = read_acc(prim["indices"]).astype(np.uint32).reshape(-1, 3)
-            else:
-                faces = np.arange(verts.shape[0], dtype=np.uint32).reshape(-1, 3)
-            if "NORMAL" in attrs:
-                norms = read_acc(attrs["NORMAL"]).astype(np.float32)
-            else:
-                norms = _compute_vertex_normals(verts, faces)
-            if rx90:
-                verts = np.ascontiguousarray(np.column_stack([verts[:, 0], -verts[:, 2], verts[:, 1]]), dtype=np.float32)
-                norms = np.ascontiguousarray(np.column_stack([norms[:, 0], -norms[:, 2], norms[:, 1]]), dtype=np.float32)
-            if mirror_x:
-                verts[:, 0] = -verts[:, 0]
-                norms[:, 0] = -norms[:, 0]
-                faces = np.ascontiguousarray(faces[:, [0, 2, 1]], dtype=np.uint32)
-            pbr = {}
-            if "material" in prim and 0 <= prim["material"] < len(mats):
-                pbr = mats[prim["material"]].get("pbrMetallicRoughness", {})
-            base = pbr.get("baseColorFactor", [0.72, 0.74, 0.78, 1.0])
-            r, gg, b, a = [float(x) for x in (list(base) + [1.0, 1.0, 1.0, 1.0])[:4]]
-            # 适当提亮纯黑橡胶与纯黑外壳在暗色舞台下的可读轮廓
-            if r < 0.03 and gg < 0.03 and b < 0.03:
-                r, gg, b = 0.08, 0.095, 0.115
-            elif r < 0.08 and gg < 0.08 and b < 0.08:
-                r, gg, b = 0.12, 0.14, 0.17
-            metal = float(pbr.get("metallicFactor", 0.5))
-            rough = float(pbr.get("roughnessFactor", 0.4))
-            out.append((verts, norms, faces, (r, gg, b, a, metal, rough)))
-    return out
+    # 上下端盖（独立顶点，避免法线越过 90° 棱边）
+    top_center = np.array([[0.0, 0.0, half_length]], dtype=np.float64)
+    bot_center = np.array([[0.0, 0.0, -half_length]], dtype=np.float64)
+    top_n = np.tile(np.array([[0.0, 0.0, 1.0]], dtype=np.float64), (segments + 1, 1))
+    bot_n = np.tile(np.array([[0.0, 0.0, -1.0]], dtype=np.float64), (segments + 1, 1))
+
+    verts = np.vstack([side_bot, side_top, top_center, side_top, bot_center, side_bot])
+    norms = np.vstack([side_n, side_n, top_n, bot_n])
+
+    faces = []
+    # 侧壁
+    for i in range(segments):
+        j = (i + 1) % segments
+        faces.append((i, j, segments + j))
+        faces.append((i, segments + j, segments + i))
+    # 顶盖 (+Z)
+    tc = 2 * segments
+    tr = tc + 1
+    for i in range(segments):
+        j = (i + 1) % segments
+        faces.append((tc, tr + i, tr + j))
+    # 底盖 (-Z)
+    bc = tr + segments
+    br = bc + 1
+    for i in range(segments):
+        j = (i + 1) % segments
+        faces.append((bc, br + j, br + i))
+
+    verts_body = np.ascontiguousarray(verts @ R.T + gpos, dtype=np.float32)
+    norms_body = np.ascontiguousarray(norms @ R.T, dtype=np.float32)
+    faces_arr = np.asarray(faces, dtype=np.uint32)
+    return verts_body, norms_body, faces_arr
 
 
-_WUJI_RENDER_FILES: dict[str, tuple[str, ...]] = {
-    "wrist": ("wrist_render.glb",),
-    "thumb_proximal": ("thumb_proximal_render.glb",),
-    "thumb_proximal_abd": ("thumb_proximal_abd_render.glb",),
-    "thumb_middle": ("thumb_middle_render.glb",),
-    "thumb_distal": ("thumb_distal_render.glb", "thumb_nail_render.glb", "thumb_pad_render.glb"),
-    "index_finger_proximal": ("index_finger_proximal_render.glb",),
-    "index_finger_proximal_abd": ("index_finger_proximal_abd_render.glb",),
-    "index_finger_middle": ("index_finger_middle_render.glb",),
-    "index_finger_distal": ("index_finger_distal_render.glb", "index_finger_nail_render.glb", "index_finger_pad_render.glb"),
-    "middle_finger_proximal": ("index_finger_proximal_render.glb",),
-    "middle_finger_proximal_abd": ("index_finger_proximal_abd_render.glb",),
-    "middle_finger_middle": ("index_finger_middle_render.glb",),
-    "middle_finger_distal": ("index_finger_distal_render.glb", "index_finger_nail_render.glb", "index_finger_pad_render.glb"),
-    "ring_finger_proximal": ("index_finger_proximal_render.glb",),
-    "ring_finger_proximal_abd": ("index_finger_proximal_abd_render.glb",),
-    "ring_finger_middle": ("index_finger_middle_render.glb",),
-    "ring_finger_distal": ("index_finger_distal_render.glb", "index_finger_nail_render.glb", "index_finger_pad_render.glb"),
-    "pinky_proximal": ("index_finger_proximal_render.glb",),
-    "pinky_proximal_abd": ("pinky_proximal_abd_render.glb",),
-    "pinky_middle": ("pinky_middle_render.glb",),
-    "pinky_distal": ("index_finger_distal_render.glb", "index_finger_nail_render.glb", "index_finger_pad_render.glb"),
-}
-
-
-def _style_material(rgba: tuple[float, float, float, float], bname: str, gname: str) -> tuple[float, float, float, float, float, float]:
-    """按灵巧手部件类别补全 PBR 配色与金属/粗糙度（Sharpa WaveSE 与 WujiHand2 STL 降级回退）。"""
+def _style_material(
+    rgba: tuple[float, float, float, float],
+    bname: str,
+    gname: str,
+    matname: str = "",
+) -> tuple[float, float, float, float, float, float]:
+    """按灵巧手部件类别与官方材质名补全 PBR 配色与金属/粗糙度（Sharpa WaveSE 与 WujiHand 2.2）。"""
     r, g, b, a = [float(x) for x in rgba]
     low = f"{bname} {gname}".lower()
+    mlow = matname.lower()
     if bname.startswith("sharpa_"):
         if "elastomer" in low or "pad" in low:
-            # 触觉硅胶指腹：深海青灰哑光硅胶（受力时高光显眼）
-            return (0.16, 0.58, 0.68, 1.0, 0.06, 0.72)
+            # WaveSE 触觉硅胶指腹：哑光深炭灰弹性体硅胶（告别原 URDF 调试绿与青蓝偏色）
+            return (0.16, 0.17, 0.19, 1.0, 0.02, 0.88)
         if "_vl" in low:
-            # 关节连杆/铰链座：深枪灰阳极铝，凸显 22-DOF 关节层次
-            return (0.20, 0.25, 0.31, 1.0, 0.78, 0.30)
-        if "c_mc" in low:
-            # 掌心主壳：磨砂珍珠银白
-            return (0.87, 0.90, 0.94, 1.0, 0.38, 0.34)
-        # 指节外壳：亮钛银铝
-        return (0.82, 0.86, 0.91, 1.0, 0.50, 0.30)
+            # 22-DOF 关节铰链座：深钛灰阳极金属，与哑光黑外壳形成清晰机械层次
+            return (0.18, 0.20, 0.23, 1.0, 0.85, 0.30)
+        if "c_mc" in low or "_mc" in low:
+            # WaveSE 掌心与掌骨主壳：曜石哑光黑（带柔和倒角微反光，暗背景仍清晰可读）
+            return (0.055, 0.060, 0.068, 1.0, 0.18, 0.62)
+        # WaveSE 指节外壳（PP / MP / DP）：哑光炭黑工程外壳
+        return (0.072, 0.078, 0.088, 1.0, 0.22, 0.54)
     if bname.startswith("wuji_"):
-        if "wrist" in low:
-            return (0.18, 0.21, 0.25, 1.0, 0.65, 0.42)
-        if "distal" in low:
-            return (0.76, 0.79, 0.83, 1.0, 0.82, 0.28)
-        return (0.72, 0.75, 0.79, 1.0, 0.85, 0.34)
+        if "soft_rubber" in mlow or low.endswith("_cover") or "_cover " in low:
+            # Wuji Hand 2.2 掌心/指腹软垫（线性 RGB）：哑光炭黑硅胶弹性体，贴合真实软垫质感且缝隙轮廓清晰
+            return (0.024, 0.026, 0.030, 1.0, 0.0, 0.88)
+        if "visual_black_shell" in mlow or "visual_cylinder" in low:
+            # Wuji Hand 2.2 指节软垫黑色固定套环（线性 RGB）：哑光曜石黑包裹壳
+            return (0.014, 0.016, 0.019, 1.0, 0.08, 0.68)
+        if "sensor_pad" in mlow or "sensor_frame" in low:
+            # Wuji Hand 2.2 指尖触觉传感垫（线性 RGB）：缎面黑硅胶触觉指尖
+            return (0.020, 0.022, 0.026, 1.0, 0.04, 0.62)
+        if "matte_black" in mlow or "wrist" in low or "mount" in low:
+            # Wuji Hand 2.2 腕部法兰与掌体主壳（线性 RGB）：哑光黑阳极铝合金主壳
+            return (0.016, 0.018, 0.022, 1.0, 0.25, 0.48)
+        # Wuji Hand 2.2 金属指节（metal_silver）：拉丝银灰铝合金
+        return (0.74, 0.77, 0.81, 1.0, 0.88, 0.26)
     return (r, g, b, a, 0.45, 0.40)
 
 
-def _write_glb(out_path: Path, body_primitives: list[tuple[str, list[tuple[np.ndarray, np.ndarray, np.ndarray, tuple[float, float, float, float, float, float]]]]]) -> None:
-    """将按 body 分组的网格原语（含平滑法线与 PBR 材质）写出为二进制 glTF 2.0 (.glb)。"""
+def _write_glb(
+    out_path: Path,
+    body_primitives: list[tuple[str, list[tuple[np.ndarray, np.ndarray, np.ndarray, tuple[float, float, float, float, float, float]]]]],
+    *,
+    child_primitives: dict[str, list[tuple[str, list[tuple[np.ndarray, np.ndarray, np.ndarray, tuple[float, float, float, float, float, float]]]]]] | None = None,
+) -> None:
+    """将按 body 分组的网格原语（含平滑法线、PBR 材质与可选子节点）写出为二进制 glTF 2.0 (.glb)。"""
     bin_chunks = bytearray()
     buffer_views = []
     accessors = []
@@ -296,6 +274,7 @@ def _write_glb(out_path: Path, body_primitives: list[tuple[str, list[tuple[np.nd
     mat_index: dict[tuple, int] = {}
     meshes = []
     nodes = []
+    root_nodes = []
 
     def append_bytes(data_bytes: bytes, target: int | None = None) -> int:
         while len(bin_chunks) % 4:
@@ -327,7 +306,7 @@ def _write_glb(out_path: Path, body_primitives: list[tuple[str, list[tuple[np.nd
             materials.append(mat)
         return mat_index[key]
 
-    for bname, prim_specs in body_primitives:
+    def build_primitives(prim_specs):
         primitives = []
         for verts_body, norms_body, faces, mat_spec in prim_specs:
             if verts_body.shape[0] == 0 or faces.shape[0] == 0:
@@ -366,11 +345,31 @@ def _write_glb(out_path: Path, body_primitives: list[tuple[str, list[tuple[np.nd
                 "indices": idx_acc,
                 "material": get_material(mat_spec),
             })
+        return primitives
+
+    for bname, prim_specs in body_primitives:
+        primitives = build_primitives(prim_specs)
         if not primitives:
             continue
         mesh_idx = len(meshes)
         meshes.append({"name": bname, "primitives": primitives})
-        nodes.append({"name": f"body__{bname}", "mesh": mesh_idx})
+        parent_idx = len(nodes)
+        parent_node: dict = {"name": f"body__{bname}", "mesh": mesh_idx}
+        nodes.append(parent_node)
+        root_nodes.append(parent_idx)
+
+        child_ids = []
+        for cname, cprims in (child_primitives or {}).get(bname, ()):
+            c_primitives = build_primitives(cprims)
+            if not c_primitives:
+                continue
+            cmesh_idx = len(meshes)
+            meshes.append({"name": cname, "primitives": c_primitives})
+            cnode_idx = len(nodes)
+            nodes.append({"name": cname, "mesh": cmesh_idx})
+            child_ids.append(cnode_idx)
+        if child_ids:
+            parent_node["children"] = child_ids
 
     while len(bin_chunks) % 4:
         bin_chunks.append(0)
@@ -378,7 +377,7 @@ def _write_glb(out_path: Path, body_primitives: list[tuple[str, list[tuple[np.nd
     gltf = {
         "asset": {"version": "2.0", "generator": "superdex-sharpa-fk-worker"},
         "scene": 0,
-        "scenes": [{"nodes": list(range(len(nodes)))}],
+        "scenes": [{"nodes": root_nodes}],
         "nodes": nodes,
         "meshes": meshes,
         "materials": materials,
@@ -408,10 +407,11 @@ def _extract_mujoco_body_primitives(
     hand: str = "right",
     glove_cad_by_stem: dict | None = None,
     glove_has_explicit: bool = True,
-) -> tuple[list[int], list[tuple[str, list]]]:
+) -> tuple[list[int], list[tuple[str, list]], dict[str, list[tuple[str, list]]]]:
     body_geoms: dict[int, list[int]] = {}
     for g in range(model.ngeom):
-        if model.geom_type[g] != mujoco.mjtGeom.mjGEOM_MESH:
+        gtype = int(model.geom_type[g])
+        if gtype not in (int(mujoco.mjtGeom.mjGEOM_MESH), int(mujoco.mjtGeom.mjGEOM_CYLINDER)):
             continue
         if model.geom_group[g] == 3:
             continue
@@ -419,35 +419,47 @@ def _extract_mujoco_body_primitives(
             continue
         bid = int(model.geom_bodyid[g])
         bname = mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_BODY, bid) or f"body_{bid}"
+        if gtype == int(mujoco.mjtGeom.mjGEOM_CYLINDER) and not bname.startswith("wuji_"):
+            continue
         if bname.startswith("wuji_") and model.geom_group[g] == 2:
             # WujiHand2 MJCF 的 group=2 为紫色半透明碰撞凸包，3D 可视化只导出 group=1 精细外观网格
             continue
         body_geoms.setdefault(bid, []).append(g)
 
-    wuji_render_dir = ROOT / "assets/bots/hands/wuji_hand2_beta1" / hand / "render"
     body_ids = sorted(body_geoms.keys())
     out = []
+    child_prims: dict[str, list[tuple[str, list]]] = {}
     for bid in body_ids:
         bname = mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_BODY, bid) or f"body_{bid}"
         prims = []
-        # 优先使用 WujiHand2 官方高精多材质 PBR 渲染资产（含拉丝铝合金、曜石掌壳、不锈钢指甲、哑光黑胶指腹）
-        if bname.startswith("wuji_") and wuji_render_dir.is_dir():
-            suffix = bname[len("wuji_"):]
-            if suffix.startswith(("r_", "l_")):
-                suffix = suffix[2:]
-            glb_names = _WUJI_RENDER_FILES.get(suffix)
-            if glb_names:
-                mirror_x = (hand == "left" and suffix == "wrist")
-                loaded = []
-                for gfn in glb_names:
-                    gp = wuji_render_dir / gfn
-                    if gp.is_file():
-                        loaded.extend(_load_glb_primitives(gp, rx90=True, mirror_x=mirror_x))
-                if loaded:
-                    out.append((bname, loaded))
-                    continue
+        softpad_prims = []
 
         for g in body_geoms[bid]:
+            gtype = int(model.geom_type[g])
+            gpos = np.asarray(model.geom_pos[g], dtype=np.float64)
+            gquat = np.asarray(model.geom_quat[g], dtype=np.float64)
+            rmat = np.empty(9, dtype=np.float64)
+            mujoco.mju_quat2Mat(rmat, gquat)
+            R = rmat.reshape(3, 3)
+
+            gname = mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_GEOM, g) or ""
+            matid = int(model.geom_matid[g])
+            matname = mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_MATERIAL, matid) or "" if matid >= 0 else ""
+            rgba = tuple(float(x) for x in model.geom_rgba[g])
+
+            if gtype == int(mujoco.mjtGeom.mjGEOM_CYLINDER):
+                radius = float(model.geom_size[g][0])
+                half_length = float(model.geom_size[g][1])
+                if radius <= 0.0 or half_length <= 0.0:
+                    continue
+                verts_body, norms_body, faces = _cylinder_mesh(radius, half_length, gpos, R)
+                mat_spec = _style_material(rgba, bname, gname, matname)
+                if bname.startswith("wuji_") and "visual_cylinder" in gname.lower():
+                    softpad_prims.append((verts_body, norms_body, faces, mat_spec))
+                else:
+                    prims.append((verts_body, norms_body, faces, mat_spec))
+                continue
+
             mid = int(model.geom_dataid[g])
             if mid < 0:
                 continue
@@ -459,15 +471,8 @@ def _extract_mujoco_body_primitives(
                 continue
             verts = np.array(model.mesh_vert[v_adr:v_adr + v_num], dtype=np.float64)
             faces = np.array(model.mesh_face[f_adr:f_adr + f_num], dtype=np.uint32)
-            gpos = np.asarray(model.geom_pos[g], dtype=np.float64)
-            gquat = np.asarray(model.geom_quat[g], dtype=np.float64)
-            rmat = np.empty(9, dtype=np.float64)
-            mujoco.mju_quat2Mat(rmat, gquat)
-            R = rmat.reshape(3, 3)
             verts_body = (verts @ R.T + gpos).astype(np.float32)
             verts_body, norms_body, faces = _compute_crease_normals(verts_body, faces, 50.0)
-            gname = mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_GEOM, g) or ""
-            rgba = tuple(float(x) for x in model.geom_rgba[g])
             if bname.startswith("glove_"):
                 mname = mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_MESH, mid) or ""
                 stem = mname[len("glove_"):] if mname.startswith("glove_") else mname
@@ -478,17 +483,20 @@ def _extract_mujoco_body_primitives(
                     has_explicit_motor_parts=glove_has_explicit,
                 )
             else:
-                mat_spec = _style_material(rgba, bname, gname)
+                mat_spec = _style_material(rgba, bname, gname, matname)
             prims.append((verts_body, norms_body, faces, mat_spec))
         if prims:
             out.append((bname, prims))
-    return body_ids, out
+            if softpad_prims:
+                child_prims[bname] = [(f"softpad__{bname}", softpad_prims)]
+    return body_ids, out, child_prims
 
 
 def _load_dexterous_hand_spec(robot: str, hand: str):
     """按灵巧手类型加载 MuJoCo MjSpec，并将其统一旋转平移到与 MotorHand 并排对齐的竖直坐标系。"""
     if robot == "wuji":
-        xml_path = SHARPA_ROOT / "assets/wuji-hand2/body/mjcf" / f"{hand}.xml"
+        cover_xml = SHARPA_ROOT / "assets/wuji-hand2/body/mjcf" / f"{hand}_with_cover.xml"
+        xml_path = cover_xml if cover_xml.is_file() else (SHARPA_ROOT / "assets/wuji-hand2/body/mjcf" / f"{hand}.xml")
         prefix = "wuji_"
         hand_spec = mujoco.MjSpec.from_file(str(xml_path))
         orig = hand_spec.compile()
@@ -615,13 +623,13 @@ class CombinedScene12:
         _, glove_cad_by_stem, glove_has_explicit = load_cad_components(glove_dir)
         self.object_pos = object_pos
         self.object_radius = object_radius
-        self.body_ids, body_prims = _extract_mujoco_body_primitives(
+        self.body_ids, body_prims, child_prims = _extract_mujoco_body_primitives(
             self.model,
             hand=hand,
             glove_cad_by_stem=glove_cad_by_stem,
             glove_has_explicit=glove_has_explicit,
         )
-        _write_glb(glb_out, body_prims)
+        _write_glb(glb_out, body_prims, child_primitives=child_prims)
 
     def bodies(self) -> dict[str, list[float]]:
         return _mujoco_body_poses(self.model, self.data, self.body_ids)
@@ -737,8 +745,8 @@ class CombinedScene16:
 
         self.object_pos = object_pos
         self.object_radius = object_radius
-        self.sharpa_body_ids, sharpa_prims = _extract_mujoco_body_primitives(self.sharpa_model, hand=hand)
-        _write_glb(glb_out, glove_prims + sharpa_prims)
+        self.sharpa_body_ids, sharpa_prims, sharpa_children = _extract_mujoco_body_primitives(self.sharpa_model, hand=hand)
+        _write_glb(glb_out, glove_prims + sharpa_prims, child_primitives=sharpa_children)
 
         # 初始零位 FK
         q0 = pin.neutral(self.pin_model)

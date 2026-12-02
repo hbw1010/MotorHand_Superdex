@@ -1,4 +1,5 @@
 {
+  "default_robot": "wuji",
   "default_mode": "force-contact",
   "default_hand": "right",
   "default_serial": "CC549038CC57",

@@ -7,6 +7,7 @@ const container = document.querySelector("#sharpa-preview");
 const leftLabelEl = document.querySelector("#sharpa-3d-left-label");
 const statusEl = document.querySelector("#sharpa-3d-status");
 const resetBtn = document.querySelector("#sharpa-reset-cam");
+const padToggleBtn = document.querySelector("#wuji-pad-toggle");
 
 function robotDisplayName(robot) {
   return robot === "wuji" ? "WujiHand2 (20-DOF)" : "Sharpa WaveSE (22-DOF)";
@@ -79,14 +80,46 @@ if (container) {
 
   const bodyNodes = new Map();
   const bodyMaterials = new Map();
+  const wujiSoftPadObjects = [];
   let loadedKey = null;
-  let currentGlove = "12dof";
-  let currentRobot = "sharpa";
+  let currentGlove = "16dof";
+  let currentRobot = "wuji";
+  let showWujiPads = true;
+  try {
+    const saved = localStorage.getItem("superdex:wuji-show-pads");
+    if (saved === "0") showWujiPads = false;
+  } catch {
+    // 忽略本地存储不可用
+  }
   let lastSeq = -1;
   let polling = false;
   let needsCentering = false;
   let viewWidth = 640;
   let viewHeight = 360;
+
+  function syncWujiPadUI() {
+    const isWuji = currentRobot === "wuji";
+    if (padToggleBtn) {
+      padToggleBtn.hidden = !isWuji;
+      padToggleBtn.setAttribute("aria-pressed", showWujiPads ? "true" : "false");
+      padToggleBtn.textContent = showWujiPads ? "软垫：开" : "软垫：关";
+    }
+    for (const obj of wujiSoftPadObjects) {
+      obj.visible = showWujiPads;
+    }
+  }
+  syncWujiPadUI();
+  if (padToggleBtn) {
+    padToggleBtn.addEventListener("click", () => {
+      showWujiPads = !showWujiPads;
+      try {
+        localStorage.setItem("superdex:wuji-show-pads", showWujiPads ? "1" : "0");
+      } catch {
+        // 忽略本地存储不可用
+      }
+      syncWujiPadUI();
+    });
+  }
 
   const resize = () => {
     viewWidth = Math.max(240, container.clientWidth);
@@ -171,6 +204,7 @@ if (container) {
     }
     bodyNodes.clear();
     bodyMaterials.clear();
+    wujiSoftPadObjects.length = 0;
 
     const gltf = await new GLTFLoader().loadAsync(
       `/api/v1/sharpa-model.glb?robot=${encodeURIComponent(robot)}&hand=${encodeURIComponent(hand)}&glove_model=${encodeURIComponent(gloveModel)}&v=${Date.now()}`
@@ -179,8 +213,14 @@ if (container) {
       if (obj.name && obj.name.startsWith("body__")) {
         const key = obj.name.slice(6);
         bodyNodes.set(key, obj);
+        if (key.startsWith("wuji_") && key.endsWith("_cover")) {
+          wujiSoftPadObjects.push(obj);
+        }
         const mats = [];
         obj.traverse((child) => {
+          if (key.startsWith("wuji_") && child.name && child.name.startsWith("softpad__")) {
+            wujiSoftPadObjects.push(child);
+          }
           if (child.isMesh && child.material) {
             child.material = child.material.clone();
             mats.push({
@@ -202,6 +242,7 @@ if (container) {
     loadedKey = `${robot}:${hand}:${gloveModel}`;
     currentGlove = gloveModel;
     currentRobot = robot;
+    syncWujiPadUI();
     needsCentering = true;
     if (leftLabelEl) leftLabelEl.textContent = `左：MotorHand ${gloveLabel}`;
     if (statusEl) statusEl.textContent = `右：${robotLabel} · 就绪`;
