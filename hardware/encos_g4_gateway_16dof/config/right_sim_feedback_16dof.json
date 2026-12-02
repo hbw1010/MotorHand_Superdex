@@ -13,6 +13,8 @@
     "rebound_mode": "soften",
     "damping_off_velocity_rad_s": 0.15,
     "damping_on_velocity_rad_s": 0.05,
+    "local_kp_scale": 12.0,
+    "local_kp_max": 20.0,
     "torque_margin": 0.95
   },
   "torque_limit_nm": [15.0, 15.0, 15.0, 15.0, 15.0, 15.0, 15.0, 15.0, 15.0, 15.0, 15.0, 15.0, 15.0, 15.0, 15.0, 15.0],

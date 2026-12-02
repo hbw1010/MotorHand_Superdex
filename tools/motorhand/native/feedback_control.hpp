@@ -64,6 +64,7 @@ public:
 
     const StateType& state() const { return state_; }
     int64_t ttl_ns() const { return ttl_; }
+    double motor_limit() const { return motor_limit_; }
 
     // 可选驱动侧 kHz 本地位置阻抗（Pos/Kp/Kd）：默认 kp_scale=0 保持纯力矩 MIT；
     // 开启后在接触段下发有界本地 kp 与代理表面角，显著提升硬物体接触刚度与防抖效果。
@@ -186,10 +187,10 @@ public:
         for (size_t i = 0; i < Dof; ++i) {
             const double sign_r = std::copysign(1., reaction[i]);
             const double retreat = sign_r * (encoder[i] - source_encoder[i]);
-            // 仍在深度按压物体（限位前编码器角距仿真表面余量充足）时避免单帧微幅让步误砍归零引发锯齿震荡；
+            // 仍在深度按压物体（限位前编码器角距仿真表面余量充足）时避免撞击后的微幅反力回弹误砍归零引发塌力；
             // 退近表面或真张手时立即按 1°–3° 衰减旧帧反力。
             const double remaining_depth = std::max(0., -sign_r * (encoder[i] - sim[i]));
-            const double effective_retreat = retreat - std::max(0., remaining_depth - 0.03);
+            const double effective_retreat = retreat - std::max(0., remaining_depth - 0.015);
             const double t = std::clamp((effective_retreat - retreat_start_) / (retreat_end_ - retreat_start_), 0., 1.);
             state_.frame_weight[i] = reaction[i] == 0. ? 1. : 1. - t * t * (3. - 2. * t);
         }
@@ -222,11 +223,11 @@ public:
                     if (retreat_speed < 0.08) {
                         const double r2 = ratio_[i] * ratio_[i];
                         const double kp_cand = std::clamp(local_kp_scale_ * r2 * state_.frame_weight[i], 0., local_kp_max_);
-                        const double proxy_err = std::clamp(sim[i] - q[i], -0.15, 0.15);
+                        const double proxy_err = std::clamp(sim[i] - encoder[i], -0.15, 0.15);
                         const double spring_tor = kp_cand * (proxy_err / ratio_[i]);
                         if (spring_tor * base_tor >= 0.) {
                             kp_out = kp_cand;
-                            target_out = q[i] + proxy_err;
+                            target_out = encoder[i] + proxy_err;
                             tor_out = std::clamp(base_tor - spring_tor, -motor_limit_, motor_limit_);
                         }
                     }

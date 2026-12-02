@@ -506,7 +506,7 @@ class ContactForceFeedbackLoop(FeedbackLoop):
         retreat = sign_r * movement
         live_encoder = np.asarray(encoder_position) if encoder_position is not None else q
         remaining_depth = np.maximum(0., -sign_r * (live_encoder - sim_position))
-        effective_retreat = retreat - np.maximum(0., remaining_depth - .03)
+        effective_retreat = retreat - np.maximum(0., remaining_depth - .015)
         progress = np.clip((effective_retreat - RETREAT_BLEND_START_RAD) /
                            (RETREAT_BLEND_END_RAD - RETREAT_BLEND_START_RAD), 0., 1.)
         frame_weight = np.where(reaction == 0., 1., 1. - progress**2 * (3. - 2. * progress))
@@ -560,7 +560,8 @@ class ContactForceFeedbackLoop(FeedbackLoop):
         press_speed = np.maximum(0., -sign_r * dq)
         damp_coeff = np.where((MOTOR_DAMPING_NM_S_PER_RAD > 0.) & (press_speed > 0.),
                               max(MOTOR_DAMPING_NM_S_PER_RAD, .90), MOTOR_DAMPING_NM_S_PER_RAD)
-        damped = contact + self.position_torque - blend * damp_coeff * speed
+        damp_speed = np.where(press_speed > 0., np.clip(dq, -4., 4.), speed)
+        damped = contact + self.position_torque - blend * damp_coeff * damp_speed
         damped = damped / (1. + retreat_speed / .55)
         # 速度阻尼抑制真机回弹，接触力仍决定输出方向。
         target = np.where(damped * reaction > 0, np.clip(damped, -limit, limit), 0.) * np.clip(ramp, 0., 1.)
@@ -573,10 +574,10 @@ class ContactForceFeedbackLoop(FeedbackLoop):
         reset = ~loaded | (self.filtered_torque * reaction < 0.)
         self.slew_torque[reset] = self.filtered_torque[reset] = 0.
         unloading = (np.abs(target) < np.abs(self.slew_torque)) & (target * self.slew_torque >= 0.)
-        press_blend = np.clip((press_speed - .08) / .35, 0., 1.)
-        rate = np.where(unloading, 160., 50. + press_blend * (115. - 50.))
+        press_blend = np.clip((press_speed - .08) / .55, 0., 1.)
+        rate = np.where(unloading, 180., 50. + press_blend * (320. - 50.))
         self.slew_torque += np.clip(target - self.slew_torque, -rate * dt, rate * dt)
-        self.filtered_torque += -math.expm1(-2. * math.pi * 15. * dt) * (self.slew_torque - self.filtered_torque)
+        self.filtered_torque += -math.expm1(-2. * math.pi * 30. * dt) * (self.slew_torque - self.filtered_torque)
         self.slew_torque[~loaded] = self.filtered_torque[~loaded] = 0.
         excess_retreat = np.maximum(0., retreat_speed - .6)
         kd_fade = 1. / (1. + excess_retreat / .4)
@@ -585,7 +586,8 @@ class ContactForceFeedbackLoop(FeedbackLoop):
             .28 * np.minimum(1., np.abs(self.filtered_torque) / .8) * frame_weight * kd_fade, 0.)
         # 自由空间动摩擦力补偿（仅非接触轴，脱离接触后 80 ms 平滑渐入避免松手弹回）。
         clamped_ramp = float(np.clip(ramp, 0., 1.))
-        raw_fric = self.friction.torque(dq) * clamped_ramp * self.friction_blend
+        high_speed_taper = 1. / (1. + np.maximum(0., np.abs(dq) - 2.5) / 4.0)
+        raw_fric = self.friction.torque(dq) * clamped_ramp * self.friction_blend * high_speed_taper
         target_fric = np.where(loaded, 0., raw_fric)
         alpha_fric = -math.expm1(-2. * math.pi * 20. * dt)
         self.friction_torque = np.where(loaded, 0.,

@@ -64,7 +64,7 @@ class NativeLoopT {
     bool demo_;
     AxesType base_zero_{}, zero_{}, last_q_{}, last_raw_{};
     std::array<int, Dof> zero_unwrap_steps_{};
-    std::array<bool, Dof> has_last_raw_{}, axis_unwrap_pending_{};
+    std::array<bool, Dof> has_last_raw_{}, axis_unwrap_pending_{}, axis_suspicious_jump_{};
     std::array<int64_t, Dof> axis_offline_since_{};
     bool calibrated_ = false, have_pose_ = false, requires_new_zero_ = false;
     bool pending_stop_home_ = false, servo_homing_ = false;
@@ -118,12 +118,14 @@ class NativeLoopT {
                 zero_.fill(0.);
                 zero_unwrap_steps_.fill(0);
                 axis_unwrap_pending_.fill(false);
+                axis_suspicious_jump_.fill(false);
                 has_last_raw_.fill(false);
                 axis_offline_since_.fill(0);
             } else {
                 zero_ = base_zero_;
                 zero_unwrap_steps_.fill(0);
                 axis_unwrap_pending_.fill(!demo_ && zero_unwrap_period_deg_ > 0.);
+                axis_suspicious_jump_.fill(false);
                 has_last_raw_.fill(false);
                 axis_offline_since_.fill(0);
             }
@@ -260,11 +262,14 @@ class NativeLoopT {
                     if (jump_k != 0 && std::abs(jump) >= 85. && residual <= 35.) {
                         need_unwrap = true;
                         if (control_.state().active) sudden_jump_while_active = true;
+                    } else if (std::abs(jump) >= 35.) {
+                        // 单周期 >= 35°（>3500°/s）属于异常非人手跳变，记录以便后续区间外自愈捕获分步跳圈。
+                        axis_suspicious_jump_[i] = true;
                     }
                 }
-                // 区间外自愈：对于物理行程宽度 <= 105° 的轴（如 J03–J16，与 ±120° 跳圈区间零重叠），
-                // 若读数跑出合法行程 >15° 且平移整数倍 120° 后精准落回合法行程内，无条件自动拉回。
-                if (!need_unwrap && !servo_homing_) {
+                // 区间外自愈：仅在非活跃出力且确实出现过异常跳变（>=35°/拍）时生效，
+                // 防止人手连续用力握拳使 PIP 轴平滑超过 105° 时被误判为 120° 断电跳圈而全手卸力。
+                if (!need_unwrap && !servo_homing_ && !control_.state().active && axis_suspicious_jump_[i]) {
                     const double lo_deg = lo_[i] * (180. / std::numbers::pi);
                     const double hi_deg = hi_[i] * (180. / std::numbers::pi);
                     const double span_deg = hi_deg - lo_deg;
@@ -277,7 +282,6 @@ class NativeLoopT {
                             const double cand_deg = (s.raw[i] - (base_zero_[i] + cand_k * zero_unwrap_period_deg_)) * ratio_[i];
                             if (cand_k != zero_unwrap_steps_[i] && cand_deg >= lo_deg - 12. && cand_deg <= hi_deg + 12.) {
                                 need_unwrap = true;
-                                if (control_.state().active) sudden_jump_while_active = true;
                             }
                         }
                     }
@@ -289,6 +293,7 @@ class NativeLoopT {
                     zero_unwrap_steps_[i] = k;
                     zero_[i] = base_zero_[i] + k * zero_unwrap_period_deg_;
                     axis_unwrap_pending_[i] = false;
+                    axis_suspicious_jump_[i] = false;
                 }
                 last_raw_[i] = s.raw[i];
                 has_last_raw_[i] = true;
@@ -422,12 +427,19 @@ class NativeLoopT {
                 for (int i = 0; i < int(Dof); ++i) {
                     if (disabled_mask_ & (1u << i)) continue;
                     const double kp = st.motor_kp[i];
+                    double tor = st.motor[i];
                     if (kp > 0.) {
-                        batch[i * 5 + 0] = static_cast<float>(zero_[i] + st.motor_target_rad[i] * (180. / std::numbers::pi) / ratio_[i]);
-                        batch[i * 5 + 1] = static_cast<float>(kp);
+                        const double target_deg = zero_[i] + st.motor_target_rad[i] * (180. / std::numbers::pi) / ratio_[i];
+                        // G4 MIT 位置域为 ±5 rad（±286.4°），超域时退回纯前馈力矩避免位置限幅跳变。
+                        if (std::abs(target_deg) <= 280.0) {
+                            batch[i * 5 + 0] = static_cast<float>(target_deg);
+                            batch[i * 5 + 1] = static_cast<float>(kp);
+                        } else {
+                            tor = std::clamp(st.nominal[i] * ratio_[i], -control_.motor_limit(), control_.motor_limit());
+                        }
                     }
                     batch[i * 5 + 2] = static_cast<float>(st.motor_kd[i]);
-                    batch[i * 5 + 4] = static_cast<float>(st.motor[i]);
+                    batch[i * 5 + 4] = static_cast<float>(tor);
                 }
                 const auto allowed = link_.if_permitted(intent_, [&] {
                     const auto& state = control_.state();
@@ -574,6 +586,7 @@ public:
         calibrated_ = !requires_new_zero_ && !zero.empty();
         zero_unwrap_steps_.fill(0);
         has_last_raw_.fill(false);
+        axis_suspicious_jump_.fill(false);
         axis_offline_since_.fill(0);
         if (calibrated_) {
             std::copy(zero.begin(), zero.end(), base_zero_.begin());

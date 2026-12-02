@@ -475,6 +475,17 @@ class G4Gateway16DofPtyTest(unittest.TestCase):
                             self.assertGreaterEqual(len(fake.servo_frames[mid]), 5)
                             self.assertLessEqual(fake.servo_frames[mid][-1][2], 1.25)
 
+                    # 回归验证：人手连续平滑握拳使 PIP 轴（J06/J08）弯到 120° 再松开，绝不应误触发 120° 自愈
+                    for deg in list(range(0, 125, 10)) + list(range(110, -1, -10)):
+                        with fake._lock:
+                            fake.angles_deg[6] = -float(deg)
+                            fake.angles_deg[8] = -float(deg)
+                        time.sleep(0.025)
+                    batch_smooth = loop.samples(0, True)
+                    self.assertTrue(batch_smooth)
+                    self.assertEqual(batch_smooth[-1]["zero_unwrap_steps"][5], 0, "J06 正常深握不应误触发 120° 解卷绕")
+                    self.assertEqual(batch_smooth[-1]["zero_unwrap_steps"][7], 0, "J08 正常深握不应误触发 120° 解卷绕")
+
                     # 验证区间外 ±120° 零漏检自愈：即使分两步各跳 60° 避开单拍 85° 检测，J08/J10 也能自愈
                     with fake._lock:
                         fake.angles_deg[8] -= 60.0

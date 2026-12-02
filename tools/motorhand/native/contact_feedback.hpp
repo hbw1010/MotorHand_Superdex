@@ -88,13 +88,13 @@ public:
                                              const AxesType& frame_weight, double ramp, double dt) {
         AxesType output{}, position{};
         int loaded_count = 0;
-        const double alpha = -std::expm1(-2. * 3.14159265358979323846 * 15. * dt);
+        const double alpha = -std::expm1(-2. * 3.14159265358979323846 * 30. * dt);
         const double alpha_fric = -std::expm1(-2. * 3.14159265358979323846 * 20. * dt);
         constexpr double rebound_vel_scale = 0.55;
         constexpr double press_damping = 0.90;
         constexpr double slew_up_idle = 50.;
-        constexpr double slew_up_press = 115.;
-        constexpr double slew_down_rate = 160.;
+        constexpr double slew_up_press = 320.;
+        constexpr double slew_down_rate = 180.;
         constexpr double max_contact_kd = 0.28;
         constexpr double kd_hold_band = 0.6;
         constexpr double friction_fade_in_s = 0.08;
@@ -113,8 +113,10 @@ public:
                         const double raw_f = friction_gain_ * (
                             friction_coulomb_[i] * std::tanh(moving / friction_v_scale_) +
                             friction_viscous_[i] * moving);
+                        // 慢/常速（<=2.5 rad/s）保持满额轻量顺滑补偿；高速猛抓时平滑减弱顺向助力，减少撞击前发飘感。
+                        const double high_speed_taper = 1. / (1. + std::max(0., abs_v - 2.5) / 4.0);
                         target_fric = std::clamp(raw_f, -friction_max_[i], friction_max_[i]) *
-                            clamped_ramp * friction_blend_[i];
+                            clamped_ramp * friction_blend_[i] * high_speed_taper;
                     }
                 }
                 friction_[i] += alpha_fric * (target_fric - friction_[i]);
@@ -155,7 +157,8 @@ public:
             // 用力顶入反抗输出时增大压入阻尼并加快建力斜率；放松回撤时平滑衰减推力抑制弹回。
             const double damp_coeff = (motor_damping_ > 0. && press_speed > 0.) ?
                 std::max(motor_damping_, press_damping) : motor_damping_;
-            double damped = contact + position[i] - blend * damp_coeff * speed;
+            const double damp_speed = press_speed > 0. ? std::clamp(dq[i], -4., 4.) : speed;
+            double damped = contact + position[i] - blend * damp_coeff * damp_speed;
             if (retreat_speed > 0.) {
                 damped /= (1. + retreat_speed / rebound_vel_scale);
             }
@@ -172,7 +175,7 @@ public:
                 slew_[i] = filtered_[i] = 0.;
             }
             const bool unloading = std::abs(target) < std::abs(slew_[i]) && target * slew_[i] >= 0.;
-            const double press_blend = std::clamp((press_speed - 0.08) / 0.35, 0., 1.);
+            const double press_blend = std::clamp((press_speed - 0.08) / 0.55, 0., 1.);
             const double rate = unloading ? slew_down_rate :
                 (slew_up_idle + press_blend * (slew_up_press - slew_up_idle));
             slew_[i] += std::clamp(target - slew_[i], -rate * dt, rate * dt);

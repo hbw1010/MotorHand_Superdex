@@ -258,7 +258,8 @@ class HandContactDrive:
 
     def set_free_grip(self, enabled):
         # 只切换虚拟电机轴的姿态驱动，腕部和闭链的被动轴使用原增益。
-        gains = (1.5, .012, .13) if enabled else (.6, .005, .2)
+        # 提升自由抓握追踪刚度与力矩上限，避免高速合手时虚拟手指严重滞后于真手编码器。
+        gains = (4.0, .025, .32) if enabled else (.6, .005, .2)
         for i in self.motor_links:
             self.params.joint_tracking[i] = self.sdp.PoseTrackingParams(
                 stiffness=gains[0], damping=gains[1], saturation=gains[2])
