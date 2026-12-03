@@ -228,37 +228,27 @@ class Hand16AllPipelinesTest(unittest.TestCase):
             )
             self.assertTrue(st_spread["demo_axes_active"])
 
-            # 3) 切换到 VR 桌面多物体链路（保持 16-DOF 81 刚体与 16 轴控制，并验证三项可选桌面任务热切换）
+            # 3) 切换到 VR 桌面多物体链路（保持 16-DOF 81 刚体与 16 轴控制，默认加载 6 孔方形形状配对板）
             _post_json(port, "/api/v1/control", {"action": "switch_task", "task": "tabletop"})
             st_vr = _wait_for(
                 lambda: (
                     c if (c := _get_json(port, "/api/v1/control")).get("task") == "tabletop"
                     and c.get("hand_model") == "16dof"
                     and len(c.get("rows", [])) == 16
-                    and len(c.get("tabletop_tasks", [])) == 3 else None
+                    and len(c.get("tabletop_tasks", [])) == 1 else None
                 ),
                 timeout=30.0,
             )
             self.assertEqual(st_vr["dof"], 16)
-            self.assertEqual([t["id"] for t in st_vr["tabletop_tasks"]],
-                             ["cup_pyramid", "shape_box", "pegboard"])
+            self.assertEqual([t["id"] for t in st_vr["tabletop_tasks"]], ["shape_box"])
             sc_vr = _wait_for(
                 lambda: s if len((s := _get_json(port, "/api/v1/scene")).get("right_hand", {})) == 81
                 and s.get("scene_kind") == "tabletop"
-                and (s.get("tabletop_scene") or {}).get("task") == "cup_pyramid" else None,
+                and (s.get("tabletop_scene") or {}).get("task") == "shape_box"
+                and len((s.get("tabletop_scene") or {}).get("parts", [])) == 7 else None,
                 timeout=15.0,
             )
             self.assertEqual(sc_vr["hand_model"], "16dof")
-            for next_tt, min_parts in (("shape_box", 14), ("pegboard", 17)):
-                _post_json(port, "/api/v1/control", {"action": "set_tabletop_task", "task": next_tt})
-                sc_next = _wait_for(
-                    lambda nt=next_tt, mp=min_parts: (
-                        s if ((ts := (s := _get_json(port, "/api/v1/scene")).get("tabletop_scene") or {}).get("task") == nt
-                              and len(ts.get("parts", [])) >= mp) else None
-                    ),
-                    timeout=20.0,
-                )
-                self.assertEqual(sc_next["tabletop_scene"]["task"], next_tt)
 
             # 4) 切换到真机力反馈链路（继承 16-DOF，纯 WujiHand2，验证 J13–J16 驱动 Wuji 四指侧摆 mcp_abd）
             _post_json(port, "/api/v1/control", {"action": "switch_task", "task": "sharpa_real"})

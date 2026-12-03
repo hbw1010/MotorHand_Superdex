@@ -308,8 +308,8 @@ function showDemoAxes(state) {
 function showTabletopTasks(state) {
   if (!tabletopTaskControl || !tabletopTaskTabs) return;
   const tasks = Array.isArray(state.tabletop_tasks) ? state.tabletop_tasks : [];
-  tabletopTaskControl.hidden = tasks.length === 0;
-  if (!tasks.length) return;
+  tabletopTaskControl.hidden = tasks.length <= 1;
+  if (tasks.length <= 1) return;
   const key = tasks.map(t => `${t.id}:${t.label}`).join('|');
   if (key !== tabletopTaskKey) {
     tabletopTaskKey = key;

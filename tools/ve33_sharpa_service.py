@@ -6,6 +6,7 @@ from datetime import datetime
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import math
 import os
 from pathlib import Path
 import signal
@@ -52,6 +53,124 @@ def normalize_robot(robot: str | None) -> str:
     if value in ("wuji", "wujihand", "wujihand2"):
         return "wuji"
     raise ValueError(f"不支持的灵巧手型号: {robot}（当前仅支持 WujiHand2）")
+
+
+def _canonical_wuji_joint(name: str) -> str:
+    """将 WujiHand2 关节名归一化为与 MotorHand 一致的无左右前缀名称（如 r_index_finger_pip -> index_pip）。"""
+    text = str(name or "").strip().lower()
+    if text.startswith(("r_", "l_")):
+        text = text[2:]
+    return text.replace("_finger_", "_")
+
+
+def _finger_of_joint(canonical_name: str) -> str | None:
+    for prefix in SHARPA_FINGER_PREFIXES:
+        if canonical_name == prefix or canonical_name.startswith(prefix + "_"):
+            return prefix
+    return None
+
+
+def _finite_float(seq, idx: int) -> float | None:
+    if not isinstance(seq, (list, tuple)) or idx >= len(seq):
+        return None
+    val = seq[idx]
+    if val is None or isinstance(val, bool):
+        return None
+    try:
+        f = float(val)
+    except (TypeError, ValueError):
+        return None
+    return f if math.isfinite(f) else None
+
+
+def extract_scene_forces(
+    frame: dict | None,
+    glove_joint_names: list[str] | tuple[str, ...] = (),
+) -> tuple[list[str], dict[str, float], dict[str, float]]:
+    """从遥测帧提取左右 3D 视口受力高亮强度（contact_fingers, wuji_joint_forces, glove_joint_forces）。"""
+    if not isinstance(frame, dict):
+        return [], {}, {}
+
+    wuji_forces: dict[str, float] = {}
+    glove_forces: dict[str, float] = {}
+    fingers: set[str] = set()
+
+    contacts = frame.get("contact") or []
+    names = frame.get("joint_names") or []
+    filtered_loads = frame.get("filtered_load_nm") or []
+    raw_loads = frame.get("load_nm") or []
+    load_fracs = frame.get("load_fraction") or []
+    is_sim_nm = frame.get("load_unit") == "newton_metre"
+    full_scale = 0.35 if is_sim_nm else 0.55
+
+    for idx, (name, hit) in enumerate(zip(names, contacts)):
+        if not hit:
+            continue
+        canon = _canonical_wuji_joint(name)
+        finger = _finger_of_joint(canon)
+        if finger:
+            fingers.add(finger)
+        load_val = _finite_float(filtered_loads, idx)
+        if load_val is None:
+            load_val = _finite_float(raw_loads, idx)
+        frac_val = _finite_float(load_fracs, idx)
+        load_norm = abs(load_val) / full_scale if load_val is not None else 0.0
+        frac_norm = abs(frac_val) * 2.5 if frac_val is not None else 0.0
+        norm = min(1.0, max(0.0, load_norm, frac_norm))
+        intensity = round(min(1.0, max(0.38, 0.38 + 0.62 * norm)), 3)
+        if intensity > wuji_forces.get(canon, 0.0):
+            wuji_forces[canon] = intensity
+
+    # 1) 将 WujiHand2 实时受力关节映射到左侧 MotorHand 对应关节（含 PIP/DIP 耦合连杆）
+    for canon, val in wuji_forces.items():
+        if val > glove_forces.get(canon, 0.0):
+            glove_forces[canon] = val
+        if canon.endswith("_dip"):
+            pip_key = canon[:-4] + "_pip"
+            coupled = round(val * 0.85, 3)
+            if coupled > glove_forces.get(pip_key, 0.0):
+                glove_forces[pip_key] = coupled
+        elif canon.endswith("_pip"):
+            dip_key = canon[:-4] + "_dip"
+            coupled = round(val * 0.7, 3)
+            if coupled > glove_forces.get(dip_key, 0.0):
+                glove_forces[dip_key] = coupled
+
+    # 2) 融合 MotorHand 实际阻抗/力矩反馈输出（仅在真实接触阻抗 kp>0 或纯力矩模式下计入，避免自由运动摩擦补偿误亮）
+    glove_kp = frame.get("glove_driver_kp")
+    glove_pd = frame.get("glove_driver_pd_nm")
+    glove_nom = frame.get("glove_nominal_nm")
+    feedback_mode = str(frame.get("feedback_mode") or "")
+
+    def _apply_glove_joint(gjoint: str, level: float) -> None:
+        val = round(min(1.0, max(0.0, level)), 3)
+        if val <= 0.0:
+            return
+        if val > glove_forces.get(gjoint, 0.0):
+            glove_forces[gjoint] = val
+        if gjoint.endswith("_pip"):
+            dip_key = gjoint[:-4] + "_dip"
+            if val > glove_forces.get(dip_key, 0.0):
+                glove_forces[dip_key] = val
+        finger = _finger_of_joint(gjoint)
+        if finger:
+            fingers.add(finger)
+
+    if isinstance(glove_kp, list) and glove_joint_names:
+        for idx, gjoint in enumerate(glove_joint_names):
+            kp = _finite_float(glove_kp, idx) or 0.0
+            pd = abs(_finite_float(glove_pd, idx) or 0.0)
+            if kp > 1e-6 or pd > 0.05:
+                imp = min(1.0, max(0.42, 0.42 + 0.58 * min(1.0, pd / 2.5)))
+                _apply_glove_joint(gjoint, imp)
+    elif feedback_mode == "torque" and isinstance(glove_nom, list) and glove_joint_names:
+        for idx, gjoint in enumerate(glove_joint_names):
+            nm = abs(_finite_float(glove_nom, idx) or 0.0)
+            if nm > 0.15:
+                imp = min(1.0, max(0.38, 0.38 + 0.62 * min(1.0, nm / 2.5)))
+                _apply_glove_joint(gjoint, imp)
+
+    return sorted(fingers), wuji_forces, glove_forces
 
 
 class SharpaSceneBridge:
@@ -169,7 +288,9 @@ class SharpaSceneBridge:
             return self._glb_bytes
 
     def snapshot(self, *, running: bool, simulated: bool, show_object: bool,
-                 contact_fingers: list[str], demo_mode: bool = False,
+                 contact_fingers: list[str], wuji_joint_forces: dict[str, float] | None = None,
+                 glove_joint_forces: dict[str, float] | None = None,
+                 demo_mode: bool = False,
                  demo_stage: str = "", playback_paused: bool = False,
                  takeover: bool = False, homing_to_stop: bool = False,
                  homing_to_takeover: bool = False, homed_hold: bool = False) -> dict:
@@ -196,6 +317,8 @@ class SharpaSceneBridge:
                 "object_pos": self._object_pos,
                 "object_radius": self._object_radius,
                 "contact_fingers": contact_fingers,
+                "wuji_joint_forces": dict(wuji_joint_forces or {}),
+                "glove_joint_forces": dict(glove_joint_forces or {}),
                 "bodies": self._bodies,
             }
 
@@ -353,6 +476,7 @@ class SharpaManager:
         self._with_object: bool = False
         self._demo_axes_active: bool = False
         self._demo_axes: list[float] = [0.0] * get_hand_profile(self._hand_model).dof
+        self._glove_joint_names: list[str] = [m.joint for m in get_hand_runtime(self._hand_model).load_mapping().motors]
         self._demo_session: bool = False
         self._demo_simulated: bool = False
         self._demo_stage: str = ""
@@ -388,6 +512,7 @@ class SharpaManager:
             self._hand_model = spec.model_id
             self._demo_axes_active = False
             self._demo_axes = [0.0] * spec.dof
+            self._glove_joint_names = [m.joint for m in get_hand_runtime(spec.model_id).load_mapping().motors]
             self._latest_frame = None
             self._latest_frame_ts = 0.0
             self._last_error = None
@@ -1130,19 +1255,17 @@ class SharpaManager:
             simulated = bool(running and (self._mode in SIM_MODES or self._demo_simulated or (frame and frame.get("simulated"))))
             show_object = bool(running and simulated and self._with_object)
             contact_fingers: list[str] = []
+            wuji_joint_forces: dict[str, float] = {}
+            glove_joint_forces: dict[str, float] = {}
             if running and isinstance(frame, dict):
-                contacts = frame.get("contact") or []
-                names = frame.get("joint_names") or []
-                seen = set()
-                for name, hit in zip(names, contacts):
-                    if hit:
-                        for prefix in SHARPA_FINGER_PREFIXES:
-                            if prefix in name:
-                                seen.add(prefix)
-                contact_fingers = sorted(seen)
+                contact_fingers, wuji_joint_forces, glove_joint_forces = extract_scene_forces(
+                    frame, self._glove_joint_names
+                )
         return self._scene_bridge.snapshot(
             running=running, simulated=simulated,
             show_object=show_object, contact_fingers=contact_fingers,
+            wuji_joint_forces=wuji_joint_forces,
+            glove_joint_forces=glove_joint_forces,
             demo_mode=demo_mode, demo_stage=demo_stage,
             playback_paused=playback_paused, takeover=takeover,
             homing_to_stop=homing_to_stop,

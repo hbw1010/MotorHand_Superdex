@@ -42,11 +42,9 @@ GRASP_ASSETS = {
                                palm_rotation=_PALM_ACROSS_FINGERS, default_hardness=1.),
 }
 
-# Demo 2（VR 桌面多物体）内部使用的 3 个组合场景资产，不暴露在 Demo 1 抓握下拉菜单中。
+# Demo 2（VR 桌面多物体）内部使用的组合场景资产，不暴露在 Demo 1 抓握下拉菜单中。
 TABLETOP_PREFAB_ASSETS = {
-    "official_cup_pyramid": GraspAsset("纸杯金字塔", "paper_cups/paper_cup_pyramid.mochi_prefab"),
-    "official_shape_box": GraspAsset("形状配对盒", "shape_box/shape_box.mochi_prefab"),
-    "official_pegboard": GraspAsset("灵巧度插销板", "functional_dexterity_test/functional_dexterity_test.mochi_prefab"),
+    "official_shape_board": GraspAsset("形状配对板", "shape_board/shape_board.mochi_prefab"),
 }
 
 ALL_PREFAB_ASSETS = {**GRASP_ASSETS, **TABLETOP_PREFAB_ASSETS}

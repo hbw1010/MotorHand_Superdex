@@ -14,6 +14,7 @@ from ve33_sharpa_service import (
     SharpaManager,
     SharpaSceneBridge,
     build_runtime_mapping,
+    extract_scene_forces,
     normalize_robot,
     resolve_robot_binary,
 )
@@ -77,6 +78,8 @@ class SharpaWebIntegrationTest(unittest.TestCase):
             snap = mgr.scene_snapshot()
             self.assertTrue(snap["ready"])
             self.assertEqual(snap["robot"], "wuji")
+            self.assertIsInstance(snap["wuji_joint_forces"], dict)
+            self.assertIsInstance(snap["glove_joint_forces"], dict)
             glb = bridge.glb_bytes("right", "16dof", "wuji")
             self.assertIsNotNone(glb)
             self.assertGreater(len(glb), 100_000)
@@ -162,6 +165,68 @@ class SharpaWebIntegrationTest(unittest.TestCase):
             bridge.close()
             if rec_path.exists():
                 rec_path.unlink()
+
+    def test_extract_scene_forces_maps_wuji_contact_and_glove_impedance(self):
+        wuji_names = [
+            "r_thumb_cmc_flex", "r_thumb_cmc_abd", "r_thumb_mcp", "r_thumb_ip",
+            "r_index_finger_mcp_flex", "r_index_finger_mcp_abd", "r_index_finger_pip", "r_index_finger_dip",
+            "r_middle_finger_mcp_flex", "r_middle_finger_mcp_abd", "r_middle_finger_pip", "r_middle_finger_dip",
+            "r_ring_finger_mcp_flex", "r_ring_finger_mcp_abd", "r_ring_finger_pip", "r_ring_finger_dip",
+            "r_pinky_mcp_flex", "r_pinky_mcp_abd", "r_pinky_pip", "r_pinky_dip",
+        ]
+        glove_names = [
+            "thumb_cmc_flex", "thumb_cmc_abd", "thumb_mcp", "thumb_ip",
+            "index_mcp_flex", "index_pip", "middle_mcp_flex", "middle_pip",
+            "ring_mcp_flex", "ring_pip", "pinky_mcp_flex", "pinky_pip",
+            "index_mcp_abd", "middle_mcp_abd", "ring_mcp_abd", "pinky_mcp_abd",
+        ]
+
+        # 1) 自由运动时即使有静态电流与摩擦补偿 nominal_nm，也绝不误触发着色
+        idle_frame = {
+            "joint_names": wuji_names,
+            "contact": [False] * 20,
+            "filtered_load_nm": [0.22] * 20,
+            "load_unit": "A",
+            "feedback_mode": "driver-impedance",
+            "glove_driver_kp": [0.0] * 16,
+            "glove_driver_pd_nm": [0.0] * 16,
+            "glove_nominal_nm": [0.45] * 16,
+        }
+        fingers, wuji_f, glove_f = extract_scene_forces(idle_frame, glove_names)
+        self.assertEqual(fingers, [])
+        self.assertEqual(wuji_f, {})
+        self.assertEqual(glove_f, {})
+
+        # 2) 实物 WujiHand2 食指指尖 (dip) 与拇指根部 (cmc_flex) 受力 + 手套侧摆阻抗反应
+        contacts = [False] * 20
+        contacts[0] = True   # r_thumb_cmc_flex
+        contacts[7] = True   # r_index_finger_dip
+        filtered = [0.05] * 20
+        filtered[0] = 0.25
+        filtered[7] = 0.50
+        kp = [0.0] * 16
+        pd = [0.0] * 16
+        kp[12] = 60.0        # index_mcp_abd
+        pd[12] = -1.6
+        active_frame = {
+            "joint_names": wuji_names,
+            "contact": contacts,
+            "filtered_load_nm": filtered,
+            "load_unit": "A",
+            "feedback_mode": "driver-impedance",
+            "glove_driver_kp": kp,
+            "glove_driver_pd_nm": pd,
+        }
+        fingers, wuji_f, glove_f = extract_scene_forces(active_frame, glove_names)
+        self.assertEqual(fingers, ["index", "thumb"])
+        self.assertGreater(wuji_f["thumb_cmc_flex"], 0.5)
+        self.assertGreater(wuji_f["index_dip"], wuji_f["thumb_cmc_flex"])
+        # MotorHand 同步高亮 thumb_cmc_flex、index_dip、耦合的 index_pip 以及阻抗激活的 index_mcp_abd
+        self.assertAlmostEqual(glove_f["thumb_cmc_flex"], wuji_f["thumb_cmc_flex"], places=3)
+        self.assertAlmostEqual(glove_f["index_dip"], wuji_f["index_dip"], places=3)
+        self.assertGreater(glove_f["index_pip"], 0.5)
+        self.assertGreater(glove_f["index_mcp_abd"], 0.7)
+        self.assertNotIn("middle_pip", glove_f)
 
     def test_third_tab_wuji_only_without_sharpa_switcher(self):
         tools_dir = Path(__file__).resolve().parents[1]

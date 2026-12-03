@@ -2,6 +2,12 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import {
+  activeFingersForSide,
+  forceEmissiveHex,
+  formatFingerLabels,
+  resolveBodyForceIntensity,
+} from "./sharpa-force.mjs";
 
 const container = document.querySelector("#sharpa-preview");
 const leftLabelEl = document.querySelector("#sharpa-3d-left-label");
@@ -172,31 +178,32 @@ if (container) {
     }
     needsRender = true;
 
-    const contacts = new Set(Array.isArray(data.contact_fingers) ? data.contact_fingers : []);
+    // 左右双视口同步关节级受力可视化：MotorHand 与 WujiHand2 共用统一的暖橙→炽红橙渐变配色
     for (const [name, mats] of bodyMaterials.entries()) {
-      if (!name.startsWith("wuji_")) continue;
-      let hit = false;
-      for (const finger of contacts) {
-        if (name.includes(finger)) {
-          hit = true;
-          break;
-        }
-      }
+      const intensity = resolveBodyForceIntensity(name, data);
+      const hex = forceEmissiveHex(intensity);
       for (const { mat, baseEmissive } of mats) {
-        if (hit) {
-          mat.emissive.setHex(0x883a08);
+        if (hex !== null) {
+          mat.emissive.setHex(hex);
         } else {
           mat.emissive.copy(baseEmissive);
         }
       }
     }
 
+    const gloveFingers = activeFingersForSide("glove", data);
+    const wujiFingers = activeFingersForSide("wuji", data);
+    const gloveContactText = gloveFingers.length ? ` · 受力: ${formatFingerLabels(gloveFingers)}` : "";
+    const wujiContactText = wujiFingers.length ? ` · 受力: ${formatFingerLabels(wujiFingers)}` : "";
+
     const gloveLabel = gloveDisplayName(currentGlove);
     const robotLabel = robotDisplayName(currentRobot);
     if (leftLabelEl) {
-      leftLabelEl.textContent = `左：MotorHand ${gloveLabel}`;
+      leftLabelEl.textContent = `左：MotorHand ${gloveLabel}${gloveContactText}`;
+      leftLabelEl.classList.toggle("force-active", gloveFingers.length > 0);
     }
     if (statusEl) {
+      statusEl.classList.toggle("force-active", wujiFingers.length > 0);
       if (data.demo_mode) {
         const demoKind = data.simulated ? "仿真演示" : "真机演示";
         if (data.homing_to_stop) {
@@ -204,7 +211,7 @@ if (container) {
         } else if (data.homing_to_takeover) {
           statusEl.textContent = `右：${robotLabel} · ${demoKind}双端同步回零待接管中…`;
         } else if (data.takeover) {
-          statusEl.textContent = `右：${robotLabel} · ${demoKind}人手接管中`;
+          statusEl.textContent = `右：${robotLabel} · ${demoKind}人手接管中${wujiContactText}`;
         } else if (data.homed_hold) {
           statusEl.textContent = `右：${robotLabel} · 双端已回零保位（请点人手接管 / Space）`;
         } else if (data.playback_paused) {
@@ -224,8 +231,7 @@ if (container) {
                 ? "仿真 Teleop 同步中"
                 : "真机实时同步中"
               : "待命预览";
-        const contactText = contacts.size ? ` · 受力: ${[...contacts].join(", ")}` : "";
-        statusEl.textContent = `右：${robotLabel} · ${modeText}${contactText}`;
+        statusEl.textContent = `右：${robotLabel} · ${modeText}${wujiContactText}`;
       }
     }
   }
@@ -283,8 +289,14 @@ if (container) {
     syncWujiPadUI();
     needsCentering = true;
     needsRender = true;
-    if (leftLabelEl) leftLabelEl.textContent = `左：MotorHand ${gloveLabel}`;
-    if (statusEl) statusEl.textContent = `右：${robotLabel} · 就绪`;
+    if (leftLabelEl) {
+      leftLabelEl.textContent = `左：MotorHand ${gloveLabel}`;
+      leftLabelEl.classList.remove("force-active");
+    }
+    if (statusEl) {
+      statusEl.textContent = `右：${robotLabel} · 就绪`;
+      statusEl.classList.remove("force-active");
+    }
   }
 
   function animate() {

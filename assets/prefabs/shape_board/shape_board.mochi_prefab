@@ -1,0 +1,230 @@
+{
+  "actors": {
+    "rigid": [
+      {
+        "boundaryElementType": "P1Q1",
+        "colliderType": "SDF",
+        "contact": {
+          "penaltyCoefficient": 1000000000000.0,
+          "penaltySmoothingHalfDistance": 0.0001,
+          "penaltyThresholdDefault": 0.0001,
+          "penaltyThresholdExtraPadding": 0.0001
+        },
+        "isStatic": true,
+        "hasGravity": false,
+        "name": "ShapeBoard",
+        "renderModel": "./render/shape_board.glb",
+        "shape": "./collision/shape_board.mochi.h5",
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "boundaryElementType": "P1Q1",
+        "colliderType": "SDF",
+        "contact": {
+          "penaltyCoefficient": 1000000000000.0,
+          "penaltySmoothingHalfDistance": 0.0001,
+          "penaltyThresholdDefault": 0.0001,
+          "penaltyThresholdExtraPadding": 0.0001
+        },
+        "mass": 0.04562624999999999,
+        "name": "triangle",
+        "renderModel": "./render/triangle.glb",
+        "renderModelScale": [
+          1.15,
+          1.15,
+          1.15
+        ],
+        "rotation": [
+          0.7071067811865476,
+          0.0,
+          0.0,
+          0.7071067811865476
+        ],
+        "scale": [
+          1.15,
+          1.15,
+          1.15
+        ],
+        "shape": "../shape_box/collision/triangle.mochi.h5",
+        "translation": [
+          -0.058,
+          0.059287,
+          0.016
+        ]
+      },
+      {
+        "boundaryElementType": "P1Q1",
+        "colliderType": "SDF",
+        "contact": {
+          "penaltyCoefficient": 1000000000000.0,
+          "penaltySmoothingHalfDistance": 0.0001,
+          "penaltyThresholdDefault": 0.0001,
+          "penaltyThresholdExtraPadding": 0.0001
+        },
+        "mass": 0.04562624999999999,
+        "name": "square",
+        "renderModel": "./render/square.glb",
+        "renderModelScale": [
+          1.15,
+          1.15,
+          1.15
+        ],
+        "rotation": [
+          0.7071067811865476,
+          0.0,
+          0.0,
+          0.7071067811865476
+        ],
+        "scale": [
+          1.15,
+          1.15,
+          1.15
+        ],
+        "shape": "../shape_box/collision/square.mochi.h5",
+        "translation": [
+          -0.058,
+          0.0,
+          0.016
+        ]
+      },
+      {
+        "boundaryElementType": "P1Q1",
+        "colliderType": "SDF",
+        "contact": {
+          "penaltyCoefficient": 1000000000000.0,
+          "penaltySmoothingHalfDistance": 0.0001,
+          "penaltyThresholdDefault": 0.0001,
+          "penaltyThresholdExtraPadding": 0.0001
+        },
+        "mass": 0.048,
+        "name": "cylinder",
+        "renderModel": "./render/cylinder.glb",
+        "renderModelScale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "shape": "./collision/cylinder.mochi.h5",
+        "translation": [
+          -0.058,
+          -0.082,
+          0.016
+        ]
+      },
+      {
+        "boundaryElementType": "P1Q1",
+        "colliderType": "SDF",
+        "contact": {
+          "penaltyCoefficient": 999999995904,
+          "penaltySmoothingHalfDistance": 9.999999747378752e-05,
+          "penaltyThresholdDefault": 9.999999747378752e-05,
+          "penaltyThresholdExtraPadding": 9.999999747378752e-05
+        },
+        "mass": 0.04562624999999999,
+        "name": "diamond",
+        "renderModel": "./render/diamond.glb",
+        "renderModelScale": [
+          1.15,
+          1.15,
+          1.15
+        ],
+        "rotation": [
+          0.7071067811865476,
+          0.0,
+          0.0,
+          0.7071067811865476
+        ],
+        "scale": [
+          1.15,
+          1.15,
+          1.15
+        ],
+        "shape": "../shape_box/collision/diamond.mochi.h5",
+        "translation": [
+          0.058,
+          0.082,
+          0.016
+        ]
+      },
+      {
+        "boundaryElementType": "P1Q1",
+        "colliderType": "SDF",
+        "contact": {
+          "penaltyCoefficient": 999999995904,
+          "penaltySmoothingHalfDistance": 9.999999747378752e-05,
+          "penaltyThresholdDefault": 9.999999747378752e-05,
+          "penaltyThresholdExtraPadding": 9.999999747378752e-05
+        },
+        "mass": 0.04562624999999999,
+        "name": "cross",
+        "renderModel": "./render/cross.glb",
+        "renderModelScale": [
+          1.15,
+          1.15,
+          1.15
+        ],
+        "rotation": [
+          0.7071067811865476,
+          0.0,
+          0.0,
+          0.7071067811865476
+        ],
+        "scale": [
+          1.15,
+          1.15,
+          1.15
+        ],
+        "shape": "../shape_box/collision/cross.mochi.h5",
+        "translation": [
+          0.058007,
+          -1e-06,
+          0.016
+        ]
+      },
+      {
+        "boundaryElementType": "P1Q1",
+        "colliderType": "SDF",
+        "contact": {
+          "penaltyCoefficient": 999999995904,
+          "penaltySmoothingHalfDistance": 9.999999747378752e-05,
+          "penaltyThresholdDefault": 9.999999747378752e-05,
+          "penaltyThresholdExtraPadding": 9.999999747378752e-05
+        },
+        "mass": 0.04562624999999999,
+        "name": "star",
+        "renderModel": "./render/star.glb",
+        "renderModelScale": [
+          1.15,
+          1.15,
+          1.15
+        ],
+        "rotation": [
+          0.7071067811865476,
+          0.0,
+          0.0,
+          0.7071067811865476
+        ],
+        "scale": [
+          1.15,
+          1.15,
+          1.15
+        ],
+        "shape": "../shape_box/collision/star.mochi.h5",
+        "translation": [
+          0.055177,
+          -0.104833,
+          0.016
+        ]
+      }
+    ]
+  }
+}

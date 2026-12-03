@@ -35,13 +35,11 @@ class TabletopTaskSpec:
     piece_scale: float | None = None  # 若指定，则容器/底板按 scale 放大、可抓取零件按 piece_scale 放大，从而扩大配对孔隙
 
 
-# VR 桌面（Demo 2）可选的 3 个官方组合任务场景（均贴近桌面前沿摆放，方便自然触达）。
-# - shape_box：盒体与 12 个目标配对孔放大至 1.40x（196 mm），积木放大至 1.15x（~37-46 mm），单边插孔间隙由 0.55-1.25 mm 扩大到 4.2-6.0 mm；
-# - pegboard：插销板与 16 个圆孔放大至 1.28x（264 mm，孔径 32.0 mm），插销放大至 1.22x（直径 26.8 mm × 高 48.8 mm），单边间隙扩大到 2.6 mm。
+# VR 桌面（Demo 2）交互任务场景（仅保留 6 孔圆角木质「形状配对板」，贴近桌面前沿摆放方便自然触达）：
+# 276 × 276 × 34 mm 四边倒圆角天然木纹 6 孔凹槽板（深 22 mm，4.5 mm 单边间隙 + 3 mm 45° 导角），
+# 搭配 6 种与坑洞一一对应、配色互不相同的漆木积木（红三角、绿正方、蓝圆柱、黄菱形、紫十字、橙五角星）。
 TABLETOP_TASKS = (
-    TabletopTaskSpec("cup_pyramid", "纸杯金字塔", "official_cup_pyramid", 0.80, (0.225, 0.00), 0.0, 0),
-    TabletopTaskSpec("shape_box", "形状配对盒", "official_shape_box", 1.40, (0.295, 0.00), 0.0, 0, piece_scale=1.15),
-    TabletopTaskSpec("pegboard", "灵巧度插销板", "official_pegboard", 1.28, (0.315, 0.00), 0.0, 0, piece_scale=1.22),
+    TabletopTaskSpec("shape_box", "形状配对板", "official_shape_board", 1.00, (0.315, 0.00), 0.0, 0),
 )
 TABLETOP_TASK_MAP = {spec.task_id: spec for spec in TABLETOP_TASKS}
 DEFAULT_TABLETOP_TASK = TABLETOP_TASKS[0].task_id
@@ -50,8 +48,7 @@ OBJECT_LABELS = {spec.task_id: spec.label for spec in TABLETOP_TASKS}
 OBJECT_LABELS["table"] = "桌面"
 
 _CONTAINER_ACTORS = {
-    "shape_box": frozenset({"shapebox_body", "shapebox_lid"}),
-    "pegboard": frozenset({"FDT_PegBoard"}),
+    "shape_box": frozenset({"ShapeBoard"}),
 }
 
 
@@ -117,35 +114,17 @@ def _place_part_on_table(sdp, part, target_x: float, target_y: float, clearance_
 
 
 def _stage_task_materials(sdp, task_id: str, parts_by_rel: dict, *, container_scale: float = 1.0) -> None:
-    """在形状配对盒与灵巧度插销板左右两侧整齐摆放待交互物料，并留出操作空位。"""
+    """在形状配对板左右两侧整齐摆放 6 枚待交互积木，并留出操作空位。"""
     if task_id == "shape_box":
-        # 将 12 枚彩色几何积木对称摆放在放大后的木盒左右两侧（每侧 2 列 × 3 行），留足抓握间距。
-        right_names = ("cross", "triangle", "square", "star", "diamond", "ellipse")
-        left_names = ("trapezoid", "rectangle", "pentagon", "parallelogram", "octagon", "hexagon")
-        xs = (0.215, 0.295, 0.375)
-        for side_sign, names in ((-1.0, right_names), (1.0, left_names)):
-            ys = (side_sign * 0.165, side_sign * 0.245)
-            for idx, name in enumerate(names):
-                part = parts_by_rel.get(name)
-                if part is not None:
-                    _place_part_on_table(sdp, part, xs[idx % 3], ys[idx // 3])
-    elif task_id == "pegboard":
-        # 从前两排抽出 6 根插销分置插销板左右两侧（每侧 3 根直立待抓），板上留出 6 个空孔 + 10 根已落座插销。
-        right_pegs = ("FDT_Peg3/Rigid1", "FDT_Peg4/Rigid1", "FDT_Peg5/Rigid1")
-        left_pegs = ("FDT_Peg8/Rigid1", "FDT_Peg9/Rigid1", "FDT_Peg12/Rigid1")
-        staged = set(right_pegs) | set(left_pegs)
+        # 将 6 枚与板面坑洞一一对应的六色漆木积木对称摆放在圆角木板左右两侧（每侧 3 枚直立待抓）。
+        left_names = ("triangle", "square", "diamond")
+        right_names = ("cylinder", "cross", "star")
         xs = (0.225, 0.315, 0.405)
-        for side_sign, names in ((-1.0, right_pegs), (1.0, left_pegs)):
+        for side_sign, names in ((1.0, left_names), (-1.0, right_names)):
             for idx, name in enumerate(names):
                 part = parts_by_rel.get(name)
                 if part is not None:
-                    _place_part_on_table(sdp, part, xs[idx], side_sign * 0.195)
-        seat_drop = 0.056 * float(container_scale)
-        for name, part in parts_by_rel.items():
-            if name.startswith("FDT_Peg") and name != "FDT_PegBoard" and name not in staged:
-                tf = part.get_root_transform()
-                pos = np.asarray(tf.translation, dtype=float)
-                part.set_root_transform(sdp.TransformRT(tf.rotation, sdp.Real3(pos[0], pos[1], pos[2] - seat_drop)))
+                    _place_part_on_table(sdp, part, xs[idx], side_sign * 0.205)
 
 
 class Tabletop:

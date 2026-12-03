@@ -287,18 +287,29 @@ function renderGloveRows(frame, jointKeys, running) {
   }
   const gPos = frame.glove_motor_rad || [];
   const gTgt = frame.glove_driver_target_rad || [];
+  const hasDriverKp = Array.isArray(frame.glove_driver_kp);
+  const hasDriverPd = Array.isArray(frame.glove_driver_pd_nm);
+  const isTorqueMode = frame.feedback_mode === 'torque';
   const gKp = frame.glove_driver_kp || [];
   const gKd = frame.glove_driver_kd || [];
-  const gNm = frame.glove_applied_nm || [];
+  const gNm = frame.glove_applied_nm || frame.glove_driver_pd_nm || frame.glove_nominal_nm || [];
   const trs = gPos.map((ang, i) => {
     const tr = document.createElement('tr');
+    const kpVal = Number(gKp[i]);
+    const nmVal = Number(gNm[i]);
+    const activeForce = hasDriverKp
+      ? ((Number.isFinite(kpVal) && kpVal > 1e-6) || (hasDriverPd && Number.isFinite(nmVal) && Math.abs(nmVal) > 0.05))
+      : (isTorqueMode && Number.isFinite(nmVal) && Math.abs(nmVal) > 0.15);
     const label = JOINT_LABELS[jointKeys[i] || ''] || `J${i + 1}`;
     const cells = [label, fmt(ang, 3), fmt(gTgt[i], 3), fmt(gKp[i], 1), fmt(gKd[i], 2), fmt(gNm[i], 2)];
-    for (const text of cells) {
+    cells.forEach((text, colIdx) => {
       const td = document.createElement('td');
       td.textContent = text;
+      if (activeForce && (colIdx === 0 || colIdx === 3 || colIdx === 5)) {
+        td.style.color = '#f4ca89';
+      }
       tr.append(td);
-    }
+    });
     return tr;
   });
   gloveBody.replaceChildren(...trs);
