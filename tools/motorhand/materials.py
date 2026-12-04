@@ -111,10 +111,11 @@ def shell_logo_face_mask(
     faces: np.ndarray,
     component: dict[str, Any] | None,
 ) -> np.ndarray | None:
-    """识别手背顶板（手背顶板.SLDPRT）上 0.5 mm 阴刻 Logo 与字母的三角面掩码。
+    """识别手背顶板（手背顶板.SLDPRT）上浅阴刻 Logo 与字母的三角面掩码。
 
-    须在原始 STL 局部坐标系下调用：顶板外表面 y ≈ 0，阴刻底面 y ≈ -0.5 mm（法向 +Y），
-    阴刻侧壁竖直跨越 y ∈ [-0.5, 0] mm。若非手背顶板或无阴刻面则返回 None。
+    须在原始 STL 局部坐标系下调用：顶板外表面 y ≈ 0，阴刻底面位于浅凹槽平面
+    y ∈ (-1.5, -0.02) mm（兼容 0.1 mm 与 0.5 mm 阴刻深度，法向 +Y），阴刻侧壁竖直跨越
+    y ∈ [floor_y, 0] mm。若非手背顶板或无阴刻面则返回 None。
     """
     part = PureWindowsPath(str((component or {}).get("source_part") or "")).stem
     if part != "手背顶板" or len(faces) == 0:
@@ -126,7 +127,10 @@ def shell_logo_face_mask(
     ny = np.divide(cross[:, 1], norm, out=np.zeros(len(faces), dtype=np.float64), where=norm > 1e-12)
     y_min = tri[:, :, 1].min(axis=1)
     y_max = tri[:, :, 1].max(axis=1)
-    floor = (ny > 0.99) & (np.abs(y_min + 0.0005) < 5e-5) & (np.abs(y_max + 0.0005) < 5e-5)
-    wall = (y_min >= -0.00055) & (y_max <= 5e-5) & (np.abs(ny) < 0.2)
+    floor = (ny > 0.99) & (y_min > -0.0015) & (y_max < -2e-5) & ((y_max - y_min) < 5e-5)
+    if not bool(floor.any()):
+        return None
+    floor_y = float(np.median(tri[floor, :, 1]))
+    wall = (y_min >= floor_y - 5e-5) & (y_max <= 5e-5) & (np.abs(ny) < 0.2)
     mask = floor | wall
     return mask if bool(mask.any()) else None

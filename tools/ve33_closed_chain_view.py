@@ -55,13 +55,19 @@ def preserve_link_inertia(sdp, scene, link, shape_path, collider_type):
 
 
 def _compound_cache_dir(model_dir, full_collision):
-    """按 URDF 与碰撞资产指纹生成持久化缓存目录，避免每次启动重建并烘焙 SDF。"""
-    urdf_path = Path(model_dir) / "hand_tree_only.urdf"
+    """按 URDF 与网格文件指纹生成持久化缓存目录，避免每次启动重建并烘焙 SDF。"""
+    model_path = Path(model_dir)
+    urdf_path = model_path / "hand_tree_only.urdf"
     h = hashlib.sha256()
-    h.update(f"v1|full={int(bool(full_collision))}|{Path(model_dir).resolve()}".encode("utf-8"))
+    h.update(f"v1|full={int(bool(full_collision))}|{model_path.resolve()}".encode("utf-8"))
     if urdf_path.is_file():
         st = urdf_path.stat()
         h.update(f"|{st.st_size}:{st.st_mtime_ns}".encode("utf-8"))
+    meshes_dir = model_path / "meshes"
+    if meshes_dir.is_dir():
+        for mesh_file in sorted(meshes_dir.glob("*.stl")):
+            st = mesh_file.stat()
+            h.update(f"|{mesh_file.name}:{st.st_size}:{st.st_mtime_ns}".encode("utf-8"))
     root = Path(os.environ.get("XDG_CACHE_HOME") or (Path.home() / ".cache")) / "superdex/compound_sdf_v1"
     cache_dir = root / h.hexdigest()[:16]
     cache_dir.mkdir(parents=True, exist_ok=True)
