@@ -1,0 +1,1242 @@
+/**
+ * Shared EN/ZH internationalization module for SuperDex MotorHand WebUI
+ * (Tabs 1–3, VR Connect modal, 3D WebGL diagnostic HUDs, and dynamic backend status strings).
+ *
+ * Defaults to English ('en') for presentation/demo clarity; users can click EN / 中
+ * at any time to toggle between English and Chinese without reloading.
+ */
+
+export const LANG_STORAGE_KEY = 'superdex_lang';
+export const LANG_EVENT = 'superdex:lang-change';
+export const DEFAULT_LANG = 'en';
+
+function normalizeLang(value) {
+  const s = String(value || '').trim().toLowerCase();
+  if (s === 'zh' || s === 'zh-cn' || s === 'cn') return 'zh';
+  if (s === 'en' || s === 'en-us') return 'en';
+  return null;
+}
+
+function readInitialLang() {
+  if (typeof window !== 'undefined') {
+    try {
+      const q = new URLSearchParams(window.location.search).get('lang');
+      const fromQuery = normalizeLang(q);
+      if (fromQuery) {
+        try {
+          window.localStorage.setItem(LANG_STORAGE_KEY, fromQuery);
+        } catch {
+          // ignore storage restrictions
+        }
+        return fromQuery;
+      }
+    } catch {
+      // ignore URL parsing issues
+    }
+    const fromWin = normalizeLang(window.__superdexLang);
+    if (fromWin) return fromWin;
+    try {
+      const fromStorage = normalizeLang(window.localStorage.getItem(LANG_STORAGE_KEY));
+      if (fromStorage) return fromStorage;
+    } catch {
+      // ignore storage restrictions
+    }
+  }
+  return DEFAULT_LANG;
+}
+
+let currentLang = readInitialLang();
+if (typeof window !== 'undefined') {
+  window.__superdexLang = currentLang;
+}
+
+const listeners = new Set();
+
+function notifyListeners(lang) {
+  for (const fn of listeners) {
+    try {
+      fn(lang);
+    } catch {
+      // isolate listener errors
+    }
+  }
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener(LANG_EVENT, (event) => {
+    const next = normalizeLang(event?.detail?.lang);
+    if (!next || next === currentLang) return;
+    currentLang = next;
+    window.__superdexLang = next;
+    notifyListeners(next);
+  });
+  window.addEventListener('storage', (event) => {
+    if (event.key !== LANG_STORAGE_KEY) return;
+    const next = normalizeLang(event.newValue) || DEFAULT_LANG;
+    if (next === currentLang) return;
+    currentLang = next;
+    window.__superdexLang = next;
+    notifyListeners(next);
+  });
+}
+
+export function getLang() {
+  return currentLang;
+}
+
+export function setLang(nextLang) {
+  const norm = normalizeLang(nextLang) || DEFAULT_LANG;
+  const changed = norm !== currentLang;
+  currentLang = norm;
+  if (typeof window !== 'undefined') {
+    window.__superdexLang = norm;
+    try {
+      window.localStorage.setItem(LANG_STORAGE_KEY, norm);
+    } catch {
+      // ignore storage restrictions
+    }
+    if (changed) {
+      window.dispatchEvent(new CustomEvent(LANG_EVENT, {detail: {lang: norm}}));
+    }
+  }
+  if (changed) {
+    notifyListeners(norm);
+  }
+  return currentLang;
+}
+
+export function toggleLang() {
+  return setLang(currentLang === 'en' ? 'zh' : 'en');
+}
+
+export function onLangChange(listener) {
+  if (typeof listener !== 'function') return () => {};
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+// ==================== Static UI Dictionary ====================
+
+export const DICT = {
+  en: {
+    // Shared header & tabs
+    'lang.toggle_title': 'Switch language (English / 中文)',
+    'lang.toggle_aria': 'Switch language between English and Chinese',
+    'nav.task_aria': 'Simulation task switcher',
+    'tab.local_grasp': 'Fixed-Wrist Grasp',
+    'tab.tabletop': 'VR Tabletop Tasks',
+    'tab.sharpa_real': 'Real-Hand Force Feedback',
+    'btn.servo_home': 'Manual Servo Home (2s)',
+    'btn.servo_home_stop': 'Stop Homing',
+    'btn.servo_home_running': 'Servo Homing (2s)…',
+    'btn.servo_home_title': 'Smoothly servo the real glove back to calibrated zero over 2s in compliant current-limited mode, then release torque',
+
+    // Page titles & headings (ve33_wrist.html)
+    'wrist.page_title': 'SuperDex · MotorHand Force Diagnostics',
+    'wrist.h1_default': 'Right Hand & 2×2 Cube',
+    'wrist.h1_local_grasp': 'MotorHand {model} Local Grasp',
+    'wrist.h1_tabletop': 'MotorHand {model} VR Tabletop Tasks',
+    'wrist.h1_palm_test': 'MotorHand {model} Palm Test',
+    'wrist.h1_cube': 'Right Hand & 2×2 Cube ({model})',
+    'wrist.preview_aria': 'Real-time simulation and contact force viewport',
+    'wrist.connect_vr': 'Connect VR',
+    'wrist.vr_tracking': 'VR Connected · Tracking',
+    'wrist.vr_connected': 'VR Connected · Align',
+    'wrist.enter_xr': 'Enter VR Scene',
+    'wrist.scene_task': 'Scene Task',
+    'wrist.tabletop_aria': 'Tabletop task switcher',
+    'wrist.midi_on': 'Audio: ON',
+    'wrist.midi_off': 'Audio: OFF',
+    'wrist.midi_idle': '♪ Press any key to play',
+    'wrist.midi_playing': '♪ Playing: {notes}',
+    'wrist.cube_mode': 'Cube Mode',
+    'wrist.cube_fixed': 'Fixed Center',
+    'wrist.cube_free': 'Free Grasp',
+    'wrist.reset_scene': 'Reset Scene',
+    'wrist.right_wrist': 'Right Wrist',
+    'wrist.source_controller': 'Right Controller',
+    'wrist.source_hand': 'Optical Hand Tracking',
+    'wrist.show_diagnostics': 'Show Force Overlay Hand',
+    'wrist.force_scale': 'Color Full Scale',
+    'wrist.loading_model': 'Loading model…',
+    'wrist.status_local_ready': 'Fixed-wrist scene ready.',
+    'wrist.status_desktop_preview': 'Desktop preview connected. Click "Connect VR" in the top-right to connect a Meta Quest headset.',
+    'wrist.status_palm_ready': 'Fixed wrist and palm ball ready.',
+    'wrist.status_tabletop_ready': 'Tabletop scene ready.',
+    'wrist.status_cube_ready': 'Hand and cube ready.',
+    'wrist.status_entering_xr': 'Entering Quest immersive scene…',
+    'wrist.status_xr_running': 'Immersive scene active',
+    'wrist.status_xr_exited': 'Exited immersive scene.',
+    'wrist.status_load_failed': 'Load failed: {err}',
+    'wrist.err_incomplete_links': 'Incomplete model links',
+    'wrist.xr_hint_html': 'In-headset left controller: <strong>Left Y</strong> = Toggle force feedback; <strong>Left Trigger</strong> = Align horizontal table; enter AR overlap calibration via "Start AR Overlap Calibration" below (<strong>Left Trigger / X</strong> to confirm &amp; save, <strong>Left Grip</strong> to reposition, <strong>Left Y</strong> to cancel).',
+
+    // AR Overlap Calibration section
+    'cal.section_aria': 'Controller 6DoF AR overlap calibration',
+    'cal.title': 'AR Overlap Calibration (Start on Web · Confirm in Headset)',
+    'cal.current_uncal': 'Current: Not Calibrated',
+    'cal.current_prefix': 'Current: {badge}',
+    'cal.badge_6dof': '6DoF Calibrated · Lever {offset}',
+    'cal.badge_uncal': 'Not Calibrated · Offset {offset}',
+    'cal.start': 'Start AR Overlap Calibration',
+    'cal.cancel': 'Cancel Calibration',
+    'cal.reset': 'Clear Calibration',
+    'cal.status_idle': 'Click "Start AR Overlap Calibration" above to enter (no controller shortcut to prevent accidental triggers). In headset: Left Grip = reposition · Left Trigger / X = confirm & save · Left Y = cancel.',
+    'cal.status_active': 'AR overlap calibrating: align your real right glove inside the virtual hand, then press [Left Trigger / X] to confirm & auto-save ([Left Grip] reposition, [Left Y] cancel).',
+    'cal.warn_confirm_failed': 'Confirm failed: align real glove with virtual hand and keep right controller in view',
+    'cal.warn_no_right_ctrl': 'No right controller 6DoF pose detected — ensure controller is awake and in view',
+
+    // Local Grasp panel
+    'grasp.section_aria': 'Local grasp settings',
+    'grasp.object': 'Object',
+    'grasp.none': 'None',
+    'grasp.size': 'Size',
+    'grasp.size_hint': 'Wireframe shows target size while dragging; solid shows active collider; release to apply.',
+    'grasp.hardness': 'Hardness (1 = Rigid)',
+    'grasp.rotation': 'Rotation',
+    'grasp.clearance': 'Insufficient palm clearance — open hand to restore object.',
+
+    // Interactive Demo Axes panel
+    'demo.section_aria': 'Interactive multi-axis simulation control',
+    'demo.title_default': 'Interactive Axis Sim Control (No Hardware)',
+    'demo.title_16': 'Full 16-DOF Interactive Sim Control (incl. J13–J16 Abduction · No Hardware)',
+    'demo.title_12': 'Full 12-DOF Interactive Sim Control (No Hardware)',
+    'demo.mode_manual': 'Manual Axis Control',
+    'demo.mode_auto': 'Auto Demo Waveform',
+    'demo.preset_auto': 'Auto Demo',
+    'demo.preset_open': 'Flat Zero',
+    'demo.preset_fist': 'Fist',
+    'demo.preset_spread_out': 'Splay Fingers',
+    'demo.preset_spread_in': 'Close Fingers',
+    'demo.preset_pinch_index': 'Index Pinch',
+    'demo.preset_pinch_middle': 'Middle Pinch',
+
+    // MotorHand G4 Console
+    'g4.section_aria': 'MotorHand Web Console',
+    'g4.heading': 'MotorHand Console',
+    'g4.waiting_proc': 'Waiting for control process',
+    'g4.enable': 'Enable Force Feedback',
+    'g4.disable': 'Stop Force Feedback',
+    'g4.align': 'Align Right Wrist',
+    'g4.home': 'Auto Limit Homing',
+    'g4.home_title': 'With the glove on its stand, gently push fingers to extended mechanical stops with low current to auto-zero',
+    'g4.zero': 'Zero & Release',
+    'g4.th_axis': 'Axis',
+    'g4.th_motor': 'Model Motor',
+    'g4.th_encoder': 'Encoder °',
+    'g4.th_input': 'Input rad',
+    'g4.th_input_title': 'Latest encoder angle converted and clamped to joint travel',
+    'g4.th_frame_input': 'Frame Input rad',
+    'g4.th_frame_input_title': 'Input angle actually driving this physics step',
+    'g4.th_sim': 'Sim rad',
+    'g4.th_err': 'Frame Err rad',
+    'g4.th_err_title': 'Simulation angle minus input angle within the same physics frame',
+    'g4.th_contact': 'Contact Proj N·m',
+    'g4.th_contact_title': 'Simulated contact force projected to motor axis',
+    'g4.th_pos': 'Pos Comp N·m',
+    'g4.th_pos_title': 'Position error compensation during aligned contact',
+    'g4.th_nominal': 'Nominal N·m',
+    'g4.th_nominal_title': 'Filtered and clamped contact + position torque',
+    'g4.th_sent': 'Sent N·m',
+    'g4.th_sent_title': 'Feedforward motor torque submitted via MIT command',
+    'g4.th_current': 'Motor A',
+    'g4.th_age': 'Age ms',
+    'g4.th_state': 'State',
+    'g4.mode_stale': 'Stale',
+    'g4.mode_rearm': 'Safety Stopped',
+    'g4.mode_homing': 'Servo Homing',
+    'g4.mode_active': 'Active',
+    'g4.mode_standby': 'Standby',
+    'g4.mode_off': 'Off',
+    'g4.interruption_tag': ' · {n} interruptions · Last: {reason}',
+    'g4.handoff_tag': ' · {n} handoffs · Last overrun {ms} ms',
+    'g4.cal_demo': 'Demo Mode · No Hardware Output',
+    'g4.cal_homing': 'Auto Limit Homing…',
+    'g4.cal_zeroing': 'Zeroing…',
+    'g4.cal_error': 'Zero/Home Failed · {err}',
+    'g4.cal_done': 'Zeroed',
+    'g4.cal_pending': 'Not Zeroed',
+    'g4.tracks_stale': 'Waiting for fresh control snapshot · Last sample {ms} ms ago',
+    'g4.tracks_axes_demo': '{online}/{dof} axes demo',
+    'g4.tracks_axes_online': '{online}/{dof} axes online',
+    'g4.tracks_sample': 'Sample {ms} ms',
+    'g4.tracks_sim_use': 'Sim {ms} ms',
+    'g4.tracks_contact': 'Contact {ms} ms',
+    'g4.tracks_pose': 'Pose {ms} ms',
+    'g4.tracks_max_err': 'Max Err {err} rad',
+    'g4.conn_lost': 'Web control connection lost',
+    'g4.cmd_failed': 'Command failed to submit — check connection and retry.',
+    'g4.scene_reset_done': 'Scene reset',
+    'g4.switching_tabletop': 'Switching to "{label}"…',
+    'g4.switched_tabletop': 'Switched to "{label}"',
+    'g4.switching_task': 'Switching to "{label}" (glove stays online & zeroed)…',
+    'g4.loading_scene': 'Loading new scene, please wait…',
+    'g4.switching_model_rebuild': 'Switching hand model and rebuilding scene, please wait…',
+    'g4.switching_model': 'Switching hand model to {label}…',
+    'g4.model_switch_failed': 'Hand model switch failed, please retry.',
+    'g4.confirm_zero': 'This will disable hardware torque and re-record zero. Please keep the glove in the reference pose.',
+    'g4.confirm_home': 'This will gently push fingers with low torque to the extended mechanical stops and auto-save zero.\n\nEnsure the glove is on its stand (NEVER wear it on your hand)!',
+
+    // VR Connect Modal
+    'vr.modal_aria': 'Connect Meta Quest VR Headset',
+    'vr.modal_title': 'Connect VR Headset (Meta Quest 3 / 3S)',
+    'vr.close_aria': 'Close',
+    'vr.checking_scene': 'Checking current scene…',
+    'vr.switch_tabletop': 'Switch to VR Tabletop Tasks',
+    'vr.tracking_waiting': 'Headset: Waiting for connection',
+    'vr.tracking_prefix': 'Headset: {status}',
+    'vr.scene_fixed': 'Scene: Fixed-Wrist Grasp (VR requires "VR Tabletop Tasks")',
+    'vr.scene_ready': 'Scene: VR Tabletop Tasks (Ready)',
+    'vr.m1_title': 'Method 1: One-Click USB Connection',
+    'vr.m1_badge': 'Recommended · Lowest Latency · No Cert Prompt',
+    'vr.usb_checking': 'Detecting local ADB and Quest USB devices…',
+    'vr.usb_connect': 'USB One-Click Connect & Launch',
+    'vr.usb_refresh': 'Refresh',
+    'vr.adb_install_label': 'Install ADB:',
+    'vr.copy_cmd': 'Copy Command',
+    'vr.copied': 'Copied ✓',
+    'vr.copy_url': 'Copy URL',
+    'vr.wifi_adb_enable': 'Enable Wireless ADB (5555)',
+    'vr.wifi_adb_enable_title': 'Click once while USB is connected, then unplug for wireless ADB',
+    'vr.wifi_adb_placeholder': 'Quest IP (e.g. 192.168.111.88)',
+    'vr.wifi_adb_connect': 'Wireless ADB Connect',
+    'vr.m2_title': 'Method 2: Wi-Fi Direct Connection',
+    'vr.m2_badge': 'No Cable · No ADB Required',
+    'vr.m2_desc_html': 'Ensure Quest and this PC are on the same Wi-Fi, open the HTTPS URL below in the Quest browser (on first certificate warning click <strong>Advanced → Proceed</strong>), then click <strong>Enter VR Scene</strong> in the top-right:',
+    'vr.tips_html': '<strong>In-headset left controller:</strong> <strong>Left Trigger</strong> = Align horizontal table; <strong>Left Y</strong> = Toggle force feedback; <strong>AR Overlap Calibration</strong> = Start via web "Start AR Overlap Calibration" button (then <strong>Left Trigger / X</strong> to confirm &amp; save, <strong>Left Grip</strong> to reposition, <strong>Left Y</strong> to cancel).',
+    'vr.usb_no_adb_with_dev': 'Detected {product} on USB, but adb is not installed on this PC (install below for one-click launch).',
+    'vr.usb_no_adb': 'adb is not installed on this PC (install below for USB one-click connect, or use Method 2 Wi-Fi Direct).',
+    'vr.usb_ready': 'Headset detected: {tag}{serial} ({transport} · Ready)',
+    'vr.usb_unauth': 'Headset {serial} USB debugging unauthorized: put on the headset and click "Always allow from this computer".',
+    'vr.usb_not_ready': 'Detected {product} on USB, but ADB is not ready: enable Developer Mode and USB Debugging on the headset.',
+    'vr.usb_none': 'ADB ready, no Quest detected yet: plug in USB-C cable and allow "USB Debugging" in the headset.',
+    'vr.lan_err': 'LAN HTTPS unavailable: {err}',
+    'vr.lan_none': 'No usable LAN HTTPS addresses detected.',
+    'vr.refreshing': 'Refreshing VR connection status…',
+    'vr.connecting': 'Connecting to Quest headset…',
+    'vr.req_failed': 'Request failed ({status})',
+    'vr.connect_started': 'Connection initiated',
+    'vr.connect_failed': 'Connection failed',
+    'vr.req_timeout': 'Request timed out or disconnected — check if the server is online.',
+    'vr.switching_to_tabletop': 'Switching to "VR Tabletop Tasks"…',
+    'vr.switched_to_tabletop': 'Triggered switch to "VR Tabletop Tasks", reloading shortly…',
+    'vr.switch_failed': 'Scene switch failed — click the "VR Tabletop Tasks" tab in the header.',
+    'vr.rescanning': 'Rescanning USB / ADB devices…',
+    'vr.rescanned': 'Detection refreshed.',
+
+    // 3D Force Diagnostics HUD (diagnostics.js)
+    'hud.mode_waiting': 'Waiting for feedback frame',
+    'hud.mode_active': 'Hardware Torque Active',
+    'hud.mode_requested': 'Requested · Waiting for frame',
+    'hud.mode_preview': 'Sim Feedback Preview',
+    'hud.right_wrist': 'Right Wrist',
+    'hud.contact': 'Contact',
+    'hud.contact_hit': 'Object Loaded',
+    'hud.contact_free': 'Free Space',
+    'hud.left_hand': 'Left Hand',
+    'hud.left_optical': 'Optical Tracking',
+    'hud.left_ctrl': 'Controller Support',
+    'hud.left_waiting': 'Waiting',
+    'hud.glove_input': 'Glove Input',
+    'hud.loaded_axes': 'Loaded Axes',
+    'hud.waiting_contact': 'Waiting for contact',
+    'hud.none': 'None',
+    'hud.light_touch': 'Light Touch',
+    'hud.nominal_torque': 'Nominal Torque',
+    'hud.axis_current': 'Axis Current',
+    'hud.loads_title': 'Contact Loads',
+    'hud.loads_sub_16': 'J1–J16 · Model Nominal Torque (N·m)',
+    'hud.loads_sub_12': 'J1–J12 · Model Nominal Torque (N·m)',
+
+    // 3D Calibration Guide HUD (calibration-guide.js)
+    'calhud.fb_on': 'ON',
+    'calhud.fb_standby': 'Standby',
+    'calhud.fb_off': 'OFF',
+    'calhud.banner_align': '[L Trigger] Align Table   |   [L Y] Force ({fb})   |   [L X] AR Calib',
+    'calhud.banner_idle': 'Left Ctrl: Y = Force ({fb})   |   Trigger = Align Table   |   X / Grip = AR Calib',
+    'calhud.title': 'AR Overlap Calibration (Left Controller)',
+    'calhud.ctrl_tracked': '● Right Ctrl Tracked',
+    'calhud.ctrl_waiting': '○ Waiting Right Ctrl',
+    'calhud.step1': '1. Place your real right glove inside the static virtual hand until aligned',
+    'calhud.step2': '2. Press [Left Grip] to reposition the virtual hand in front of you',
+    'calhud.step3': '3. Hold steady and press [Left Trigger / X] to confirm & auto-save',
+    'calhud.footer': '[L Trigger / X] Confirm & Save   |   [L Grip] Reposition   |   [L Y] Cancel',
+
+    // Tab 3: Real-Hand Force Feedback (ve33_sharpa.html / ve33_sharpa.js / sharpa-viewer.js)
+    'sharpa.page_title': 'SuperDex · Real-Hand Force Feedback',
+    'sharpa.h1': 'Real-Hand Force Feedback',
+    'sharpa.panel_aria': 'Real-hand force feedback console',
+    'sharpa.preview_aria': 'Synced split-screen 3D visualization for MotorHand and WujiHand2',
+    'sharpa.stop': 'Emergency Stop (Esc)',
+    'sharpa.left_init': 'Left: MotorHand Exoskeleton',
+    'sharpa.right_init': 'Right: Initializing 3D Hand View…',
+    'sharpa.reset_cam': 'Reset Sync View',
+    'sharpa.sync_tip': 'Synced Dual View · Drag Rotate · Scroll Zoom · Right-Drag Pan',
+    'sharpa.pads_on': 'Soft Pads: ON',
+    'sharpa.pads_off': 'Soft Pads: OFF',
+    'sharpa.pads_title': 'Toggle WujiHand2 palm and fingertip soft pads visibility',
+    'sharpa.discover': 'Auto Discover',
+    'sharpa.not_scanned': 'Not Scanned',
+    'sharpa.detected': 'Detected: {brief}',
+    'sharpa.device_picker_aria': 'Select discovered device',
+    'sharpa.start_sim': 'Start Sim',
+    'sharpa.sim_demo': 'Sim Demo',
+    'sharpa.sim_demo_title': '4-action sim loop: 1. Full Open (w/ Splay) → 2. Sequential 4-Finger Pinch → 3. Full Open & Close → 4. Parallel Fist',
+    'sharpa.start_real': 'Start Real',
+    'sharpa.switch_real': 'Switch to Real',
+    'sharpa.real_demo': 'Real Demo',
+    'sharpa.switch_real_demo': 'Switch to Real Demo',
+    'sharpa.real_demo_title': '4-action hardware demo loop (drives real WujiHand2 + physical MotorHand together; click Pause Demo first before takeover or sync home)',
+    'sharpa.homing_short': 'Homing…',
+    'sharpa.takeover_short': 'Takeover',
+    'sharpa.resume_demo': 'Resume Demo',
+    'sharpa.pause_demo': 'Pause Demo',
+    'sharpa.home_takeover': 'Home & Hold',
+    'sharpa.home_takeover_title': 'Smoothly sync-home both WujiHand2 and MotorHand to zero (~1.8s, avoids 120° wrap boundary), then click "Zero-Pose Takeover (Space)"',
+    'sharpa.homing_dual': 'Dual Homing…',
+    'sharpa.homed_hold_btn': 'At Zero (Ready)',
+    'sharpa.home_stop': 'Sync Home & Stop',
+    'sharpa.home_stop_title': 'Available while demo is paused: smoothly sync-home both WujiHand2 and MotorHand (~1.8s) and safely stop demo',
+    'sharpa.homing_dual_sync': 'Sync Homing…',
+    'sharpa.connecting': 'Connecting…',
+    'sharpa.target_aria': 'Record and replay target',
+    'sharpa.target_real': 'Real',
+    'sharpa.target_sim': 'Sim',
+    'sharpa.record': 'Record Data',
+    'sharpa.record_sim_start': 'Start Sim Recording',
+    'sharpa.record_stop': 'Stop & Save',
+    'sharpa.traj_aria': 'Recorded trajectories',
+    'sharpa.no_traj': '(No {robot} trajectories)',
+    'sharpa.no_traj_generic': '(No recorded trajectories)',
+    'sharpa.refresh': 'Refresh',
+    'sharpa.replay': 'Replay Data',
+    'sharpa.takeover': 'Human Takeover (Space)',
+    'sharpa.takeover_resume_demo': 'Takeover · Resume Demo (Space)',
+    'sharpa.takeover_resume_replay': 'Takeover · Resume Replay (Space)',
+    'sharpa.takeover_zero': 'Zero-Pose Takeover (Space)',
+    'sharpa.takeover_pause_first': 'Pause Demo Before Takeover',
+    'sharpa.takeover_start': 'Start Takeover (Space)',
+    'sharpa.drawer_title': 'Live Telemetry & Runtime Logs',
+    'sharpa.drawer_hint': 'Joint Pose & Force · Glove Impedance · Native Logs',
+    'sharpa.joints_heading': '{robot} {dof}-DOF Live Pose & Force Feedback',
+    'sharpa.joints_col_name': '{robot} Joint',
+    'sharpa.col_actual': 'Actual rad',
+    'sharpa.col_target': 'Target rad',
+    'sharpa.col_load_a': 'Load Current A',
+    'sharpa.col_load_nm': 'Load Torque N·m',
+    'sharpa.col_contact': 'Contact',
+    'sharpa.hit': '● Hit',
+    'sharpa.glove_heading': 'MotorHand {dof}-DOF Position Impedance Feedback',
+    'sharpa.col_axis': 'Axis',
+    'sharpa.col_est_nm': 'Est. Torque N·m',
+    'sharpa.logs_heading': 'Runtime Logs ({binary})',
+    'sharpa.logs_empty': 'No active control session yet.',
+    'sharpa.side_left': 'Left',
+    'sharpa.side_right': 'Right',
+    'sharpa.viewer_left': 'Left: MotorHand {glove}{contact}',
+    'sharpa.viewer_left_loading': 'Left: Loading MotorHand {glove}…',
+    'sharpa.viewer_right_loading': 'Right: Loading {robot}…',
+    'sharpa.viewer_right_ready': 'Right: {robot} · Ready',
+    'sharpa.viewer_force_tag': ' · Force: {fingers}',
+    'sharpa.viewer_demo_homing_stop': 'Right: {robot} · {kind} Sync Homing & Stopping…',
+    'sharpa.viewer_demo_homing_takeover': 'Right: {robot} · {kind} Sync Homing for Takeover…',
+    'sharpa.viewer_demo_takeover': 'Right: {robot} · {kind} Takeover Active{contact}',
+    'sharpa.viewer_homed_hold': 'Right: {robot} · Dual Homed Hold (Click Takeover / Space)',
+    'sharpa.viewer_demo_paused': 'Right: {robot} · {kind} Paused Hold (Home / Takeover / Stop){stage}',
+    'sharpa.viewer_demo_running': 'Right: {robot} · {kind}{stage}',
+    'sharpa.viewer_right_status': 'Right: {robot} · {mode}{contact}',
+    'sharpa.viewer_mode_homing': 'Sync Homing for Takeover…',
+    'sharpa.viewer_mode_homed_hold': 'Dual Homed Hold (Click Takeover / Space)',
+    'sharpa.viewer_mode_sim_sync': 'Sim Teleop Sync',
+    'sharpa.viewer_mode_real_sync': 'Real-Time Hardware Sync',
+    'sharpa.viewer_mode_standby': 'Standby Preview',
+    'sharpa.status_demo_homing_stop': '{robot} · {kind} Sync Homing & Stopping… ({pct}%)',
+    'sharpa.status_demo_homing_takeover': '{robot} · {kind} Sync Homing for Takeover… ({pct}%)',
+    'sharpa.status_demo_takeover': '{robot} · {kind} Takeover Active',
+    'sharpa.status_homed_hold': '{robot} · Dual Homed Hold · Click "Zero-Pose Takeover"',
+    'sharpa.status_demo_paused': '{robot} · {kind} Paused Hold (Home / Takeover / Stop){stage}',
+    'sharpa.status_demo_running': '{robot} · {kind}{stage}',
+    'sharpa.status_homing_takeover': '{robot} · Sync Homing for Takeover… ({pct}%)',
+    'sharpa.status_role_sim': 'Sim Teleop',
+    'sharpa.status_role_real': 'Real-Hand Feedback',
+    'sharpa.status_role_takeover': 'Human Takeover',
+    'sharpa.status_role_replay': 'Replaying',
+    'sharpa.status_rec_tag': ' · Recording',
+    'sharpa.status_stopped': 'Stopped · {err}',
+    'sharpa.status_standby': 'Standby · {robot}',
+    'sharpa.status_missing_bin': 'Missing {binary}',
+    'sharpa.msg_comm_failed': 'Control communication failed: {err}',
+    'sharpa.msg_discovering': 'Scanning Ethernet for WujiHand2…',
+    'sharpa.msg_discovered_one': 'Auto-detected: {brief}',
+    'sharpa.msg_discovered_many': 'Detected {n} devices — select from the dropdown.',
+    'sharpa.msg_discovered_none': 'No online WujiHand2 found on Ethernet — check cable/power or click "Start Sim".',
+    'sharpa.msg_demo_sim_resumed': 'Resumed 4-action simulation demo.',
+    'sharpa.msg_demo_sim_paused': 'Sim demo paused in hold pose (torque maintained). Click "Start Takeover (Space)", "Resume Demo", or "Sync Home & Stop".',
+    'sharpa.msg_demo_sim_started': 'Started 4-action sim demo via bidirectional solver; click "Pause Demo" first before takeover.',
+    'sharpa.msg_demo_real_resumed': 'Resumed 4-action hardware demo.',
+    'sharpa.msg_demo_real_paused': 'Real demo paused in hold pose (torque maintained). Click "Start Takeover (Space)", "Resume Demo", or "Sync Home & Stop".',
+    'sharpa.msg_demo_real_started': 'Started WujiHand2 4-action hardware demo; click "Pause Demo" first before takeover or sync home.',
+    'sharpa.msg_home_takeover_req': 'Running synchronized smooth homing to zero-hold for WujiHand2 & MotorHand…',
+    'sharpa.msg_home_takeover_ok': 'Sync homing in progress (~1.8s). Both hands will hold at zero — click "Zero-Pose Takeover (Space)" when ready.',
+    'sharpa.msg_home_stop_req': 'Running synchronized smooth homing and stopping demo…',
+    'sharpa.msg_home_stop_ok': 'Sync homing in progress (~1.8s). Demo will safely stop upon reaching zero.',
+    'sharpa.msg_servo_homing': 'Running 2s smooth servo homing on glove…',
+    'sharpa.msg_rec_saved': 'Recording stopped and saved.',
+    'sharpa.msg_select_traj': 'Please record and select a trajectory first.',
+    'sharpa.msg_pause_before_space': 'Click "Pause Demo" first to hold pose with torque before pressing Space to take over.',
+    'sharpa.msg_switching_task': 'Switching to "{label}"…',
+    'sharpa.msg_switch_failed': 'Switch failed, please retry.',
+    'sharpa.msg_switching_model': 'Switching hand model…',
+    'sharpa.msg_switching_task_generic': 'Switching task…',
+    'sharpa.confirm_start_real': 'About to {action} and enable real-hand position-impedance force feedback{rec}.\nEnsure the area around the robot hand and glove is clear; press Esc anytime for emergency stop.',
+    'sharpa.confirm_action_switch': 'stop current simulation and start {robot} hardware',
+    'sharpa.confirm_action_start': 'start {robot} hardware',
+    'sharpa.confirm_rec_suffix': ' (with trajectory recording)',
+    'sharpa.confirm_real_demo': 'About to {heading} (bidirectional synced motion: real WujiHand2 + physical MotorHand 16-DOF exoskeleton).\n• Sequence: Full Open (w/ Splay) → Sequential 4-Finger Pinch → Full Open & Close → Parallel Fist\n• Click "Pause Demo" first to hold pose before takeover or sync home\n• Ensure the workspace is clear; press Esc anytime for emergency stop.',
+    'sharpa.confirm_real_demo_switch': 'stop current simulation and start WujiHand2 4-action hardware demo',
+    'sharpa.confirm_real_demo_start': 'start WujiHand2 4-action hardware demo',
+    'sharpa.confirm_replay_sim': 'About to start {robot} simulation replay (drives physical MotorHand glove along trajectory without real dexterous hand; Space = takeover, Esc = emergency stop):\nTrajectory: {name}',
+    'sharpa.confirm_replay_real': 'About to start {robot} hardware replay (real dexterous hand + physical MotorHand synced motion; Space = takeover, Esc = emergency stop):\nTrajectory: {name}',
+  },
+  zh: {
+    'lang.toggle_title': '切换中英文 / Switch language',
+    'lang.toggle_aria': '切换中英文界面',
+    'nav.task_aria': '仿真任务切换',
+    'tab.local_grasp': '固定腕部抓握',
+    'tab.tabletop': 'VR 桌面多物体',
+    'tab.sharpa_real': '真机力反馈',
+    'btn.servo_home': '手动伺服回零 (2s)',
+    'btn.servo_home_stop': '急停回零',
+    'btn.servo_home_running': '伺服回零中 (2s)…',
+    'btn.servo_home_title': '在 2 秒内以柔顺限流模式将真机手套平滑伺服回到标定零位并自动卸力',
+
+    'wrist.page_title': 'SuperDex · MotorHand 接触诊断',
+    'wrist.h1_default': '右手与二阶魔方',
+    'wrist.h1_local_grasp': 'MotorHand {model} 本地抓握',
+    'wrist.h1_tabletop': 'MotorHand {model} VR 桌面任务',
+    'wrist.h1_palm_test': 'MotorHand {model} 掌心测试',
+    'wrist.h1_cube': '右手与二阶魔方 ({model})',
+    'wrist.preview_aria': '实时仿真与受力诊断视窗',
+    'wrist.connect_vr': '连接 VR',
+    'wrist.vr_tracking': 'VR 已连接 · 跟踪中',
+    'wrist.vr_connected': 'VR 已连接 · 待对齐',
+    'wrist.enter_xr': '进入头显场景',
+    'wrist.scene_task': '场景任务',
+    'wrist.tabletop_aria': '桌面任务切换',
+    'wrist.midi_on': '琴声：开',
+    'wrist.midi_off': '琴声：关',
+    'wrist.midi_idle': '♪ 按下琴键即可发声',
+    'wrist.midi_playing': '♪ 弹奏中: {notes}',
+    'wrist.cube_mode': '魔方模式',
+    'wrist.cube_fixed': '固定中心',
+    'wrist.cube_free': '自由抓取',
+    'wrist.reset_scene': '初始化场景',
+    'wrist.right_wrist': '右腕定位',
+    'wrist.source_controller': '右手柄',
+    'wrist.source_hand': '光学手部追踪',
+    'wrist.show_diagnostics': '显示半透明受力手',
+    'wrist.force_scale': '颜色满量程',
+    'wrist.loading_model': '正在加载模型…',
+    'wrist.status_local_ready': '固定腕部已就绪。',
+    'wrist.status_desktop_preview': '桌面预览已连接。请点击右上角「连接 VR」接入 Meta Quest 头显。',
+    'wrist.status_palm_ready': '固定腕部与掌心球已就绪。',
+    'wrist.status_tabletop_ready': '桌面与测试方块已就绪。',
+    'wrist.status_cube_ready': '手部与魔方已就绪。',
+    'wrist.status_entering_xr': '正在进入 Quest 沉浸场景',
+    'wrist.status_xr_running': '沉浸场景运行中',
+    'wrist.status_xr_exited': '已退出沉浸场景。',
+    'wrist.status_load_failed': '加载失败：{err}',
+    'wrist.err_incomplete_links': '模型链接不完整',
+    'wrist.xr_hint_html': '头显内左手柄操作：<strong>左手 Y 键</strong> = 开启 / 关闭力反馈；<strong>左手扳机</strong> = 对齐水平桌面；虚实重合标定仅通过网页「进入虚实重合标定」按钮进入（标定中按左手扳机 / X 确认保存、侧握重摆位置、Y 取消）。',
+
+    'cal.section_aria': '手柄 6DoF 虚实重合标定',
+    'cal.title': '虚实重合标定（网页按钮进入 · 头显内确认）',
+    'cal.current_uncal': '当前: 未标定',
+    'cal.current_prefix': '当前：{badge}',
+    'cal.badge_6dof': '6DoF 已标定 · 杆臂 {offset}',
+    'cal.badge_uncal': '未标定 · 偏移 {offset}',
+    'cal.start': '进入虚实重合标定',
+    'cal.cancel': '取消标定',
+    'cal.reset': '清除标定',
+    'cal.status_idle': '仅通过上方「进入虚实重合标定」按钮进入（不绑定手柄入口，避免误触）；进入后在头显内按【左手扳机 / X】确认保存、【左手侧握】重摆位置、【左手 Y】取消。',
+    'cal.status_active': '虚实重合标定中：在头显里把真实右手手套伸进眼前虚拟手重合，按【左手扳机 / X 键】确认并自动保存（【左手侧握】重摆位置，【左手 Y】取消）。',
+    'cal.warn_confirm_failed': '确认失败：请确保真实手套与虚拟手重合且右手柄在视野内',
+    'cal.warn_no_right_ctrl': '未检测到右手柄 6DoF 位姿，请确保右手柄亮灯并在头显视野内',
+
+    'grasp.section_aria': '本地抓握设置',
+    'grasp.object': '物体',
+    'grasp.none': '无物体',
+    'grasp.size': '尺寸',
+    'grasp.size_hint': '拖动时线框表示目标尺寸，实体显示当前碰撞尺寸；松手应用。',
+    'grasp.hardness': '硬度（1 为刚体）',
+    'grasp.rotation': '旋转',
+    'grasp.clearance': '掌心空间不足，张手后物体将归位。',
+
+    'demo.section_aria': '全轴交互式仿真控制',
+    'demo.title_default': '全轴交互仿真控制（无硬件测试）',
+    'demo.title_16': '全 16 轴交互仿真控制（含 J13–J16 四指侧摆 · 无硬件测试）',
+    'demo.title_12': '全 12 轴交互仿真控制（无硬件测试）',
+    'demo.mode_manual': '手动全轴控制中',
+    'demo.mode_auto': '自动演示波形中',
+    'demo.preset_auto': '自动演示',
+    'demo.preset_open': '摊平零位',
+    'demo.preset_fist': '握拳',
+    'demo.preset_spread_out': '四指扇形张开',
+    'demo.preset_spread_in': '四指并拢',
+    'demo.preset_pinch_index': '食指对指',
+    'demo.preset_pinch_middle': '中指对指',
+
+    'g4.section_aria': 'MotorHand 网页控制台',
+    'g4.heading': 'MotorHand 控制台',
+    'g4.waiting_proc': '等待控制进程',
+    'g4.enable': '启用力反馈',
+    'g4.disable': '停止力反馈',
+    'g4.align': '对齐右腕',
+    'g4.home': '自动顶限位回零',
+    'g4.home_title': '手套放支架上时，小电流自动轻靠伸直机械限位定零',
+    'g4.zero': '标零并卸力',
+    'g4.th_axis': '轴',
+    'g4.th_motor': '模型电机',
+    'g4.th_encoder': '编码器 °',
+    'g4.th_input': '当前输入 rad',
+    'g4.th_input_title': '最新编码器换算并按行程限位',
+    'g4.th_frame_input': '同帧输入 rad',
+    'g4.th_frame_input_title': '实际驱动这次物理求解的输入',
+    'g4.th_sim': '仿真 rad',
+    'g4.th_err': '同帧角差 rad',
+    'g4.th_err_title': '同一物理帧内的仿真角减输入角',
+    'g4.th_contact': '接触投影 N·m',
+    'g4.th_contact_title': '仿真物理接触力投影至电机轴',
+    'g4.th_pos': '位置补偿 N·m',
+    'g4.th_pos_title': '真实接触且方向相符时的角差补偿',
+    'g4.th_nominal': '名义 N·m',
+    'g4.th_nominal_title': '接触与位置力矩经滤波限幅后的模型值',
+    'g4.th_sent': '下发 N·m',
+    'g4.th_sent_title': '已提交 MIT 的前馈电机轴力矩',
+    'g4.th_current': '电机 A',
+    'g4.th_age': '年龄 ms',
+    'g4.th_state': '状态',
+    'g4.mode_stale': '状态待更新',
+    'g4.mode_rearm': '保护停止',
+    'g4.mode_homing': '伺服回零中',
+    'g4.mode_active': '输出中',
+    'g4.mode_standby': '待命',
+    'g4.mode_off': '关闭',
+    'g4.interruption_tag': ' · 中断 {n} 次 · 上次 {reason}',
+    'g4.handoff_tag': ' · 新帧接续 {n} 次 · 最近超期 {ms} ms',
+    'g4.cal_demo': '演示模式 · 无真机输出',
+    'g4.cal_homing': '自动顶限位回零中',
+    'g4.cal_zeroing': '正在标零',
+    'g4.cal_error': '标零/回零失败 · {err}',
+    'g4.cal_done': '已标零',
+    'g4.cal_pending': '待标零',
+    'g4.tracks_stale': '等待新控制快照 · 上次采样 {ms} ms 前',
+    'g4.tracks_axes_demo': '{online}/{dof} 轴演示',
+    'g4.tracks_axes_online': '{online}/{dof} 轴在线',
+    'g4.tracks_sample': '采集 {ms} ms',
+    'g4.tracks_sim_use': '仿真使用 {ms} ms',
+    'g4.tracks_contact': '接触帧 {ms} ms',
+    'g4.tracks_pose': '定位 {ms} ms',
+    'g4.tracks_max_err': '同帧最大角差 {err} rad',
+    'g4.conn_lost': '网页控制连接中断',
+    'g4.cmd_failed': '操作未提交，请检查连接后重试。',
+    'g4.scene_reset_done': '场景已初始化',
+    'g4.switching_tabletop': '正在切换至「{label}」…',
+    'g4.switched_tabletop': '已切换至「{label}」',
+    'g4.switching_task': '正在切换到「{label}」（手套保持在线与标零）…',
+    'g4.loading_scene': '正在加载新场景，请稍候…',
+    'g4.switching_model_rebuild': '正在切换手部自由度模型并重建场景，请稍候…',
+    'g4.switching_model': '正在切换手部型号至 {label}（自动卸载旧闭链并加载新模型）…',
+    'g4.model_switch_failed': '手部型号切换失败，请重试。',
+    'g4.confirm_zero': '将关闭真机出力并重录零位。请保持手套在参考姿态。',
+    'g4.confirm_home': '将用极小力矩轻推手指至伸直机械硬限位并自动保存零位。\n\n请确认手套已取下并放在支架上（切勿佩戴在人手上）！',
+
+    'vr.modal_aria': '连接 Meta Quest VR 头显',
+    'vr.modal_title': '连接 VR 头显（Meta Quest 3 / 3S）',
+    'vr.close_aria': '关闭',
+    'vr.checking_scene': '正在检查当前场景…',
+    'vr.switch_tabletop': '切换到 VR 桌面多物体',
+    'vr.tracking_waiting': '头显状态：等待接入',
+    'vr.tracking_prefix': '头显状态：{status}',
+    'vr.scene_fixed': '当前场景：固定腕部抓握（VR 需切至「VR 桌面多物体」）',
+    'vr.scene_ready': '当前场景：VR 桌面多物体（已就绪）',
+    'vr.m1_title': '方式一：USB 数据线一键连接',
+    'vr.m1_badge': '推荐 · 最低延迟 · 免证书提示',
+    'vr.usb_checking': '正在检测本机 ADB 与 Quest USB 设备…',
+    'vr.usb_connect': 'USB 一键连接并打开头显',
+    'vr.usb_refresh': '刷新检测',
+    'vr.adb_install_label': '安装 ADB 命令：',
+    'vr.copy_cmd': '复制命令',
+    'vr.copied': '已复制 ✓',
+    'vr.copy_url': '复制地址',
+    'vr.wifi_adb_enable': '开启无线 ADB (5555)',
+    'vr.wifi_adb_enable_title': '插 USB 时点击一次后即可拔线无线连接',
+    'vr.wifi_adb_placeholder': 'Quest IP（如 192.168.111.88）',
+    'vr.wifi_adb_connect': '无线 ADB 连接',
+    'vr.m2_title': '方式二：Wi-Fi 无线直连',
+    'vr.m2_badge': '免数据线 · 免安装 ADB',
+    'vr.m2_desc_html': '确保 Quest 与本机在同一 Wi-Fi，在头显自带浏览器打开以下 HTTPS 地址（首次提示证书风险时点 <strong>高级 → 继续前往</strong>），再点右上角 <strong>进入头显场景</strong>：',
+    'vr.tips_html': '<strong>头显内左手柄操作：</strong><strong>左手扳机</strong> = 对齐水平桌面；<strong>左手 Y</strong> = 开启 / 关闭力反馈；<strong>虚实重合标定</strong> = 通过网页「进入虚实重合标定」按钮进入（进入后按 <strong>左手扳机 / X</strong> 确认保存、<strong>左手侧握</strong> 重摆位置、<strong>左手 Y</strong> 取消）。',
+    'vr.usb_no_adb_with_dev': '检测到 {product} 已接入 USB，但本机尚未安装 adb（安装后即可一键拉起头显页面）。',
+    'vr.usb_no_adb': '本机尚未安装 adb（可按下方命令安装以启用 USB 一键直连，或直接使用方式二 Wi-Fi 无线直连）。',
+    'vr.usb_ready': '已识别头显：{tag}{serial}（{transport} · 就绪）',
+    'vr.usb_unauth': '头显 {serial} 未授权 USB 调试：请戴上头显点击「始终允许来自这台计算机」。',
+    'vr.usb_not_ready': '检测到 {product} USB 连接，但 ADB 未就绪：请确认头显已开启开发者模式与 USB 调试。',
+    'vr.usb_none': 'ADB 已就绪，尚未检测到 Quest 设备：请插入 USB-C 数据线并在头显内允许「USB 调试」。',
+    'vr.lan_err': '局域网 HTTPS 未启用：{err}',
+    'vr.lan_none': '未检测到可用的局域网 HTTPS 地址。',
+    'vr.refreshing': '正在刷新 VR 连接状态…',
+    'vr.connecting': '正在连接 Quest 头显…',
+    'vr.req_failed': '请求失败 ({status})',
+    'vr.connect_started': '已发起连接',
+    'vr.connect_failed': '连接失败',
+    'vr.req_timeout': '请求超时或连接中断，请检查服务是否在线。',
+    'vr.switching_to_tabletop': '正在切换到「VR 桌面多物体」场景…',
+    'vr.switched_to_tabletop': '已触发切换至「VR 桌面多物体」，页面即将自动刷新…',
+    'vr.switch_failed': '切换场景失败，请直接点击顶部「VR 桌面多物体」标签。',
+    'vr.rescanning': '正在重新检测 USB / ADB 设备…',
+    'vr.rescanned': '检测已刷新。',
+
+    'hud.mode_waiting': '等待有效反馈帧',
+    'hud.mode_active': '真机出力已启用',
+    'hud.mode_requested': '已请求启用 · 等待有效帧',
+    'hud.mode_preview': '仿真反馈预览',
+    'hud.right_wrist': '右腕',
+    'hud.contact': '接触',
+    'hud.contact_hit': '物体受力',
+    'hud.contact_free': '自由空间',
+    'hud.left_hand': '左手',
+    'hud.left_optical': '光学追踪',
+    'hud.left_ctrl': '手柄支撑',
+    'hud.left_waiting': '等待追踪',
+    'hud.glove_input': '手套输入',
+    'hud.loaded_axes': '受力轴',
+    'hud.waiting_contact': '等待有效接触帧',
+    'hud.none': '无',
+    'hud.light_touch': '轻触',
+    'hud.nominal_torque': '名义力矩',
+    'hud.axis_current': '同轴回报',
+    'hud.loads_title': '接触载荷',
+    'hud.loads_sub_16': 'J1–J16 · 模型名义力矩（N·m）',
+    'hud.loads_sub_12': 'J1–J12 · 模型名义力矩（N·m）',
+
+    'calhud.fb_on': '已开启',
+    'calhud.fb_standby': '待命',
+    'calhud.fb_off': '已关闭',
+    'calhud.banner_align': '【左手扳机】对齐桌面   |   【左手 Y】力反馈({fb})   |   【左手 X】虚实标定',
+    'calhud.banner_idle': '左手柄：Y = 开关力反馈（{fb}）   |   扳机 = 对齐桌面   |   X/侧握 = 虚实标定',
+    'calhud.title': '虚实重合标定（全程左手柄操作）',
+    'calhud.ctrl_tracked': '● 右手柄已追踪',
+    'calhud.ctrl_waiting': '○ 等待右手柄追踪',
+    'calhud.step1': '1. 把真实右手手套伸进眼前静止的虚拟手里，手背与五指完全重合',
+    'calhud.step2': '2. 如果虚拟手位置不顺手，按【左手侧握键】把它重新摆到眼前',
+    'calhud.step3': '3. 虚实重合后稳住右手，按【左手扳机 / X 键】确认并自动保存',
+    'calhud.footer': '【左手扳机 / X】确认重合保存   |   【左手侧握】重摆位置   |   【左手 Y】取消',
+
+    'sharpa.page_title': 'SuperDex · 真机力反馈',
+    'sharpa.h1': '真机力反馈',
+    'sharpa.panel_aria': '真机力反馈控制台',
+    'sharpa.preview_aria': 'MotorHand 与灵巧手左右分屏同步 3D 实时可视化',
+    'sharpa.stop': '安全停止 (Esc)',
+    'sharpa.left_init': '左：MotorHand 外骨骼手套',
+    'sharpa.right_init': '右：正在初始化灵巧手 3D 视图…',
+    'sharpa.reset_cam': '重置同步视角',
+    'sharpa.sync_tip': '左右双窗同步视角 · 拖拽旋转 · 滚轮缩放 · 右键平移',
+    'sharpa.pads_on': '软垫：开',
+    'sharpa.pads_off': '软垫：关',
+    'sharpa.pads_title': '切换是否显示 WujiHand2 掌心与指腹软垫',
+    'sharpa.discover': '自动识别',
+    'sharpa.not_scanned': '未扫描',
+    'sharpa.detected': '已识别：{brief}',
+    'sharpa.device_picker_aria': '选择已发现设备',
+    'sharpa.start_sim': '启动仿真',
+    'sharpa.sim_demo': '仿真演示',
+    'sharpa.sim_demo_title': '仿真演示四动作轮循：1.手掌完全张开(含侧摆) → 2.四指依次对指 → 3.完全张开(含侧摆)再并拢(无侧摆) → 4.平行握拳',
+    'sharpa.start_real': '启动真机',
+    'sharpa.switch_real': '切真机',
+    'sharpa.real_demo': '真机演示',
+    'sharpa.switch_real_demo': '切真机演示',
+    'sharpa.real_demo_title': '真机四动作循环演示（同时驱动真机 WujiHand2 与实物 MotorHand 手套；中途需先点暂停演示保位再接管或同步回零）',
+    'sharpa.homing_short': '回零中…',
+    'sharpa.takeover_short': '接管中',
+    'sharpa.resume_demo': '继续演示',
+    'sharpa.pause_demo': '暂停演示',
+    'sharpa.home_takeover': '回零待接管',
+    'sharpa.home_takeover_title': '平滑同步将 WujiHand2 与 MotorHand 双端回零并保持零位（约 1.8s，避免 120° 边界问题），到位后再手动点击「人手接管 (Space)」',
+    'sharpa.homing_dual': '双端回零中…',
+    'sharpa.homed_hold_btn': '已在零位待接管',
+    'sharpa.home_stop': '同步回零并关闭',
+    'sharpa.home_stop_title': '仅在演示暂停保位时可用：平滑同步将 WujiHand2 与 MotorHand 双端回零（约 1.8s）后安全关闭演示',
+    'sharpa.homing_dual_sync': '双端同步回零中…',
+    'sharpa.connecting': '正在连接…',
+    'sharpa.target_aria': '录制与回放目标',
+    'sharpa.target_real': '真机',
+    'sharpa.target_sim': '仿真',
+    'sharpa.record': '数据录制',
+    'sharpa.record_sim_start': '开始仿真录制',
+    'sharpa.record_stop': '停止录制并保存',
+    'sharpa.traj_aria': '已录轨迹',
+    'sharpa.no_traj': '（暂无 {robot} 轨迹）',
+    'sharpa.no_traj_generic': '（暂无已录制轨迹）',
+    'sharpa.refresh': '刷新',
+    'sharpa.replay': '数据回放',
+    'sharpa.takeover': '人手接管 (Space)',
+    'sharpa.takeover_resume_demo': '接管中 · 恢复演示 (Space)',
+    'sharpa.takeover_resume_replay': '接管中 · 恢复回放 (Space)',
+    'sharpa.takeover_zero': '零位人手接管 (Space)',
+    'sharpa.takeover_pause_first': '先暂停演示再接管',
+    'sharpa.takeover_start': '开始人手接管 (Space)',
+    'sharpa.drawer_title': '实时遥测与运行日志',
+    'sharpa.drawer_hint': '关节姿态与受力 · 手套阻抗 · 底层日志',
+    'sharpa.joints_heading': '{robot} {dof} 轴实时姿态与受力反馈',
+    'sharpa.joints_col_name': '{robot} 关节',
+    'sharpa.col_actual': '实测 rad',
+    'sharpa.col_target': '目标 rad',
+    'sharpa.col_load_a': '负载电流 A',
+    'sharpa.col_load_nm': '负载力矩 N·m',
+    'sharpa.col_contact': '受阻',
+    'sharpa.hit': '● 接触',
+    'sharpa.glove_heading': 'MotorHand {dof} 轴位置阻抗力反馈',
+    'sharpa.col_axis': '轴',
+    'sharpa.col_est_nm': '估算力矩 N·m',
+    'sharpa.logs_heading': '运行日志（{binary}）',
+    'sharpa.logs_empty': '尚未启动控制会话。',
+    'sharpa.side_left': '左手',
+    'sharpa.side_right': '右手',
+    'sharpa.viewer_left': '左：MotorHand {glove}{contact}',
+    'sharpa.viewer_left_loading': '左：正在加载 MotorHand {glove}…',
+    'sharpa.viewer_right_loading': '右：正在加载 {robot}…',
+    'sharpa.viewer_right_ready': '右：{robot} · 就绪',
+    'sharpa.viewer_force_tag': ' · 受力: {fingers}',
+    'sharpa.viewer_demo_homing_stop': '右：{robot} · {kind}双端同步回零并关闭中…',
+    'sharpa.viewer_demo_homing_takeover': '右：{robot} · {kind}双端同步回零待接管中…',
+    'sharpa.viewer_demo_takeover': '右：{robot} · {kind}人手接管中{contact}',
+    'sharpa.viewer_homed_hold': '右：{robot} · 双端已回零保位（请点人手接管 / Space）',
+    'sharpa.viewer_demo_paused': '右：{robot} · {kind}已暂停保位（可回零待接管/接管/关闭）{stage}',
+    'sharpa.viewer_demo_running': '右：{robot} · {kind}{stage}',
+    'sharpa.viewer_right_status': '右：{robot} · {mode}{contact}',
+    'sharpa.viewer_mode_homing': '双端同步回零待接管中…',
+    'sharpa.viewer_mode_homed_hold': '双端已回零保位（请点人手接管 / Space）',
+    'sharpa.viewer_mode_sim_sync': '仿真 Teleop 同步中',
+    'sharpa.viewer_mode_real_sync': '真机实时同步中',
+    'sharpa.viewer_mode_standby': '待命预览',
+    'sharpa.status_demo_homing_stop': '{robot} · {kind}双端同步回零并关闭中… ({pct}%)',
+    'sharpa.status_demo_homing_takeover': '{robot} · {kind}双端同步回零待接管… ({pct}%)',
+    'sharpa.status_demo_takeover': '{robot} · {kind}人手接管中',
+    'sharpa.status_homed_hold': '{robot} · 双端已回零保位 · 请点「人手接管」',
+    'sharpa.status_demo_paused': '{robot} · {kind}已暂停保位（可回零待接管/接管/关闭）{stage}',
+    'sharpa.status_demo_running': '{robot} · {kind}{stage}',
+    'sharpa.status_homing_takeover': '{robot} · 双端同步回零待接管… ({pct}%)',
+    'sharpa.status_role_sim': '仿真 Teleop',
+    'sharpa.status_role_real': '真机力反馈',
+    'sharpa.status_role_takeover': '人手接管中',
+    'sharpa.status_role_replay': '回放中',
+    'sharpa.status_rec_tag': ' · 录制中',
+    'sharpa.status_stopped': '已停止 · {err}',
+    'sharpa.status_standby': '待命 · {robot}',
+    'sharpa.status_missing_bin': '缺少 {binary}',
+    'sharpa.msg_comm_failed': '控制通信失败：{err}',
+    'sharpa.msg_discovering': '正在扫描网口 WujiHand2…',
+    'sharpa.msg_discovered_one': '已自动识别：{brief}',
+    'sharpa.msg_discovered_many': '已识别到 {n} 台设备，请从下拉列表选择。',
+    'sharpa.msg_discovered_none': '网口未检测到在线 WujiHand2，请检查网线与供电，或点击「启动仿真」。',
+    'sharpa.msg_demo_sim_resumed': '已恢复四动作循环仿真演示。',
+    'sharpa.msg_demo_sim_paused': '仿真演示已暂停并保持当前位姿（不会失力），可点击「开始人手接管 (Space)」、「继续演示」或「同步回零并关闭」。',
+    'sharpa.msg_demo_sim_started': '已通过双向求解链路启动四动作仿真演示；如需中途接管，请先点「暂停演示」保位再接管。',
+    'sharpa.msg_demo_real_resumed': '已恢复真机四动作循环演示。',
+    'sharpa.msg_demo_real_paused': '真机演示已暂停并保持当前位姿（不会失力），可点击「开始人手接管 (Space)」、「继续演示」或「同步回零并关闭」。',
+    'sharpa.msg_demo_real_started': '已启动 WujiHand2 真机四动作循环演示；如需中途接管或同步回零退出，请先点「暂停演示」保位。',
+    'sharpa.msg_home_takeover_req': '正在执行 WujiHand2 与 MotorHand 双端同步平滑回零并零位保位…',
+    'sharpa.msg_home_takeover_ok': '双端正在同步平滑回零（约 1.8 秒），到位后将保持零位，准备好后再点「零位人手接管 (Space)」。',
+    'sharpa.msg_home_stop_req': '正在执行 WujiHand2 与 MotorHand 双端同步平滑回零并关闭演示…',
+    'sharpa.msg_home_stop_ok': '双端正在同步平滑回零（约 1.8 秒），到位后将自动安全关闭演示。',
+    'sharpa.msg_servo_homing': '正在执行手套 2s 平滑伺服回零…',
+    'sharpa.msg_rec_saved': '录制已停止并保存。',
+    'sharpa.msg_select_traj': '请先录制并选择一条轨迹。',
+    'sharpa.msg_pause_before_space': '请先点击「暂停演示」保持当前位姿不失力，再按 Space 开始接管。',
+    'sharpa.msg_switching_task': '正在切换到「{label}」…',
+    'sharpa.msg_switch_failed': '切换失败，请重试。',
+    'sharpa.msg_switching_model': '正在切换手部自由度型号…',
+    'sharpa.msg_switching_task_generic': '正在切换任务…',
+    'sharpa.confirm_start_real': '即将{action}并开启真机位置阻抗力反馈{rec}。\n请确认机械手与手套周围安全，随时可按 Esc 安全停机。',
+    'sharpa.confirm_action_switch': '停止当前仿真并启动 {robot} 真机',
+    'sharpa.confirm_action_start': '启动 {robot} 真机',
+    'sharpa.confirm_rec_suffix': '（同时录制轨迹）',
+    'sharpa.confirm_real_demo': '即将{heading}（真机 WujiHand2 + 实物 MotorHand 16-DOF 外骨骼双向同步运动）。\n• 动作轮循：完全张开(含侧摆) → 四指依次对指 → 完全张开(含侧摆)再并拢(无侧摆) → 平行握拳\n• 中途如需人手接管或双端同步回零关闭，请先点「暂停演示」保持位姿不失力\n• 请确认机械手与手套周围安全，随时可按 Esc 安全停机。',
+    'sharpa.confirm_real_demo_switch': '停止当前仿真并启动 WujiHand2 真机四动作循环演示',
+    'sharpa.confirm_real_demo_start': '启动 WujiHand2 真机四动作循环演示',
+    'sharpa.confirm_replay_sim': '即将启动 {robot} 仿真回放（仅驱动实物 MotorHand 手套跟随轨迹，不连真机灵巧手；随时按 Space 人手接管 / Esc 安全停机）：\n轨迹：{name}',
+    'sharpa.confirm_replay_real': '即将启动 {robot} 真机回放（真机灵巧手 + 实物 MotorHand 同步运动；随时按 Space 接管 / Esc 安全停机）：\n轨迹：{name}',
+  },
+};
+
+export function t(key, vars = null, lang = currentLang) {
+  const table = DICT[lang] || DICT.en;
+  let template = table[key] ?? DICT.en[key] ?? key;
+  if (vars && typeof vars === 'object') {
+    template = template.replace(/\{(\w+)\}/g, (_, name) => (
+      vars[name] === undefined || vars[name] === null ? '' : String(vars[name])
+    ));
+  }
+  return template;
+}
+
+// ==================== Domain Catalog Translators ====================
+
+const JOINT_LABELS_BY_LANG = {
+  en: {
+    thumb_cmc_flex: 'Thumb CMC Flex',
+    thumb_cmc_abd: 'Thumb CMC Abd',
+    thumb_mcp: 'Thumb MCP',
+    thumb_ip: 'Thumb IP',
+    index_mcp_flex: 'Index MCP Flex',
+    index_pip: 'Index PIP/DIP',
+    middle_mcp_flex: 'Middle MCP Flex',
+    middle_pip: 'Middle PIP/DIP',
+    ring_mcp_flex: 'Ring MCP Flex',
+    ring_pip: 'Ring PIP/DIP',
+    pinky_mcp_flex: 'Pinky MCP Flex',
+    pinky_pip: 'Pinky PIP/DIP',
+    index_mcp_abd: 'Index Abd',
+    middle_mcp_abd: 'Middle Abd',
+    ring_mcp_abd: 'Ring Abd',
+    pinky_mcp_abd: 'Pinky Abd',
+  },
+  zh: {
+    thumb_cmc_flex: '拇指腕掌屈伸',
+    thumb_cmc_abd: '拇指腕掌外展',
+    thumb_mcp: '拇指掌指',
+    thumb_ip: '拇指指间',
+    index_mcp_flex: '食指掌指屈伸',
+    index_pip: '食指近端联动',
+    middle_mcp_flex: '中指掌指屈伸',
+    middle_pip: '中指近端联动',
+    ring_mcp_flex: '无名指掌指屈伸',
+    ring_pip: '无名指近端联动',
+    pinky_mcp_flex: '小指掌指屈伸',
+    pinky_pip: '小指近端联动',
+    index_mcp_abd: '食指侧摆',
+    middle_mcp_abd: '中指侧摆',
+    ring_mcp_abd: '无名指侧摆',
+    pinky_mcp_abd: '小指侧摆',
+  },
+};
+
+const JOINT_LABELS_SHORT_ZH = {
+  thumb_cmc_flex: '拇指CMC屈伸',
+  thumb_cmc_abd: '拇指CMC外展',
+  thumb_mcp: '拇指MCP',
+  thumb_ip: '拇指IP',
+  index_mcp_flex: '食指MCP',
+  index_pip: '食指PIP',
+  middle_mcp_flex: '中指MCP',
+  middle_pip: '中指PIP',
+  ring_mcp_flex: '无名指MCP',
+  ring_pip: '无名指PIP',
+  pinky_mcp_flex: '小指MCP',
+  pinky_pip: '小指PIP',
+  index_mcp_abd: '食指侧摆',
+  middle_mcp_abd: '中指侧摆',
+  ring_mcp_abd: '无名指侧摆',
+  pinky_mcp_abd: '小指侧摆',
+};
+
+export function jointLabel(jointKey, {compact = false, lang = currentLang} = {}) {
+  if (lang === 'zh') {
+    return (compact ? JOINT_LABELS_SHORT_ZH[jointKey] : JOINT_LABELS_BY_LANG.zh[jointKey]) || jointKey;
+  }
+  return JOINT_LABELS_BY_LANG.en[jointKey] || jointKey;
+}
+
+const GRASP_ASSET_LABELS_EN = {
+  none: 'None',
+  official_sponge: 'Sponge',
+  official_rubber_duck: 'Rubber Duck',
+  official_pear: 'Pear',
+  official_cola_can: 'Cola Can',
+  official_jar: 'Glass Jar',
+};
+
+export function graspAssetLabel(kind, fallback = '', lang = currentLang) {
+  if (lang === 'en' && GRASP_ASSET_LABELS_EN[kind]) {
+    return GRASP_ASSET_LABELS_EN[kind];
+  }
+  if (kind === 'none') return t('grasp.none', null, lang);
+  return fallback || GRASP_ASSET_LABELS_EN[kind] || kind;
+}
+
+const TABLETOP_TASK_LABELS_EN = {
+  shape_box: 'Shape Matching Board',
+  midi: 'MIDI Keyboard',
+  hammer_assembly: 'Hammer Assembly',
+};
+
+export function tabletopTaskLabel(taskId, fallback = '', lang = currentLang) {
+  if (lang === 'en' && TABLETOP_TASK_LABELS_EN[taskId]) {
+    return TABLETOP_TASK_LABELS_EN[taskId];
+  }
+  return fallback || TABLETOP_TASK_LABELS_EN[taskId] || taskId;
+}
+
+const DEMO_STAGE_EN = {
+  '1/4 手掌完全张开（含侧摆）': '1/4 Full Open (w/ Splay)',
+  '2/4 四指依次对指 · 食指': '2/4 Sequential Pinch · Index',
+  '2/4 四指依次对指 · 中指': '2/4 Sequential Pinch · Middle',
+  '2/4 四指依次对指 · 无名指': '2/4 Sequential Pinch · Ring',
+  '2/4 四指依次对指 · 小指': '2/4 Sequential Pinch · Pinky',
+  '3/4 完全张开（含侧摆）': '3/4 Full Open (w/ Splay)',
+  '3/4 手指并拢（无侧摆）': '3/4 Fingers Closed (No Splay)',
+  '4/4 握拳': '4/4 Fist',
+  '4/4 握拳 · 展开': '4/4 Fist · Release',
+  '双端同步回零中…': 'Dual Sync Homing…',
+  '双端同步回零待接管…': 'Dual Sync Homing for Takeover…',
+  '双端已回零保位 · 等待人手接管': 'Dual Homed Hold · Ready for Takeover',
+};
+
+export function translateDemoStage(stage, lang = currentLang) {
+  if (!stage || lang === 'zh') return stage || '';
+  return DEMO_STAGE_EN[stage] || translateBackendText(stage, lang);
+}
+
+// ==================== Dynamic Backend Status Translation ====================
+
+const EXACT_EN = {
+  // Axis states
+  '在线': 'Online',
+  '缺失或过期': 'Missing/Stale',
+  '路由错误': 'Route Error',
+  // Wrist / tracking states
+  '固定腕部': 'Fixed Wrist',
+  '本地调试': 'Local Debug',
+  '等待定位': 'Awaiting Pose',
+  '等待腕部定位': 'Awaiting Wrist Pose',
+  '等待右腕追踪': 'Awaiting Right Wrist',
+  '等待头显位姿数据': 'Awaiting Headset Pose',
+  '等待头显接入': 'Waiting for Headset',
+  '右腕跟踪中': 'Right Wrist Tracking',
+  '右腕已连接': 'Right Wrist Connected',
+  '右腕已连接，请对齐参考姿态': 'Right Wrist Connected — Align Pose',
+  '虚实重合标定中': 'AR Overlap Calibrating',
+  '头显未报告右手柄': 'No right controller reported',
+  '头显只报告右手光学追踪': 'Optical hand tracking only',
+  '右侧输入没有可用的握持位姿': 'No controller grip pose',
+  '头显未报告右手': 'No right hand reported',
+  '手柄位置未被追踪': 'Controller position untracked',
+  '头显未收到有效 6DoF 位姿': 'No valid 6DoF pose from headset',
+  '手腕保持': 'Wrist Hold',
+  '自由空间': 'Free Space',
+  '魔方': 'Cube',
+  '抓握物体': 'Grasp Object',
+  '掌心球': 'Palm Ball',
+  '桌面': 'Table',
+  '形状配对板': 'Shape Matching Board',
+  'MIDI 电子琴': 'MIDI Keyboard',
+  '装配锤子': 'Hammer Assembly',
+  // LAN kinds
+  '有线局域网': 'Wired LAN',
+  '局域网': 'LAN',
+  'Wi-Fi': 'Wi-Fi',
+  // Feedback & control messages
+  '等待控制进程': 'Waiting for control process',
+  '仿真反馈预览 · 真机出力关闭': 'Sim feedback preview · Hardware torque off',
+  '力反馈未启用 · 等待手套采集和仿真接触帧': 'Force feedback off · Waiting for glove & contact frames',
+  '力反馈待下发': 'Force feedback ready',
+  '力反馈关闭': 'Force feedback off',
+  '仅位置采集': 'Position reading only',
+  '串口已断开 · 等待重新连接': 'Serial disconnected · Reconnecting',
+  '串口已打开 · 等待电机位置回包': 'Serial open · Waiting for motor packets',
+  '网关已重连 · 请重新标零': 'Gateway reconnected · Re-zero required',
+  '标零中 · 真机出力关闭': 'Zeroing · Hardware torque off',
+  '正在切换任务…': 'Switching task…',
+  '自动顶限位回零中 · 切勿佩戴在人手上': 'Auto limit homing · Do NOT wear glove',
+  '自动顶限位回零完成 · 零位已保存': 'Auto limit homing complete · Zero saved',
+  '已请求启用 · 等待有效手套数据': 'Requested · Waiting for valid glove data',
+  '已请求启用 · 等待有效手套和仿真接触帧': 'Requested · Waiting for glove & contact frames',
+  '已请求启用 · 正在检查连续帧': 'Requested · Checking frame continuity',
+  '暂停提交力反馈 · 电机报警或路由不符': 'Force feedback paused · Motor alarm or route mismatch',
+  '电机报警或路由不符': 'Motor alarm or route mismatch',
+  // AR / Pivot calibration
+  '虚实重合标定中：把真实右手手套伸进眼前虚拟手重合，按【左手扳机】确认保存': 'AR overlap calibrating: align real glove inside virtual hand, press [Left Trigger] to save',
+  '已取消虚实重合标定': 'AR overlap calibration cancelled',
+  '已取消动作标定': 'Motion calibration cancelled',
+  '当前未处于动作标定状态': 'Not currently in motion calibration',
+  '等待头显右手柄有效 6DoF 位姿，请先在头显中进入场景': 'Waiting for right controller 6DoF pose — enter the headset scene first',
+  '头显参考空间已重置，请重新开始动作标定': 'Headset reference space reset — restart motion calibration',
+  '已重置手柄偏移并保存': 'Controller offset reset and saved',
+  '已清除标定': 'Calibration cleared',
+  // VR connect responses
+  '本机未安装 adb。': 'adb is not installed on this PC.',
+  '本机未安装 adb。请先执行 sudo apt update && sudo apt install -y adb（或使用下方 Wi-Fi 无线直连）。': 'adb is not installed on this PC. Run "sudo apt update && sudo apt install -y adb" or use Wi-Fi Direct below.',
+  '本机未安装 adb，无线 ADB 需要先安装 adb（或直接使用下方 Wi-Fi HTTPS 地址）。': 'adb is not installed — install adb for Wireless ADB or use the Wi-Fi HTTPS URL below.',
+  '检测到 Quest 已插 USB，但 ADB 未识别：请确认头显已开启开发者模式并在头显内允许「USB 调试」。': 'Quest USB detected, but ADB cannot see it: enable Developer Mode and allow "USB Debugging" in the headset.',
+  '未检测到 Quest 头显：请用 USB-C 数据线连接本机，并在头显内点击「允许 USB 调试」。': 'No Quest headset detected: connect via USB-C and allow "USB Debugging" in the headset.',
+  '请输入 Quest 头显的局域网 IP（例如 192.168.111.88）': 'Enter the Quest headset LAN IP (e.g. 192.168.111.88).',
+  '请输入合法的 IPv4 地址（可选 :端口，默认 5555）': 'Enter a valid IPv4 address (optional :port, default 5555).',
+  '请先通过 USB 连接已授权的 Quest 头显，再开启无线 ADB。': 'Connect an authorized Quest headset via USB first before enabling Wireless ADB.',
+  // Sharpa / Wuji service messages
+  '已停止真机链路并完成 2s 自动伺服回零': 'Hardware session stopped and 2s auto servo homing completed.',
+  '缺少 sharpa_teleop/.pixi 或 scene_fk_worker.py': 'Missing sharpa_teleop/.pixi or scene_fk_worker.py',
+  '3D FK 工作进程启动无响应': '3D FK worker failed to respond on startup',
+  '3D FK 工作进程初始化失败': '3D FK worker initialization failed',
+};
+
+function translateObjectList(raw) {
+  return raw
+    .split('、')
+    .map((item) => EXACT_EN[item.trim()] || item.trim())
+    .join(', ');
+}
+
+function translateSegment(seg) {
+  const s = seg.trim();
+  if (!s) return '';
+  if (EXACT_EN[s]) return EXACT_EN[s];
+
+  let m;
+  if ((m = s.match(/^报警\s+(.+)$/))) return `Alarm ${m[1]}`;
+  if ((m = s.match(/^掌部接触(.+)$/))) return `Palm Contact: ${translateObjectList(m[1])}`;
+  if ((m = s.match(/^接触(.+)$/))) return `Contact: ${translateObjectList(m[1])}`;
+  if ((m = s.match(/^(\d+)\s*轴受阻$/))) return `${m[1]} axes loaded`;
+  if ((m = s.match(/^(\d+)\s*轴伸展受阻$/))) return `${m[1]} ext. loaded`;
+  if (s === '掌部触觉提示') return 'Palm haptic';
+  if (s === 'MIT 指令已提交') return 'MIT commands active';
+  if (s === 'MIT 力矩已提交') return 'MIT torque active';
+  if ((m = s.match(/^(\d+)\s*轴接触$/))) return `${m[1]} axes in contact`;
+  if ((m = s.match(/^(\d+)\s*轴叠加位置项$/))) return `${m[1]} pos-comp`;
+  if ((m = s.match(/^已到位\s*(\d+\/\d+)\s*轴（按停止可急停）$/))) return `${m[1]} axes reached (Stop to abort)`;
+  if ((m = s.match(/^正在切换手部型号至\s*(.+?)…$/))) return `Switching hand model to ${m[1]}…`;
+  if ((m = s.match(/^保护已卸力$/))) return 'Safety disarmed';
+  if ((m = s.match(/^先停止再重新启用$/))) return 'Stop then re-enable';
+  if ((m = s.match(/^暂停提交力反馈$/))) return 'Force feedback paused';
+  return s;
+}
+
+export function translateBackendText(text, lang = currentLang) {
+  if (!text || lang === 'zh') return text || '';
+  const raw = String(text);
+  if (EXACT_EN[raw]) return EXACT_EN[raw];
+  if (DEMO_STAGE_EN[raw]) return DEMO_STAGE_EN[raw];
+
+  let m;
+  if ((m = raw.match(/^虚实重合标定已保存！杆臂\s*(.+)$/))) {
+    return `AR overlap calibration saved! Lever ${m[1]}`;
+  }
+  if ((m = raw.match(/^虚实重合标定已应用！杆臂\s*(.+)$/))) {
+    return `AR overlap calibration applied! Lever ${m[1]}`;
+  }
+  if ((m = raw.match(/^手柄与虚拟手距离过大（(.+?)），请先将真实手套与虚拟手重合$/))) {
+    return `Controller-to-hand distance too large (${m[1]}); overlap real glove with virtual hand first`;
+  }
+  if ((m = raw.match(/^标定完成并已保存：(.+?)\s*·\s*残差\s*(.+)$/))) {
+    return `Calibration saved: ${m[1]} · RMS ${m[2]}`;
+  }
+  if ((m = raw.match(/^标定已应用：偏移\s*(.+?)\s*·\s*残差\s*(.+)$/))) {
+    return `Calibration applied: offset ${m[1]} · RMS ${m[2]}`;
+  }
+  if ((m = raw.match(/^已通过 ADB 连接头显（(.+?)）并自动打开\s*(.+?)，请在头显内点击「进入头显场景」。$/))) {
+    return `Connected to headset (${m[1]}) via ADB and opened ${m[2]}. Click "Enter VR Scene" inside the headset.`;
+  }
+  if ((m = raw.match(/^端口转发已建立（(.+?)），但自动拉起浏览器失败：(.+)$/))) {
+    return `Port forwarding ready (${m[1]}), but auto-launching browser failed: ${m[2]}`;
+  }
+  if ((m = raw.match(/^ADB 端口转发失败：(.+)$/))) {
+    return `ADB port forwarding failed: ${m[1]}`;
+  }
+  if ((m = raw.match(/^未找到序列号为\s*(.+?)\s*的头显设备$/))) {
+    return `Headset with serial ${m[1]} not found`;
+  }
+  if ((m = raw.match(/^头显（(.+?)）尚未授权 USB 调试：请戴上头显点击「始终允许来自这台计算机」后再点一次连接。$/))) {
+    return `Headset (${m[1]}) USB debugging unauthorized: allow "Always allow from this computer" in the headset and retry.`;
+  }
+  if ((m = raw.match(/^头显（(.+?)）当前状态为\s*(.+?)，请重插 USB 线或唤醒头显后重试。$/))) {
+    return `Headset (${m[1]}) state is ${m[2]}; reconnect USB or wake headset and retry.`;
+  }
+  if ((m = raw.match(/^连接\s*(.+?)\s*超时，请确认头显与本机在同一 Wi-Fi 且已开启无线 ADB。$/))) {
+    return `Timed out connecting to ${m[1]} — ensure headset is on the same Wi-Fi with Wireless ADB enabled.`;
+  }
+  if ((m = raw.match(/^无线 ADB 连接失败（(.+?)）：(.+)$/))) {
+    return `Wireless ADB connection failed (${m[1]}): ${m[2]}`;
+  }
+  if ((m = raw.match(/^开启无线 ADB 失败：(.+)$/))) {
+    return `Failed to enable Wireless ADB: ${m[1]}`;
+  }
+  if ((m = raw.match(/^未找到\s*(.+?)\s*标零文件，请先在固定腕部页完成标零$/))) {
+    return `Zero calibration file for ${m[1]} not found — calibrate zero on Fixed-Wrist Grasp first.`;
+  }
+  if ((m = raw.match(/^检测到多台\s*(.+?)，请先在页面下拉选择目标设备$/))) {
+    return `Multiple ${m[1]} devices detected — select one from the dropdown.`;
+  }
+  if ((m = raw.match(/^网口未检测到在线\s*(.+?)，请检查网线\/供电后重试$/))) {
+    return `No online ${m[1]} detected on Ethernet — check cable/power and retry.`;
+  }
+  if ((m = raw.match(/^生成局域网 HTTPS 证书失败：(.+)$/))) {
+    return `Failed to generate LAN HTTPS certificate: ${m[1]}`;
+  }
+  if ((m = raw.match(/^系统未安装 openssl，无法自动启用局域网 HTTPS$/))) {
+    return 'openssl is not installed — cannot enable LAN HTTPS automatically.';
+  }
+
+  // Fallback: translate composite "A · B · C" messages segment by segment
+  if (raw.includes(' · ')) {
+    return raw.split(' · ').map(translateSegment).join(' · ');
+  }
+  return translateSegment(raw);
+}
+
+// ==================== DOM Binding Helpers ====================
+
+export function updateLangToggleUI(root = document, lang = currentLang) {
+  if (!root || typeof root.querySelectorAll !== 'function') return;
+  for (const btn of root.querySelectorAll('#lang-toggle')) {
+    btn.dataset.lang = lang;
+    btn.setAttribute('title', t('lang.toggle_title', null, lang));
+    btn.setAttribute('aria-label', t('lang.toggle_aria', null, lang));
+    for (const opt of btn.querySelectorAll('[data-lang-opt]')) {
+      opt.classList.toggle('active', opt.dataset.langOpt === lang);
+    }
+  }
+}
+
+export function applyStaticI18n(root = document, lang = currentLang) {
+  if (!root || typeof root.querySelectorAll !== 'function') return;
+  if (root === document && document.documentElement) {
+    document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+  }
+  for (const el of root.querySelectorAll('[data-i18n]')) {
+    const key = el.dataset.i18n;
+    if (key) el.textContent = t(key, null, lang);
+  }
+  for (const el of root.querySelectorAll('[data-i18n-html]')) {
+    const key = el.dataset.i18nHtml;
+    if (key) el.innerHTML = t(key, null, lang);
+  }
+  for (const el of root.querySelectorAll('[data-i18n-title]')) {
+    const key = el.dataset.i18nTitle;
+    if (key) el.setAttribute('title', t(key, null, lang));
+  }
+  for (const el of root.querySelectorAll('[data-i18n-placeholder]')) {
+    const key = el.dataset.i18nPlaceholder;
+    if (key) el.setAttribute('placeholder', t(key, null, lang));
+  }
+  for (const el of root.querySelectorAll('[data-i18n-aria]')) {
+    const key = el.dataset.i18nAria;
+    if (key) el.setAttribute('aria-label', t(key, null, lang));
+  }
+  updateLangToggleUI(root, lang);
+}
+
+export function initLangToggle(root = document) {
+  if (!root || typeof root.querySelectorAll !== 'function') return;
+  applyStaticI18n(root, currentLang);
+  for (const btn of root.querySelectorAll('#lang-toggle')) {
+    if (btn.dataset.langBound === '1') continue;
+    btn.dataset.langBound = '1';
+    btn.addEventListener('click', () => {
+      toggleLang();
+    });
+  }
+  if (typeof window !== 'undefined' && !window.__superdexStaticI18nBound) {
+    window.__superdexStaticI18nBound = true;
+    onLangChange((lang) => applyStaticI18n(document, lang));
+  }
+}

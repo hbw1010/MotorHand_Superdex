@@ -962,7 +962,8 @@ def render(tree_names, motor_names, pending, displayed, stop, debugger, quest_po
                         and 0 <= time.monotonic_ns() - stamp < live_ttl_ns
                         and (grasp_physics.last_timing_ms()[0] >= 0 if shared_link is not None
                              else force_frame is not None and force_frame[2])
-                        and environment.ready_to_return(bool(pairs.get("grasp_object")), time.monotonic())):
+                        and environment.ready_to_return(
+                            any(name in pairs for name, _ in environment.contact_actors), time.monotonic())):
                     web_control.return_grasp_when_clear(grasp_settings)
                 for shell, links in [*finger_hits.items(), *wrist_hits.items()]:
                     pairs[shell] = sorted(set(pairs.get(shell, ())) | {str(info.link_names[i]) for i in links})

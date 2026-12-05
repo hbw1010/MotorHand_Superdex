@@ -8,6 +8,9 @@ import {
   formatFingerLabels,
   resolveBodyForceIntensity,
 } from "./sharpa-force.mjs";
+import { getLang, initLangToggle, onLangChange, t, translateDemoStage } from "./i18n.mjs";
+
+initLangToggle();
 
 const container = document.querySelector("#sharpa-preview");
 const leftLabelEl = document.querySelector("#sharpa-3d-left-label");
@@ -62,11 +65,9 @@ if (container) {
   const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   pmrem.dispose();
 
-  // 左视口：MotorHand（背景色与纯 RoomEnvironment IBL 与固定腕部/VR 两栏完全一致）；右视口：WujiHand2
   const leftStage = buildStageScene("#182331", envTex, { addStudioLights: false });
   const rightStage = buildStageScene("#162130", envTex, { addStudioLights: true });
 
-  // 两视口共享同一相机与 OrbitControls：任意一侧旋转、缩放、平移 1:1 实时同步
   const camera = new THREE.PerspectiveCamera(38, 1, 0.01, 20);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
@@ -90,12 +91,14 @@ if (container) {
   let loadedKey = null;
   let currentGlove = "16dof";
   let currentRobot = "wuji";
+  let lastSceneData = null;
+  let loadPhase = "init";
   let showWujiPads = true;
   try {
     const saved = localStorage.getItem("superdex:wuji-show-pads");
     if (saved === "0") showWujiPads = false;
   } catch {
-    // 忽略本地存储不可用
+    // ignore storage errors
   }
   let lastSeq = -1;
   let polling = false;
@@ -120,7 +123,7 @@ if (container) {
     if (padToggleBtn) {
       padToggleBtn.hidden = false;
       padToggleBtn.setAttribute("aria-pressed", showWujiPads ? "true" : "false");
-      padToggleBtn.textContent = showWujiPads ? "软垫：开" : "软垫：关";
+      padToggleBtn.textContent = t(showWujiPads ? "sharpa.pads_on" : "sharpa.pads_off");
     }
     for (const obj of wujiSoftPadObjects) {
       obj.visible = showWujiPads;
@@ -134,11 +137,93 @@ if (container) {
       try {
         localStorage.setItem("superdex:wuji-show-pads", showWujiPads ? "1" : "0");
       } catch {
-        // 忽略本地存储不可用
+        // ignore storage errors
       }
       syncWujiPadUI();
     });
   }
+
+  function renderHudLabels(data) {
+    const lang = getLang();
+    const gloveLabel = gloveDisplayName(currentGlove);
+    const robotLabel = robotDisplayName(currentRobot);
+    if (!data) {
+      if (loadPhase === "loading") {
+        if (leftLabelEl) leftLabelEl.textContent = t("sharpa.viewer_left_loading", { glove: gloveLabel }, lang);
+        if (statusEl) statusEl.textContent = t("sharpa.viewer_right_loading", { robot: robotLabel }, lang);
+      } else if (loadPhase === "ready") {
+        if (leftLabelEl) leftLabelEl.textContent = t("sharpa.viewer_left", { glove: gloveLabel, contact: "" }, lang);
+        if (statusEl) statusEl.textContent = t("sharpa.viewer_right_ready", { robot: robotLabel }, lang);
+      }
+      return;
+    }
+
+    const gloveFingers = activeFingersForSide("glove", data);
+    const wujiFingers = activeFingersForSide("wuji", data);
+    const gloveContactText = gloveFingers.length
+      ? t("sharpa.viewer_force_tag", { fingers: formatFingerLabels(gloveFingers, lang) }, lang)
+      : "";
+    const wujiContactText = wujiFingers.length
+      ? t("sharpa.viewer_force_tag", { fingers: formatFingerLabels(wujiFingers, lang) }, lang)
+      : "";
+
+    if (leftLabelEl) {
+      leftLabelEl.textContent = t("sharpa.viewer_left", { glove: gloveLabel, contact: gloveContactText }, lang);
+      leftLabelEl.classList.toggle("force-active", gloveFingers.length > 0);
+    }
+    if (statusEl) {
+      statusEl.classList.toggle("force-active", wujiFingers.length > 0);
+      if (data.demo_mode) {
+        const demoKind = t(data.simulated ? "sharpa.sim_demo" : "sharpa.real_demo", null, lang);
+        const stageText = data.demo_stage ? ` · ${translateDemoStage(data.demo_stage, lang)}` : "";
+        if (data.homing_to_stop) {
+          statusEl.textContent = t("sharpa.viewer_demo_homing_stop", { robot: robotLabel, kind: demoKind }, lang);
+        } else if (data.homing_to_takeover) {
+          statusEl.textContent = t("sharpa.viewer_demo_homing_takeover", { robot: robotLabel, kind: demoKind }, lang);
+        } else if (data.takeover) {
+          statusEl.textContent = t("sharpa.viewer_demo_takeover", {
+            robot: robotLabel,
+            kind: demoKind,
+            contact: wujiContactText,
+          }, lang);
+        } else if (data.homed_hold) {
+          statusEl.textContent = t("sharpa.viewer_homed_hold", { robot: robotLabel }, lang);
+        } else if (data.playback_paused) {
+          statusEl.textContent = t("sharpa.viewer_demo_paused", {
+            robot: robotLabel,
+            kind: demoKind,
+            stage: stageText,
+          }, lang);
+        } else {
+          statusEl.textContent = t("sharpa.viewer_demo_running", {
+            robot: robotLabel,
+            kind: demoKind,
+            stage: stageText,
+          }, lang);
+        }
+      } else {
+        const modeText = data.homing_to_takeover
+          ? t("sharpa.viewer_mode_homing", null, lang)
+          : data.homed_hold
+            ? t("sharpa.viewer_mode_homed_hold", null, lang)
+            : data.running
+              ? data.simulated
+                ? t("sharpa.viewer_mode_sim_sync", null, lang)
+                : t("sharpa.viewer_mode_real_sync", null, lang)
+              : t("sharpa.viewer_mode_standby", null, lang);
+        statusEl.textContent = t("sharpa.viewer_right_status", {
+          robot: robotLabel,
+          mode: modeText,
+          contact: wujiContactText,
+        }, lang);
+      }
+    }
+  }
+
+  onLangChange(() => {
+    syncWujiPadUI();
+    renderHudLabels(lastSceneData);
+  });
 
   const resize = () => {
     viewWidth = Math.max(240, container.clientWidth);
@@ -158,12 +243,12 @@ if (container) {
     const box = new THREE.Box3().setFromObject(stage.worldGroup);
     if (box.isEmpty()) return;
     const c = box.getCenter(new THREE.Vector3());
-    // 水平居中到各自半屏原点，手腕底部对齐在网格上方 2 cm 处
     stage.centerGroup.position.set(-c.x, 0.02 - box.min.y, -c.z);
   }
 
   function applySceneFrame(data) {
     if (!data || !data.bodies) return;
+    lastSceneData = data;
     for (const [name, pose] of Object.entries(data.bodies)) {
       const node = bodyNodes.get(name);
       if (node) {
@@ -178,7 +263,6 @@ if (container) {
     }
     needsRender = true;
 
-    // 左右双视口同步关节级受力可视化：MotorHand 与 WujiHand2 共用统一的暖橙→炽红橙渐变配色
     for (const [name, mats] of bodyMaterials.entries()) {
       const intensity = resolveBodyForceIntensity(name, data);
       const hex = forceEmissiveHex(intensity);
@@ -191,56 +275,15 @@ if (container) {
       }
     }
 
-    const gloveFingers = activeFingersForSide("glove", data);
-    const wujiFingers = activeFingersForSide("wuji", data);
-    const gloveContactText = gloveFingers.length ? ` · 受力: ${formatFingerLabels(gloveFingers)}` : "";
-    const wujiContactText = wujiFingers.length ? ` · 受力: ${formatFingerLabels(wujiFingers)}` : "";
-
-    const gloveLabel = gloveDisplayName(currentGlove);
-    const robotLabel = robotDisplayName(currentRobot);
-    if (leftLabelEl) {
-      leftLabelEl.textContent = `左：MotorHand ${gloveLabel}${gloveContactText}`;
-      leftLabelEl.classList.toggle("force-active", gloveFingers.length > 0);
-    }
-    if (statusEl) {
-      statusEl.classList.toggle("force-active", wujiFingers.length > 0);
-      if (data.demo_mode) {
-        const demoKind = data.simulated ? "仿真演示" : "真机演示";
-        if (data.homing_to_stop) {
-          statusEl.textContent = `右：${robotLabel} · ${demoKind}双端同步回零并关闭中…`;
-        } else if (data.homing_to_takeover) {
-          statusEl.textContent = `右：${robotLabel} · ${demoKind}双端同步回零待接管中…`;
-        } else if (data.takeover) {
-          statusEl.textContent = `右：${robotLabel} · ${demoKind}人手接管中${wujiContactText}`;
-        } else if (data.homed_hold) {
-          statusEl.textContent = `右：${robotLabel} · 双端已回零保位（请点人手接管 / Space）`;
-        } else if (data.playback_paused) {
-          const stage = data.demo_stage ? ` · ${data.demo_stage}` : "";
-          statusEl.textContent = `右：${robotLabel} · ${demoKind}已暂停保位（可回零待接管/接管/关闭）${stage}`;
-        } else {
-          const stage = data.demo_stage ? ` · ${data.demo_stage}` : "";
-          statusEl.textContent = `右：${robotLabel} · ${demoKind}${stage}`;
-        }
-      } else {
-        const modeText = data.homing_to_takeover
-          ? "双端同步回零待接管中…"
-          : data.homed_hold
-            ? "双端已回零保位（请点人手接管 / Space）"
-            : data.running
-              ? data.simulated
-                ? "仿真 Teleop 同步中"
-                : "真机实时同步中"
-              : "待命预览";
-        statusEl.textContent = `右：${robotLabel} · ${modeText}${wujiContactText}`;
-      }
-    }
+    renderHudLabels(data);
   }
 
   async function loadSceneGlb(robot, hand, gloveModel) {
-    const gloveLabel = gloveDisplayName(gloveModel);
-    const robotLabel = robotDisplayName(robot);
-    if (leftLabelEl) leftLabelEl.textContent = `左：正在加载 MotorHand ${gloveLabel}…`;
-    if (statusEl) statusEl.textContent = `右：正在加载 ${robotLabel}…`;
+    currentGlove = gloveModel;
+    currentRobot = robot;
+    loadPhase = "loading";
+    lastSceneData = null;
+    renderHudLabels(null);
 
     for (const node of bodyNodes.values()) {
       leftStage.worldGroup.remove(node);
@@ -284,19 +327,13 @@ if (container) {
       }
     }
     loadedKey = `${robot}:${hand}:${gloveModel}`;
-    currentGlove = gloveModel;
-    currentRobot = robot;
+    loadPhase = "ready";
     syncWujiPadUI();
     needsCentering = true;
     needsRender = true;
-    if (leftLabelEl) {
-      leftLabelEl.textContent = `左：MotorHand ${gloveLabel}`;
-      leftLabelEl.classList.remove("force-active");
-    }
-    if (statusEl) {
-      statusEl.textContent = `右：${robotLabel} · 就绪`;
-      statusEl.classList.remove("force-active");
-    }
+    if (leftLabelEl) leftLabelEl.classList.remove("force-active");
+    if (statusEl) statusEl.classList.remove("force-active");
+    renderHudLabels(null);
   }
 
   function animate() {
@@ -314,14 +351,12 @@ if (container) {
 
     renderer.setScissorTest(true);
 
-    // 渲染左视口：MotorHand
     camera.aspect = Math.max(1, leftW) / Math.max(1, h);
     camera.updateProjectionMatrix();
     renderer.setViewport(0, 0, leftW, h);
     renderer.setScissor(0, 0, leftW, h);
     renderer.render(leftStage.scene, camera);
 
-    // 渲染右视口：WujiHand2（共享同一相机实现 1:1 实时同步缩放/旋转/平移）
     camera.aspect = Math.max(1, rightW) / Math.max(1, h);
     camera.updateProjectionMatrix();
     renderer.setViewport(leftW, 0, rightW, h);
@@ -356,7 +391,7 @@ if (container) {
         }
       }
     } catch {
-      // 忽略瞬时网络抖动
+      // ignore transient network errors
     } finally {
       polling = false;
       const delay = document.visibilityState === "hidden" ? 600 : (sceneRunning ? 20 : 200);

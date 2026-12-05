@@ -7,7 +7,10 @@ import {CalibrationGuide} from './calibration-guide.js';
 import {LocalGraspView} from './local-grasp.js';
 import {TabletopSceneView} from './tabletop-scene.js';
 import {setHeadsetBrowserMode} from './vr-connect.js';
+import {initLangToggle, onLangChange, t} from './i18n.mjs';
 import './web-control.js';
+
+initLangToggle();
 
 const button = document.querySelector('#start');
 const status = document.querySelector('#status');
@@ -25,11 +28,14 @@ const groups = {right_hand: new Map(), puzzle_cube: new Map(), objects: new Map(
 const xrBasis = new THREE.Matrix4().set(0,-1,0,0, 0,0,1,0, -1,0,0,0, 0,0,0,1);
 let renderer, session, space, latest, align = false, sending = false, seq = 0, lastSend = 0;
 let previewPlaced = false;
-let overlayPlaced = false, overlayAutoChecked = false;
-let lastRightCtrlPose = null, overlayLocalWarning = '';
+let overlayPlaced = false;
+let lastRightCtrlPose = null, overlayLocalWarningKey = '';
 let mode = 'controller';
 let diagnostics, calibrationGuide, leftView, graspView, tabletopView, controls, shown, lastPoll = 0, polling = false;
 let leftXPrev = false, leftYPrev = false, lastCalActionMs = 0;
+let headingState = null;
+let statusState = {key: 'wrist.loading_model', vars: null, raw: null};
+let midiState = {active: false, labels: []};
 const _tmpPos = new THREE.Vector3();
 const _tmpQuat = new THREE.Quaternion();
 let feedbackExpiresAt = Infinity;
@@ -43,6 +49,48 @@ const leftJointNames = [wristJoint, 'thumb-metacarpal', 'thumb-phalanx-distal', 
 for (const finger of ['index', 'middle', 'ring', 'pinky']) {
   leftJointNames.push(`${finger}-finger-phalanx-proximal`, `${finger}-finger-phalanx-distal`, `${finger}-finger-tip`);
 }
+
+function renderHeading() {
+  if (!headingState) return;
+  const h1 = document.querySelector('h1');
+  if (!h1) return;
+  h1.textContent = t(headingState.key, {model: headingState.model});
+}
+
+function setStatusKey(key, vars = null) {
+  statusState = {key, vars, raw: null};
+  if (status) status.textContent = t(key, vars);
+}
+
+function setStatusRaw(text) {
+  statusState = {key: null, vars: null, raw: String(text)};
+  if (status) status.textContent = statusState.raw;
+}
+
+function renderMidiUI() {
+  const midiToggle = document.querySelector('#midi-audio-toggle');
+  const midiNotesEl = document.querySelector('#midi-notes-display');
+  if (midiToggle && tabletopView) {
+    const enabled = tabletopView.isMidiAudioEnabled();
+    midiToggle.setAttribute('aria-pressed', String(enabled));
+    midiToggle.textContent = t(enabled ? 'wrist.midi_on' : 'wrist.midi_off');
+  }
+  if (midiNotesEl) {
+    const labels = midiState.labels || [];
+    midiNotesEl.textContent = labels.length
+      ? t('wrist.midi_playing', {notes: labels.join(' · ')})
+      : t('wrist.midi_idle');
+    midiNotesEl.classList.toggle('playing', labels.length > 0);
+  }
+}
+
+onLangChange(() => {
+  renderHeading();
+  if (statusState.key) status.textContent = t(statusState.key, statusState.vars);
+  renderMidiUI();
+  shown = null;
+  invalidateDesktop();
+});
 
 forceScale.addEventListener('input', () => {
   scaleValue.textContent = `${forceScale.value} N`;
@@ -101,7 +149,7 @@ function postOffsetAction(action, extra = {}) {
   const now = performance.now();
   if (now - lastCalActionMs < 350) return;
   lastCalActionMs = now;
-  overlayLocalWarning = '';
+  overlayLocalWarningKey = '';
   fetch('/api/v1/control', {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
@@ -109,7 +157,7 @@ function postOffsetAction(action, extra = {}) {
     signal: AbortSignal.timeout(1000),
   }).then(async response => {
     if (!response.ok) {
-      if (action === 'confirm_overlay_cal') overlayLocalWarning = '确认失败：请确保真实手套与虚拟手重合且右手柄在视野内';
+      if (action === 'confirm_overlay_cal') overlayLocalWarningKey = 'cal.warn_confirm_failed';
       return;
     }
     const cal = await response.json();
@@ -123,7 +171,7 @@ function postOffsetAction(action, extra = {}) {
 
 function confirmOverlayOverlap() {
   if (!lastRightCtrlPose) {
-    overlayLocalWarning = '未检测到右手柄 6DoF 位姿，请确保右手柄亮灯并在头显视野内';
+    overlayLocalWarningKey = 'cal.warn_no_right_ctrl';
     return;
   }
   const baseNode = groups.right_hand.get('base_link');
@@ -142,21 +190,14 @@ function confirmOverlayOverlap() {
   });
 }
 
-function enterOverlayCalibration() {
-  overlayPlaced = false;
-  overlayLocalWarning = '';
-  postOffsetAction('start_overlay_cal');
-}
-
 function pollLeftCalibrationButtons(sources) {
   const left = sources.find(s => isController(s, 'left'));
   const buttons = left?.gamepad?.buttons;
   const xDown = Boolean(buttons?.[4]?.pressed);
   const yDown = Boolean(buttons?.[5]?.pressed);
   const overlayActive = Boolean(latest?.wrist_offset?.overlay_active);
-  if (xDown && !leftXPrev) {
-    if (overlayActive) confirmOverlayOverlap();
-    else enterOverlayCalibration();
+  if (xDown && !leftXPrev && overlayActive) {
+    confirmOverlayOverlap();
   }
   if (yDown && !leftYPrev) {
     if (overlayActive) postOffsetAction('cancel_overlay_cal');
@@ -166,8 +207,8 @@ function pollLeftCalibrationButtons(sources) {
   leftYPrev = yDown;
 }
 
-function sendWrist(t, frame, ref) {
-  if (!sending && t - lastSend >= 16 && session.visibilityState !== "hidden") {
+function sendWrist(tNow, frame, ref) {
+  if (!sending && tNow - lastSend >= 16 && session.visibilityState !== 'hidden') {
     const sources = Array.from(session.inputSources);
     pollLeftCalibrationButtons(sources);
     let tracked, sourceStatus;
@@ -187,15 +228,15 @@ function sendWrist(t, frame, ref) {
     if (tracked && !tracked.emulatedPosition) {
       const {position:p, orientation:q} = tracked.transform;
       pose = [p.x,p.y,p.z,q.x,q.y,q.z,q.w];
-      sourceStatus = "tracked";
-      overlayLocalWarning = '';
+      sourceStatus = 'tracked';
+      overlayLocalWarningKey = '';
     }
     lastRightCtrlPose = pose;
     const left = leftInput(frame, ref, sources);
     const requestAlign = align && pose !== null;
     const spaceSent = space;
     const sessionSent = session;
-    sending = true; lastSend = t;
+    sending = true; lastSend = tNow;
     fetch('/api/v1/wrist', {method:'POST', headers:{'Content-Type':'application/json'},
       body:JSON.stringify({space, seq:++seq, pose, left, source_status:sourceStatus, align:requestAlign}), signal:AbortSignal.timeout(100)})
       .then(response => {
@@ -205,10 +246,10 @@ function sendWrist(t, frame, ref) {
   }
 }
 
-function pollScene(t, interval) {
-  if (polling || t - lastPoll < interval) return;
+function pollScene(tNow, interval) {
+  if (polling || tNow - lastPoll < interval) return;
   polling = true;
-  lastPoll = t;
+  lastPoll = tNow;
   const sessionSent = session;
   const after = graspView && !session ? latest?.frame : undefined;
   const path = after === undefined ? '/api/v1/scene' : `/api/v1/scene?after=${after}`;
@@ -228,7 +269,6 @@ function pollScene(t, interval) {
           const remaining = frame.motor_feedback.remaining_ms;
           feedbackExpiresAt = receivedAt + (Number.isFinite(remaining) ? remaining : 100);
         } else if (sameRev && latest.motor_feedback && receivedAt < feedbackExpiresAt) {
-          // 中间物理帧已被新帧覆盖而未生成同时间戳显示包时，在原反馈 TTL 内短时保持，避免 HUD 闪烁为“等待有效反馈帧”。
           frame.motor_feedback = latest.motor_feedback;
         } else {
           feedbackExpiresAt = Infinity;
@@ -254,7 +294,8 @@ function applyFrame() {
     }
   }
   diagnostics.update(latest, Number(forceScale.value));
-  calibrationGuide?.update(latest, Boolean(session), Boolean(lastRightCtrlPose), overlayLocalWarning);
+  const localWarn = overlayLocalWarningKey ? t(overlayLocalWarningKey) : '';
+  calibrationGuide?.update(latest, Boolean(session), Boolean(lastRightCtrlPose), localWarn);
   leftView?.update(overlayActive ? null : latest.left_hand_tracking, overlayActive ? [] : latest.left_contact_probes);
   if (graspView && latest.grasp_object) {
     graspView.update(latest.grasp_object);
@@ -268,22 +309,16 @@ function applyFrame() {
   invalidateDesktop();
 }
 
-function draw(t, frame) {
+function draw(tNow, frame) {
   if (!frame || !session) return;
   const ref = renderer.xr.getReferenceSpace();
   if (!ref) return;
-  sendWrist(t, frame, ref);
-  pollScene(t, 25);
+  sendWrist(tNow, frame, ref);
+  pollScene(tNow, 25);
   const viewer = frame.getViewerPose(ref);
   if (!viewer) return;
   if (!previewPlaced) { placePreview(viewer); previewPlaced = true; }
   applyFrame();
-  if (latest && !overlayAutoChecked && mode === 'controller') {
-    overlayAutoChecked = true;
-    if (latest.wrist_offset && !latest.wrist_offset.calibrated_6dof && !latest.wrist_offset.overlay_active) {
-      enterOverlayCalibration();
-    }
-  }
   const overlayActive = Boolean(latest?.wrist_offset?.overlay_active);
   if (overlayActive) {
     if (!overlayPlaced) { placePreview(viewer); overlayPlaced = true; }
@@ -297,9 +332,9 @@ function draw(t, frame) {
   renderer.render(scene, camera);
 }
 
-function drawDesktop(t) {
+function drawDesktop(tNow) {
   if (session) return;
-  pollScene(t, graspView ? 0 : 50);
+  pollScene(tNow, graspView ? 0 : 50);
   applyFrame();
   controls.update();
   if (!desktopDirty) return;
@@ -325,7 +360,7 @@ async function enter() {
   try {
     mode = sourceSelect.value;
     sourceSelect.disabled = true;
-    status.textContent = "正在进入 Quest 沉浸场景";
+    setStatusKey('wrist.status_entering_xr');
     session = await navigator.xr.requestSession('immersive-ar', mode === 'hand'
       ? {requiredFeatures:['hand-tracking']}
       : {optionalFeatures:['hand-tracking']});
@@ -339,11 +374,11 @@ async function enter() {
       renderer.setAnimationLoop(null);
       session = null; latest = null; shown = null; button.disabled = false; sourceSelect.disabled = false;
       setTimeout(startDesktop, 0);
-      status.textContent = '已退出沉浸场景。';
+      setStatusKey('wrist.status_xr_exited');
     }, {once:true});
     space = crypto.randomUUID(); seq = 0; lastSend = -Infinity; sending = false; latest = null; shown = null;
-    align = false; previewPlaced = false; overlayPlaced = false; overlayAutoChecked = false;
-    lastRightCtrlPose = null; overlayLocalWarning = ''; world.visible = false;
+    align = false; previewPlaced = false; overlayPlaced = false;
+    lastRightCtrlPose = null; overlayLocalWarningKey = ''; world.visible = false;
     leftXPrev = false; leftYPrev = false;
     session.addEventListener('select', e => {
       const overlayActive = Boolean(latest?.wrist_offset?.overlay_active);
@@ -358,9 +393,7 @@ async function enter() {
     session.addEventListener('squeeze', e => {
       if (!isController(e.inputSource, 'left')) return;
       if (latest?.wrist_offset?.overlay_active) {
-        overlayPlaced = false; // 虚实重合模式下按侧握把虚拟手重新摆到眼前
-      } else {
-        enterOverlayCalibration();
+        overlayPlaced = false;
       }
     });
     await renderer.xr.setSession(session);
@@ -368,10 +401,10 @@ async function enter() {
       space = crypto.randomUUID(); align = false; previewPlaced = false;
     });
     renderer.setAnimationLoop(draw);
-    status.textContent = "沉浸场景运行中";
+    setStatusKey('wrist.status_xr_running');
   } catch (err) {
     if (session) await session.end();
-    status.textContent = String(err); button.disabled = false; sourceSelect.disabled = false;
+    setStatusRaw(err); button.disabled = false; sourceSelect.disabled = false;
   }
 }
 
@@ -422,9 +455,15 @@ async function prepare() {
   const localGrasp = sceneKind === 'local_grasp' || (groups.objects.has('table') && !tabletop && !groups.puzzle_cube.size);
   const handLinkCount = groups.right_hand.size;
   const is16Dof = handLinkCount === 81;
-  if ((handLinkCount !== 73 && handLinkCount !== 81) || (!tabletop && !palmTest && !localGrasp && groups.puzzle_cube.size !== 16)) throw Error('模型链接不完整');
+  if ((handLinkCount !== 73 && handLinkCount !== 81) || (!tabletop && !palmTest && !localGrasp && groups.puzzle_cube.size !== 16)) {
+    throw Error(t('wrist.err_incomplete_links'));
+  }
   const modelTag = is16Dof ? '16-DOF' : '12-DOF';
-  document.querySelector('h1').textContent = palmTest ? `MotorHand ${modelTag} 掌心测试` : tabletop ? `MotorHand ${modelTag} VR 桌面任务` : `右手与二阶魔方 (${modelTag})`;
+  headingState = {
+    key: palmTest ? 'wrist.h1_palm_test' : tabletop ? 'wrist.h1_tabletop' : localGrasp ? 'wrist.h1_local_grasp' : 'wrist.h1_cube',
+    model: modelTag,
+  };
+  renderHeading();
   diagnostics = new ForceDiagnostics(scene, groups.right_hand, {localGrasp});
   if (!localGrasp) {
     calibrationGuide = new CalibrationGuide(scene, world);
@@ -434,11 +473,31 @@ async function prepare() {
     camera.position.set(.42, .32, .48);
     controls.target.set(0, .04, -.14);
     controls.update();
-    tabletopView = new TabletopSceneView(world, invalidateDesktop);
+    const midiBar = document.querySelector('#midi-audio-bar');
+    const midiToggle = document.querySelector('#midi-audio-toggle');
+    let lastNotesKey = '';
+    tabletopView = new TabletopSceneView(world, invalidateDesktop, {
+      onMidiState: ({active, labels}) => {
+        if (midiBar) midiBar.hidden = !active;
+        const notesKey = `${active}:${labels.join('|')}`;
+        if (notesKey !== lastNotesKey) {
+          lastNotesKey = notesKey;
+          midiState = {active, labels};
+          renderMidiUI();
+        }
+      },
+    });
+    if (midiToggle) {
+      midiToggle.addEventListener('click', () => {
+        const next = !tabletopView.isMidiAudioEnabled();
+        tabletopView.setMidiAudioEnabled(next);
+        renderMidiUI();
+      });
+    }
+    window.addEventListener('pointerdown', () => tabletopView?.unlockAudio(), {passive: true});
   }
   if (localGrasp) {
     button.hidden = sourceSelect.closest('label').hidden = document.querySelector('#xr-hint').hidden = true;
-    document.querySelector('h1').textContent = `MotorHand ${modelTag} 本地抓握`;
     camera.position.set(.43, .22, .24);
     controls.target.set(.014, .098, .055);
     controls.update();
@@ -451,18 +510,18 @@ async function prepare() {
   startDesktop();
   if (localGrasp) {
     setHeadsetBrowserMode(false);
-    status.textContent = '固定腕部已就绪。';
+    setStatusKey('wrist.status_local_ready');
     return;
   }
   if (!navigator.xr || !await navigator.xr.isSessionSupported('immersive-ar')) {
     button.hidden = true;
     setHeadsetBrowserMode(false);
-    status.textContent = '桌面预览已连接。请点击右上角「连接 VR」接入 Meta Quest 头显。';
+    setStatusKey('wrist.status_desktop_preview');
     return;
   }
   setHeadsetBrowserMode(true);
   button.hidden = false;
-  status.textContent = palmTest ? '固定腕部与掌心球已就绪。' : tabletop ? '桌面与测试方块已就绪。' : '手部与魔方已就绪。';
-  button.disabled = false; button.onclick = enter;
+  setStatusKey(palmTest ? 'wrist.status_palm_ready' : tabletop ? 'wrist.status_tabletop_ready' : 'wrist.status_cube_ready');
+  button.disabled = false; button.onclick = () => { tabletopView?.unlockAudio(); return enter(); };
 }
-prepare().catch(err => { status.textContent = '加载失败：' + err; });
+prepare().catch(err => { setStatusKey('wrist.status_load_failed', {err: String(err)}); });

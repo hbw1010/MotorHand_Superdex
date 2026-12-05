@@ -1,3 +1,5 @@
+import {onLangChange, t, translateBackendText} from './i18n.mjs';
+
 const connectBtn = document.querySelector('#connect-vr');
 const modal = document.querySelector('#vr-connect-modal');
 const closeBtn = document.querySelector('#vr-modal-close');
@@ -31,7 +33,7 @@ function setMsg(text, kind = 'info') {
   modalMsg.dataset.kind = kind;
 }
 
-async function copyText(text, btn) {
+async function copyText(text, btn, restoreKey) {
   try {
     await navigator.clipboard.writeText(text);
   } catch {
@@ -45,11 +47,10 @@ async function copyText(text, btn) {
     ta.remove();
   }
   if (btn) {
-    const orig = btn.textContent;
-    btn.textContent = '已复制 ✓';
+    btn.textContent = t('vr.copied');
     btn.disabled = true;
     setTimeout(() => {
-      btn.textContent = orig;
+      btn.textContent = t(restoreKey);
       btn.disabled = false;
     }, 1200);
   }
@@ -72,13 +73,13 @@ export function updateVrButtonState(controlState) {
   connectBtn.hidden = false;
   if (controlState?.vr_tracking) {
     connectBtn.dataset.vrState = 'tracking';
-    connectBtn.textContent = 'VR 已连接 · 跟踪中';
+    connectBtn.textContent = t('wrist.vr_tracking');
   } else if (controlState?.vr_connected) {
     connectBtn.dataset.vrState = 'connected';
-    connectBtn.textContent = 'VR 已连接 · 待对齐';
+    connectBtn.textContent = t('wrist.vr_connected');
   } else {
     connectBtn.dataset.vrState = 'idle';
-    connectBtn.textContent = '连接 VR';
+    connectBtn.textContent = t('wrist.connect_vr');
   }
   if (modal?.open) {
     renderSceneBanner();
@@ -89,12 +90,12 @@ function renderSceneBanner() {
   if (!sceneBadge || !switchTabletopBtn) return;
   const fixedWrist = Boolean(latestVrStatus?.fixed_wrist ?? latestControl?.fixed_wrist);
   if (fixedWrist) {
-    sceneBadge.textContent = '当前场景：固定腕部抓握（VR 需切至「VR 桌面多物体」）';
+    sceneBadge.textContent = t('vr.scene_fixed');
     sceneBadge.dataset.ok = 'no';
     switchTabletopBtn.hidden = false;
     switchTabletopBtn.disabled = modalBusy;
   } else {
-    sceneBadge.textContent = '当前场景：VR 桌面多物体（已就绪）';
+    sceneBadge.textContent = t('vr.scene_ready');
     sceneBadge.dataset.ok = 'yes';
     switchTabletopBtn.hidden = true;
   }
@@ -105,13 +106,19 @@ function renderVrStatus(st) {
   renderSceneBanner();
   if (trackingBadge) {
     if (st.wrist_tracking) {
-      trackingBadge.textContent = `头显状态：${st.wrist_status || '右腕跟踪中'}`;
+      trackingBadge.textContent = t('vr.tracking_prefix', {
+        status: translateBackendText(st.wrist_status || '右腕跟踪中'),
+      });
       trackingBadge.dataset.state = 'tracking';
     } else if (st.wrist_connected) {
-      trackingBadge.textContent = `头显状态：${st.wrist_status || '右腕已连接'}`;
+      trackingBadge.textContent = t('vr.tracking_prefix', {
+        status: translateBackendText(st.wrist_status || '右腕已连接'),
+      });
       trackingBadge.dataset.state = 'connected';
     } else {
-      trackingBadge.textContent = `头显状态：${st.wrist_status || '等待头显接入'}`;
+      trackingBadge.textContent = t('vr.tracking_prefix', {
+        status: translateBackendText(st.wrist_status || '等待头显接入'),
+      });
       trackingBadge.dataset.state = 'idle';
     }
   }
@@ -127,21 +134,25 @@ function renderVrStatus(st) {
   if (usbStatusText) {
     if (!st.adb_available) {
       usbStatusText.textContent = usbRaw.length
-        ? `检测到 ${usbRaw[0].product || 'Meta Quest'} 已接入 USB，但本机尚未安装 adb（安装后即可一键拉起头显页面）。`
-        : '本机尚未安装 adb（可按下方命令安装以启用 USB 一键直连，或直接使用方式二 Wi-Fi 无线直连）。';
+        ? t('vr.usb_no_adb_with_dev', {product: usbRaw[0].product || 'Meta Quest'})
+        : t('vr.usb_no_adb');
       usbStatusText.dataset.ready = 'no';
     } else if (readyDev) {
       const tag = readyDev.model ? `${readyDev.model} · ` : '';
-      usbStatusText.textContent = `已识别头显：${tag}${readyDev.serial}（${readyDev.transport} · 就绪）`;
+      usbStatusText.textContent = t('vr.usb_ready', {
+        tag,
+        serial: readyDev.serial,
+        transport: readyDev.transport,
+      });
       usbStatusText.dataset.ready = 'yes';
     } else if (unauthDev) {
-      usbStatusText.textContent = `头显 ${unauthDev.serial} 未授权 USB 调试：请戴上头显点击「始终允许来自这台计算机」。`;
+      usbStatusText.textContent = t('vr.usb_unauth', {serial: unauthDev.serial});
       usbStatusText.dataset.ready = 'warn';
     } else if (usbRaw.length) {
-      usbStatusText.textContent = `检测到 ${usbRaw[0].product || 'Quest'} USB 连接，但 ADB 未就绪：请确认头显已开启开发者模式与 USB 调试。`;
+      usbStatusText.textContent = t('vr.usb_not_ready', {product: usbRaw[0].product || 'Quest'});
       usbStatusText.dataset.ready = 'warn';
     } else {
-      usbStatusText.textContent = 'ADB 已就绪，尚未检测到 Quest 设备：请插入 USB-C 数据线并在头显内允许「USB 调试」。';
+      usbStatusText.textContent = t('vr.usb_none');
       usbStatusText.dataset.ready = 'no';
     }
   }
@@ -162,8 +173,8 @@ function renderVrStatus(st) {
     if (!st.https_active || urls.length === 0) {
       lanEmpty.hidden = false;
       lanEmpty.textContent = st.https_error
-        ? `局域网 HTTPS 未启用：${st.https_error}`
-        : '未检测到可用的局域网 HTTPS 地址。';
+        ? t('vr.lan_err', {err: translateBackendText(st.https_error)})
+        : t('vr.lan_none');
     } else {
       lanEmpty.hidden = true;
       for (const item of urls) {
@@ -171,15 +182,15 @@ function renderVrStatus(st) {
         row.className = 'vr-url-row';
         const tag = document.createElement('span');
         tag.className = 'vr-url-tag';
-        tag.textContent = `${item.kind} (${item.iface})`;
+        tag.textContent = `${translateBackendText(item.kind)} (${item.iface})`;
         const code = document.createElement('code');
         code.className = 'vr-url-code';
         code.textContent = item.url;
         const copyBtn = document.createElement('button');
         copyBtn.type = 'button';
         copyBtn.className = 'vr-btn-secondary';
-        copyBtn.textContent = '复制地址';
-        copyBtn.addEventListener('click', () => copyText(item.url, copyBtn));
+        copyBtn.textContent = t('vr.copy_url');
+        copyBtn.addEventListener('click', () => copyText(item.url, copyBtn, 'vr.copy_url'));
         row.append(tag, code, copyBtn);
         lanList.append(row);
       }
@@ -187,13 +198,18 @@ function renderVrStatus(st) {
   }
 }
 
+onLangChange(() => {
+  if (latestControl) updateVrButtonState(latestControl);
+  if (latestVrStatus) renderVrStatus(latestVrStatus);
+});
+
 async function fetchVrStatus() {
   try {
     const resp = await fetch('/api/v1/vr/status', {signal: AbortSignal.timeout(4500)});
     if (!resp.ok) throw new Error(String(resp.status));
     renderVrStatus(await resp.json());
   } catch {
-    if (usbStatusText) usbStatusText.textContent = '正在刷新 VR 连接状态…';
+    if (usbStatusText) usbStatusText.textContent = t('vr.refreshing');
   }
 }
 
@@ -212,7 +228,7 @@ async function postVrConnect(payload) {
   if (usbConnectBtn) usbConnectBtn.disabled = true;
   if (wifiAdbConnectBtn) wifiAdbConnectBtn.disabled = true;
   if (wifiAdbEnableBtn) wifiAdbEnableBtn.disabled = true;
-  setMsg('正在连接 Quest 头显…', 'info');
+  setMsg(t('vr.connecting'), 'info');
   try {
     const resp = await fetch('/api/v1/vr/connect', {
       method: 'POST',
@@ -220,14 +236,15 @@ async function postVrConnect(payload) {
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(12000),
     });
-    const data = await resp.json().catch(() => ({ok: false, message: `请求失败 (${resp.status})`}));
-    setMsg(data.message || (data.ok ? '已发起连接' : '连接失败'), data.ok ? 'ok' : 'err');
+    const data = await resp.json().catch(() => ({ok: false, message: t('vr.req_failed', {status: resp.status})}));
+    const rawMsg = data.message ? translateBackendText(data.message) : '';
+    setMsg(rawMsg || t(data.ok ? 'vr.connect_started' : 'vr.connect_failed'), data.ok ? 'ok' : 'err');
     if (data.target && wifiAdbHostInput && !wifiAdbHostInput.value) {
       wifiAdbHostInput.value = data.target;
     }
     await fetchVrStatus();
   } catch {
-    setMsg('请求超时或连接中断，请检查服务是否在线。', 'err');
+    setMsg(t('vr.req_timeout'), 'err');
   } finally {
     modalBusy = false;
     if (latestVrStatus) renderVrStatus(latestVrStatus);
@@ -258,7 +275,7 @@ if (connectBtn && modal) {
   switchTabletopBtn?.addEventListener('click', async () => {
     modalBusy = true;
     switchTabletopBtn.disabled = true;
-    setMsg('正在切换到「VR 桌面多物体」场景…', 'info');
+    setMsg(t('vr.switching_to_tabletop'), 'info');
     try {
       const resp = await fetch('/api/v1/control', {
         method: 'POST',
@@ -267,17 +284,17 @@ if (connectBtn && modal) {
         signal: AbortSignal.timeout(3000),
       });
       if (!resp.ok) throw new Error(String(resp.status));
-      setMsg('已触发切换至「VR 桌面多物体」，页面即将自动刷新…', 'ok');
+      setMsg(t('vr.switched_to_tabletop'), 'ok');
     } catch {
       modalBusy = false;
       switchTabletopBtn.disabled = false;
-      setMsg('切换场景失败，请直接点击顶部「VR 桌面多物体」标签。', 'err');
+      setMsg(t('vr.switch_failed'), 'err');
     }
   });
 
   usbRefreshBtn?.addEventListener('click', () => {
-    setMsg('正在重新检测 USB / ADB 设备…', 'info');
-    fetchVrStatus().then(() => setMsg('检测已刷新。', 'info'));
+    setMsg(t('vr.rescanning'), 'info');
+    fetchVrStatus().then(() => setMsg(t('vr.rescanned'), 'info'));
   });
 
   usbConnectBtn?.addEventListener('click', () => {
@@ -299,6 +316,6 @@ if (connectBtn && modal) {
   });
 
   adbInstallCopy?.addEventListener('click', () => {
-    copyText('sudo apt update && sudo apt install -y adb', adbInstallCopy);
+    copyText('sudo apt update && sudo apt install -y adb', adbInstallCopy, 'vr.copy_cmd');
   });
 }

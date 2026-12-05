@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 import json
+import math
 from pathlib import Path
 
 import numpy as np
@@ -33,13 +34,21 @@ class TabletopTaskSpec:
     yaw_deg: float = 0.0
     settle_steps: int = 0
     piece_scale: float | None = None  # 若指定，则容器/底板按 scale 放大、可抓取零件按 piece_scale 放大，从而扩大配对孔隙
+    lock_root_joint: bool = False  # 关节体根部固定到桌面（如 MIDI 电子琴防滑动）
+    key_spring_scale: float = 1.0  # 琴键回弹弹簧刚度倍率（增强外骨骼手套按压层次感）
 
 
-# VR 桌面（Demo 2）交互任务场景（仅保留 6 孔圆角木质「形状配对板」，贴近桌面前沿摆放方便自然触达）：
-# 276 × 276 × 34 mm 四边倒圆角天然木纹 6 孔凹槽板（深 22 mm，4.5 mm 单边间隙 + 3 mm 45° 导角），
-# 搭配 6 种与坑洞一一对应、配色互不相同的漆木积木（红三角、绿正方、蓝圆柱、黄菱形、紫十字、橙五角星）。
+# VR 桌面（Demo 2）交互任务场景：
+# 1. shape_box: 6 孔圆角木质「形状配对板」+ 六色漆木积木；
+# 2. midi: 37 键（C3-C6）带独立回弹弹簧与硬触底限位的「MIDI 电子琴」（旋转 180° 使琴键朝向用户，低音 C3 在左、高音 C6 在右）；
+# 3. hammer_assembly: 一体化工坊「装配锤子」（橡木炭灰装配盘，后排同轴锤头卡槽+核桃木锤柄与黄铜内螺纹榫头，前左金/蓝内六角锁紧螺钉停靠座，前右横置六角螺丝刀）。
 TABLETOP_TASKS = (
     TabletopTaskSpec("shape_box", "形状配对板", "official_shape_board", 1.00, (0.315, 0.00), 0.0, 0),
+    TabletopTaskSpec(
+        "midi", "MIDI 电子琴", "official_midi", 1.00, (0.335, 0.00), 180.0, 0,
+        lock_root_joint=True, key_spring_scale=1.5,
+    ),
+    TabletopTaskSpec("hammer_assembly", "装配锤子", "official_hammer_assembly", 1.00, (0.300, 0.00), 0.0, 0),
 )
 TABLETOP_TASK_MAP = {spec.task_id: spec for spec in TABLETOP_TASKS}
 DEFAULT_TABLETOP_TASK = TABLETOP_TASKS[0].task_id
@@ -67,34 +76,124 @@ def _is_container_part(task_id: str, rel_name: str) -> bool:
     return rel_name in _CONTAINER_ACTORS.get(task_id, ())
 
 
-def _instantiate_tabletop_prefab(sdp, scene, path: Path, *, name: str, task_id: str,
-                                 container_scale: float, piece_scale: float, translation: list[float]):
-    """支持容器/底板与待插零件采用不同缩放倍率，确保物理 SDF 与渲染网格一致。"""
-    if abs(piece_scale - container_scale) <= 1e-6:
-        return instantiate(sdp, scene, path, name=name, scale=container_scale, translation=translation)
+def _midi_key_id(rel_name: str) -> str | None:
+    """将 MIDI 琴键链接名（如 midi/key_c_sharp4）提取为规范音名键（如 c_sharp4）。"""
+    leaf = rel_name.rsplit("/", 1)[-1]
+    if leaf.startswith("key_") and len(leaf) > 4:
+        return leaf[4:]
+    return None
 
+
+def _prefab_link_layers(data: dict) -> dict[str, str]:
+    layers: dict[str, str] = {}
+    for art in data.get("actors", {}).get("articulated", ()):
+        aname = str(art.get("name", ""))
+        for link in art.get("links", ()):
+            layer = link.get("layer")
+            if layer:
+                layers[f"{aname}/{link['name']}"] = str(layer)
+    return layers
+
+
+def _extract_midi_key_dofs(data: dict) -> list[tuple[str, int, float]]:
+    """按关节顺序计算 MIDI 37 枚琴键在 articulated actor 中的 DOF 索引及满行程（rad）。"""
+    arts = data.get("actors", {}).get("articulated", ())
+    if not arts:
+        return []
+    out: list[tuple[str, int, float]] = []
+    dof_offset = 0
+    for joint in arts[0].get("joints", ()):
+        jtype = str(joint.get("type", ""))
+        if jtype == "Hard":
+            continue
+        nd = 3 if jtype == "Spherical" else (6 if jtype == "Free" else 1)
+        jname = str(joint.get("name", ""))
+        if jname.startswith("key_") and jname.endswith("_joint"):
+            key_id = jname[4:-6]
+            max_lim = joint.get("maxLimit") or [0.057]
+            max_rad = max(1e-4, float(max_lim[0]))
+            out.append((key_id, dof_offset, max_rad))
+        dof_offset += nd
+    return out
+
+
+def _instantiate_tabletop_prefab(
+    sdp,
+    scene,
+    path: Path,
+    *,
+    name: str,
+    task_id: str,
+    container_scale: float,
+    piece_scale: float,
+    translation: list[float],
+    rotation: list[float] | None = None,
+    lock_root_joint: bool = False,
+    key_spring_scale: float = 1.0,
+):
+    """支持缩放、旋转、根部锁固及琴键弹簧刚度微调，返回 (instance, link_layers, midi_key_dofs)。"""
     data = json.loads(path.read_text(encoding="utf-8"))
-    for actor in data.get("actors", {}).get("rigid", ()):
-        rel = str(actor.get("name", ""))
-        s = container_scale if _is_container_part(task_id, rel) else piece_scale
-        base_s = np.array(actor.get("scale") or [1., 1., 1.], dtype=float)
-        base_t = np.array(actor.get("translation") or [0., 0., 0.], dtype=float)
-        actor["scale"] = (base_s * s).tolist()
-        actor["translation"] = (base_t * container_scale).tolist()
-    for sub in data.get("prefabs", ()):
-        base_s = sub.get("scale")
-        if base_s is None:
-            sub["scale"] = float(piece_scale)
-        elif isinstance(base_s, (int, float)):
-            sub["scale"] = float(base_s) * float(piece_scale)
-        else:
-            sub["scale"] = (np.array(base_s, dtype=float) * float(piece_scale)).tolist()
-        base_t = np.array(sub.get("translation") or [0., 0., 0.], dtype=float)
-        sub["translation"] = (base_t * container_scale).tolist()
+    link_layers = _prefab_link_layers(data)
+    needs_json_patch = (
+        abs(piece_scale - container_scale) > 1e-6
+        or lock_root_joint
+        or abs(key_spring_scale - 1.0) > 1e-6
+    )
+
+    if lock_root_joint:
+        for art in data.get("actors", {}).get("articulated", ()):
+            joints = art.get("joints") or []
+            if joints and joints[0].get("type") == "Free":
+                joints[0]["type"] = "Hard"
+
+    if abs(key_spring_scale - 1.0) > 1e-6:
+        damp_scale = math.sqrt(max(0.1, float(key_spring_scale)))
+        key_joint_indices: set[int] = set()
+        for art in data.get("actors", {}).get("articulated", ()):
+            for idx, j in enumerate(art.get("joints") or ()):
+                if str(j.get("name", "")).startswith("key_"):
+                    key_joint_indices.add(idx)
+        for cons in data.get("constraints", {}).get("articulatedSingleDofTarget", ()):
+            if cons.get("jointIndex") in key_joint_indices:
+                cons["stiffness"] = float(cons["stiffness"]) * float(key_spring_scale)
+                if "damping" in cons:
+                    cons["damping"] = float(cons["damping"]) * damp_scale
+
+    midi_key_dofs = _extract_midi_key_dofs(data) if task_id == "midi" else []
+
+    placement: dict = {"name": name, "translation": translation}
+    if rotation is not None:
+        placement["rotation"] = rotation
+
+    if not needs_json_patch:
+        inst = instantiate(sdp, scene, path, scale=container_scale, **placement)
+        return inst, link_layers, midi_key_dofs
+
+    if abs(piece_scale - container_scale) > 1e-6:
+        for actor in data.get("actors", {}).get("rigid", ()):
+            rel = str(actor.get("name", ""))
+            s = container_scale if _is_container_part(task_id, rel) else piece_scale
+            base_s = np.array(actor.get("scale") or [1., 1., 1.], dtype=float)
+            base_t = np.array(actor.get("translation") or [0., 0., 0.], dtype=float)
+            actor["scale"] = (base_s * s).tolist()
+            actor["translation"] = (base_t * container_scale).tolist()
+        for sub in data.get("prefabs", ()):
+            base_s = sub.get("scale")
+            if base_s is None:
+                sub["scale"] = float(piece_scale)
+            elif isinstance(base_s, (int, float)):
+                sub["scale"] = float(base_s) * float(piece_scale)
+            else:
+                sub["scale"] = (np.array(base_s, dtype=float) * float(piece_scale)).tolist()
+            base_t = np.array(sub.get("translation") or [0., 0., 0.], dtype=float)
+            sub["translation"] = (base_t * container_scale).tolist()
+        prefab_scale = 1.0
+    else:
+        prefab_scale = container_scale
 
     prefab = sdp.prefab.load_from_json_string(json.dumps(data), str(path.parent))
-    params = sdp.prefab.PrefabParams(apply_scene_settings=False, name=name, scale=1.0, translation=translation)
-    return sdp.prefab.add_to_scene(prefab, scene, params)
+    params = sdp.prefab.PrefabParams(apply_scene_settings=False, scale=prefab_scale, **placement)
+    return sdp.prefab.add_to_scene(prefab, scene, params), link_layers, midi_key_dofs
 
 
 def _place_part_on_table(sdp, part, target_x: float, target_y: float, clearance_m: float = 0.001) -> None:
@@ -145,6 +244,10 @@ class Tabletop:
         self.task_revision = 0
         self._table_handle = None
         self._table_params = None
+        self._midi_actor = None
+        self._midi_key_dofs: list[tuple[str, int, float]] = []
+        self._midi_dof_indices: list[int] = []
+        self._midi_dof_buf = None
 
         layer = "tabletop"
         self.interactive = puzzle_shells is None and not grasp_table
@@ -208,6 +311,15 @@ class Tabletop:
             scene.enable_layer_contact_symmetric(layer, "RightHand", False)
             scene.enable_layer_contact_asymmetric("TabletopObj", "RightHand", False)
             scene.enable_layer_contact_symmetric(layer, "LeftHand", False)
+            # MIDI 琴键与控件保留独立层 midi_controls：相邻琴键/按键之间不自碰撞，且禁用反向采样保证 240Hz 流畅按压。
+            scene.enable_layer_contact_symmetric("midi_controls", "midi_controls", False)
+            scene.enable_layer_contact_symmetric(layer, "midi_controls", False)
+            scene.enable_layer_contact_asymmetric("midi_controls", "RightHand", False)
+            scene.enable_layer_contact_asymmetric("midi_controls", "LeftHand", False)
+            scene.enable_layer_contact_symmetric("jack_socket", "jack_socket", False)
+            scene.enable_layer_contact_symmetric(layer, "jack_socket", False)
+            scene.enable_layer_contact_symmetric("jack_socket", "RightHand", False)
+            scene.enable_layer_contact_symmetric("jack_socket", "LeftHand", False)
             self.load_task(task)
         elif puzzle_shells is None:
             scene.enable_layer_contact_symmetric(layer, "RightHand", False)
@@ -232,6 +344,10 @@ class Tabletop:
         self.task_contact_actors = []
         self.dynamic_actors = []
         self.render_parts = []
+        self._midi_actor = None
+        self._midi_key_dofs = []
+        self._midi_dof_indices = []
+        self._midi_dof_buf = None
 
     def load_task(self, task_id: str):
         spec = TABLETOP_TASK_MAP[normalize_tabletop_task(task_id)]
@@ -243,13 +359,22 @@ class Tabletop:
         scale = float(spec.scale)
         piece_scale = float(spec.piece_scale) if spec.piece_scale is not None else scale
         cx, cy = spec.center_xy
-        tx = cx - 0.5 * float(low[0] + high[0]) * scale
-        ty = cy - 0.5 * float(low[1] + high[1]) * scale
-        tz = TABLE_TOP_Z - float(low[2]) * scale + 0.001
+        yaw_rad = math.radians(float(spec.yaw_deg))
+        c0x = 0.5 * float(low[0] + high[0])
+        c0y = 0.5 * float(low[1] + high[1])
+        cos_y = math.cos(yaw_rad)
+        sin_y = math.sin(yaw_rad)
+        rot_cx = c0x * cos_y - c0y * sin_y
+        rot_cy = c0x * sin_y + c0y * cos_y
+        tx = cx - rot_cx * scale
+        ty = cy - rot_cy * scale
+        clearance = 0.0 if spec.lock_root_joint else 0.001
+        tz = TABLE_TOP_Z - float(low[2]) * scale + clearance
+        rotation = [0.0, 0.0, math.sin(yaw_rad / 2.0), math.cos(yaw_rad / 2.0)] if abs(spec.yaw_deg) > 1e-6 else None
 
         self.task_revision += 1
         prefix = f"tt{self.task_revision}"
-        self._task_instance = _instantiate_tabletop_prefab(
+        self._task_instance, link_layers, midi_key_dofs = _instantiate_tabletop_prefab(
             self.sdp,
             self.scene,
             path,
@@ -258,6 +383,9 @@ class Tabletop:
             container_scale=scale,
             piece_scale=piece_scale,
             translation=[tx, ty, tz],
+            rotation=rotation,
+            lock_root_joint=spec.lock_root_joint,
+            key_spring_scale=spec.key_spring_scale,
         )
 
         models = render_models(path)
@@ -265,19 +393,29 @@ class Tabletop:
         dynamics = []
         render_parts = []
         parts_by_rel = {}
+        midi_actor = None
         for actor in self._task_instance.actors:
+            if spec.task_id == "midi" and actor.get_type() == self.sdp.ActorType.ARTICULATED and midi_actor is None:
+                midi_actor = actor
             for part in nested_parts(self.sdp, self.scene, actor):
-                part.set_contact_layer("TabletopObj")
-                if not part.is_static():
+                rel = part.get_name().removeprefix(prefix + "/")
+                authored_layer = link_layers.get(rel)
+                if authored_layer in ("midi_controls", "jack_socket"):
+                    part.set_contact_layer(authored_layer)
+                else:
+                    part.set_contact_layer("TabletopObj")
+                if not part.is_static() and not spec.lock_root_joint and authored_layer not in ("midi_controls", "jack_socket"):
                     self.scene.set_contact_pair_params_override(
                         self._table_handle, part.get_handle(), self._table_params
                     )
-                rel = part.get_name().removeprefix(prefix + "/")
                 parts_by_rel[rel] = part
                 if rel in models:
                     model, model_scale = models[rel]
                     part_scale = scale if (spec.piece_scale is None or _is_container_part(spec.task_id, rel)) else piece_scale
-                    render_parts.append((part, model, (part_scale * model_scale).tolist()))
+                    key_id = _midi_key_id(rel) if spec.task_id == "midi" else None
+                    render_parts.append((part, model, (part_scale * model_scale).tolist(), key_id))
+                if authored_layer == "jack_socket" or rel.rsplit("/", 1)[-1].startswith("foot_"):
+                    continue
                 contact_key = spec.task_id
                 task_contacts.append((contact_key, part))
                 if not part.is_static():
@@ -290,6 +428,11 @@ class Tabletop:
         self.task_contact_actors = task_contacts
         self.dynamic_actors = dynamics
         self.render_parts = render_parts
+        if midi_actor is not None and midi_key_dofs:
+            self._midi_actor = midi_actor
+            self._midi_key_dofs = midi_key_dofs
+            self._midi_dof_indices = [idx for _, idx, _ in midi_key_dofs]
+            self._midi_dof_buf = self.sdp.DynamicArrayReal(len(midi_key_dofs))
 
         if spec.settle_steps > 0:
             for _ in range(spec.settle_steps):
@@ -304,17 +447,36 @@ class Tabletop:
         if self.interactive and self.task_id is not None:
             self.load_task(self.task_id)
 
+    def _read_midi_keys(self) -> dict[str, float]:
+        if self._midi_actor is None or self._midi_dof_buf is None or not self._midi_key_dofs:
+            return {}
+        self._midi_actor.get_dof_values(self._midi_dof_indices, self._midi_dof_buf)
+        pressed: dict[str, float] = {}
+        for i, (key_id, _, max_rad) in enumerate(self._midi_key_dofs):
+            val = float(self._midi_dof_buf[i])
+            if val > 0.0:
+                norm = min(1.0, val / max_rad)
+                if norm > 0.03:
+                    pressed[key_id] = round(norm, 3)
+        return pressed
+
     def packet(self) -> dict:
-        return {
+        parts = []
+        for part, model, scale, key_id in self.render_parts:
+            entry = {
+                "model": model,
+                "scale": scale,
+                "pose": pose_values(part.get_root_transform()),
+            }
+            if key_id is not None:
+                entry["key"] = key_id
+            parts.append(entry)
+        payload = {
             "task": self.task_id,
             "label": self.task_label,
             "mesh_revision": self.task_revision,
-            "parts": [
-                {
-                    "model": model,
-                    "scale": scale,
-                    "pose": pose_values(part.get_root_transform()),
-                }
-                for part, model, scale in self.render_parts
-            ],
+            "parts": parts,
         }
+        if self._midi_actor is not None:
+            payload["midi_keys"] = self._read_midi_keys()
+        return payload

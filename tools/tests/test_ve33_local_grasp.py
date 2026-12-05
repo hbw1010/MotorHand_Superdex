@@ -93,9 +93,13 @@ class LocalGraspTest(unittest.TestCase):
         np.testing.assert_allclose(wrist, frame["wrist_target"], atol=1e-6)
         table = Rotation.from_quat(frame["objects"]["table"][3:])
         np.testing.assert_allclose(table.apply([0, 0, 1]), [0, 0, 1], atol=1e-6)
+        from ve33_grasp_assets import PALM_ANCHOR, PALM_CLEARANCE_Z
+
         center = np.asarray(frame["grasp_object"]["pose"][:3])
-        np.testing.assert_allclose(upright.inv().apply(center - wrist[:3]),
-                                   [.072, -.005, -.0295], atol=.001)
+        local_center = upright.inv().apply(center - wrist[:3])
+        np.testing.assert_allclose(local_center[:2], PALM_ANCHOR, atol=.001)
+        self.assertLessEqual(local_center[2], PALM_CLEARANCE_Z - .0225 + .001)
+        self.assertGreaterEqual(local_center[2], -.030)
         for level in (.2, .4, .6, .8, 1.):
             read("control", {"action": "demo_grip", "value": level})
             time.sleep(.25)
@@ -296,7 +300,7 @@ class LocalGraspTest(unittest.TestCase):
 
     def test_official_prefabs_load_step_and_switch_in_one_scene(self):
         import superdex.physics as sdp
-        from ve33_grasp_assets import GRASP_ASSETS, render_model_path, soft_tet_data
+        from ve33_grasp_assets import GRASP_ASSETS, PALM_ANCHOR, PALM_CLEARANCE_Z, render_model_path, soft_tet_data
         from ve33_local_grasp import DEFAULT_GRASP, UPRIGHT_WRIST_POSE, LocalGrasp, grasp_settings
 
         self.assertEqual(len(GRASP_ASSETS), 5)
@@ -330,8 +334,8 @@ class LocalGraspTest(unittest.TestCase):
                     low = np.min([list(b.min) for b in bounds], axis=0)
                     high = np.max([list(b.max) for b in bounds], axis=0)
                     center = wrist.inv().apply((low + high) / 2.)
-                    np.testing.assert_allclose(center[:2], [.072, -.005], atol=.001)
-                    self.assertLessEqual(center[2], -.007)
+                    np.testing.assert_allclose(center[:2], PALM_ANCHOR, atol=.001)
+                    self.assertLessEqual(center[2], PALM_CLEARANCE_Z)
                     env.step(1 / 240)
                     scene.step(1 / 240)
                     if settings["locked"]:

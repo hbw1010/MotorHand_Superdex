@@ -12,6 +12,14 @@ export const FINGER_LABELS_ZH = {
   pinky: "小指",
 };
 
+export const FINGER_LABELS_EN = {
+  thumb: "Thumb",
+  index: "Index",
+  middle: "Middle",
+  ring: "Ring",
+  pinky: "Pinky",
+};
+
 const FINGER_CONTEXT_INTENSITY = 0.18;
 const LEGACY_FINGER_INTENSITY = 0.38;
 
@@ -146,8 +154,11 @@ export function activeFingersForSide(side, sceneData) {
   return FINGER_ORDER.filter((f) => active.has(f));
 }
 
-export function formatFingerLabels(fingers) {
+export function formatFingerLabels(fingers, lang = "zh") {
   if (!Array.isArray(fingers) || !fingers.length) return "";
+  if (lang === "en") {
+    return fingers.map((f) => FINGER_LABELS_EN[f] || f).join(", ");
+  }
   return fingers.map((f) => FINGER_LABELS_ZH[f] || f).join("、");
 }
 

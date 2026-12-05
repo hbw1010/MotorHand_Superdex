@@ -1,21 +1,40 @@
 import * as THREE from 'three';
 import {ForceReadout} from './force-readout.mjs';
+import {getLang, t, translateBackendText} from './i18n.mjs';
 
 // 顺序与右手 joint_space.json 的独立关节和 G4 电机 ID 一致（并列支持 12-DOF 与 16-DOF）。
-const FINGER_AXES_12 = [
-  ['拇指', [[1, '腕掌屈伸'], [2, '腕掌外展'], [3, '掌指关节'], [4, '指间关节']]],
-  ['食指', [[5, '掌指屈伸'], [6, '近端 / 远端指间联动']]],
-  ['中指', [[7, '掌指屈伸'], [8, '近端 / 远端指间联动']]],
-  ['无名指', [[9, '掌指屈伸'], [10, '近端 / 远端指间联动']]],
-  ['小指', [[11, '掌指屈伸'], [12, '近端 / 远端指间联动']]],
-];
-const FINGER_AXES_16 = [
-  ['拇指', [[1, '腕掌屈伸'], [2, '腕掌外展'], [3, '掌指'], [4, '指间']]],
-  ['食指', [[5, '掌指屈伸'], [6, '指间联动'], [13, '侧摆']]],
-  ['中指', [[7, '掌指屈伸'], [8, '指间联动'], [14, '侧摆']]],
-  ['无名指', [[9, '掌指屈伸'], [10, '指间联动'], [15, '侧摆']]],
-  ['小指', [[11, '掌指屈伸'], [12, '指间联动'], [16, '侧摆']]],
-];
+const FINGER_AXES_12 = {
+  en: [
+    ['Thumb', [[1, 'CMC Flex'], [2, 'CMC Abd'], [3, 'MCP'], [4, 'IP']]],
+    ['Index', [[5, 'MCP Flex'], [6, 'PIP / DIP']]],
+    ['Middle', [[7, 'MCP Flex'], [8, 'PIP / DIP']]],
+    ['Ring', [[9, 'MCP Flex'], [10, 'PIP / DIP']]],
+    ['Pinky', [[11, 'MCP Flex'], [12, 'PIP / DIP']]],
+  ],
+  zh: [
+    ['拇指', [[1, '腕掌屈伸'], [2, '腕掌外展'], [3, '掌指关节'], [4, '指间关节']]],
+    ['食指', [[5, '掌指屈伸'], [6, '近端 / 远端指间联动']]],
+    ['中指', [[7, '掌指屈伸'], [8, '近端 / 远端指间联动']]],
+    ['无名指', [[9, '掌指屈伸'], [10, '近端 / 远端指间联动']]],
+    ['小指', [[11, '掌指屈伸'], [12, '近端 / 远端指间联动']]],
+  ],
+};
+const FINGER_AXES_16 = {
+  en: [
+    ['Thumb', [[1, 'CMC Flex'], [2, 'CMC Abd'], [3, 'MCP'], [4, 'IP']]],
+    ['Index', [[5, 'MCP Flex'], [6, 'PIP/DIP'], [13, 'Abd']]],
+    ['Middle', [[7, 'MCP Flex'], [8, 'PIP/DIP'], [14, 'Abd']]],
+    ['Ring', [[9, 'MCP Flex'], [10, 'PIP/DIP'], [15, 'Abd']]],
+    ['Pinky', [[11, 'MCP Flex'], [12, 'PIP/DIP'], [16, 'Abd']]],
+  ],
+  zh: [
+    ['拇指', [[1, '腕掌屈伸'], [2, '腕掌外展'], [3, '掌指'], [4, '指间']]],
+    ['食指', [[5, '掌指屈伸'], [6, '指间联动'], [13, '侧摆']]],
+    ['中指', [[7, '掌指屈伸'], [8, '指间联动'], [14, '侧摆']]],
+    ['无名指', [[9, '掌指屈伸'], [10, '指间联动'], [15, '侧摆']]],
+    ['小指', [[11, '掌指屈伸'], [12, '指间联动'], [16, '侧摆']]],
+  ],
+};
 const GHOST_ORIENTATION = new THREE.Quaternion().setFromRotationMatrix(
   new THREE.Matrix4().set(0,1,0,0, 1,0,0,0, 0,0,-1,0, 0,0,0,1)
 );
@@ -37,10 +56,11 @@ function card(width, height, x, y) {
   return {canvas, texture, mesh, ctx:canvas.getContext('2d')};
 }
 
-function text(ctx, value, x, y, size = 30, color = '#e6f3f7', weight = '500') {
+function text(ctx, value, x, y, size = 30, color = '#e6f3f7', weight = '500', maxWidth = undefined) {
   ctx.fillStyle = color;
   ctx.font = `${weight} ${size}px ${FONT}`;
-  ctx.fillText(value, x, y);
+  if (maxWidth !== undefined) ctx.fillText(value, x, y, maxWidth);
+  else ctx.fillText(value, x, y);
 }
 
 function background({canvas, ctx}, title, subtitle) {
@@ -53,74 +73,104 @@ function background({canvas, ctx}, title, subtitle) {
   ctx.lineWidth = 2;
   ctx.stroke();
   text(ctx, title, 28, 56, 36, '#f4fbff', '700');
-  text(ctx, subtitle, 28, 94, 24, '#9fbcd1');
+  text(ctx, subtitle, 28, 94, 24, '#9fbcd1', '500', canvas.width - 56);
 }
 
-function motorReadout(card, frame, {axis, loaded, available}) {
+function motorReadout(cardObj, frame, {axis, loaded, available}) {
+  const lang = getLang();
+  const isEn = lang === 'en';
+  const valX = isEn ? 236 : 163;
+  const valMaxW = cardObj.canvas.width - valX - 24;
+  const labelSize = isEn ? 24 : 26;
+  const valSize = isEn ? 24 : 26;
+
   const fb = frame.motor_feedback;
-  const tracking = frame.wrist_detail ?? '等待腕部定位';
+  const tracking = translateBackendText(frame.wrist_detail ?? '等待腕部定位', lang);
   const timing = (frame.time_monotonic_s * 1e9 - frame.motor_received_ns) / 1e6;
-  const mode = !fb ? '等待有效反馈帧' : fb.active ? '真机出力已启用' : fb.requested ? '已请求启用 · 等待有效帧' : '仿真反馈预览';
-  background(card, 'MotorHand', mode);
-  text(card.ctx, '右腕', 29, 145, 26, '#95b5cc', '700');
-  text(card.ctx, tracking, 163, 145, 26);
+  const mode = !fb
+    ? t('hud.mode_waiting', null, lang)
+    : fb.active
+      ? t('hud.mode_active', null, lang)
+      : fb.requested
+        ? t('hud.mode_requested', null, lang)
+        : t('hud.mode_preview', null, lang);
+  background(cardObj, 'MotorHand', mode);
+  text(cardObj.ctx, t('hud.right_wrist', null, lang), 29, 145, labelSize, '#95b5cc', '700');
+  text(cardObj.ctx, tracking, valX, 145, valSize, '#e6f3f7', '500', valMaxW);
   if (frame.scene_kind === 'local_grasp') {
-    text(card.ctx, '接触', 29, 197, 26, '#95b5cc', '700');
-    text(card.ctx, frame.hand_cube_contacts?.grasp_object?.length ? '物体受力' : '自由空间', 163, 197, 26);
+    text(cardObj.ctx, t('hud.contact', null, lang), 29, 197, labelSize, '#95b5cc', '700');
+    text(
+      cardObj.ctx,
+      t(frame.hand_cube_contacts?.grasp_object?.length ? 'hud.contact_hit' : 'hud.contact_free', null, lang),
+      valX, 197, valSize, '#e6f3f7', '500', valMaxW,
+    );
   } else {
-    text(card.ctx, '左手', 29, 197, 26, '#95b5cc', '700');
+    text(cardObj.ctx, t('hud.left_hand', null, lang), 29, 197, labelSize, '#95b5cc', '700');
     const left = frame.left_hand_tracking?.kind;
-    text(card.ctx, left === 'hand' ? '光学追踪' : left === 'controller' ? '手柄支撑' : '等待追踪', 163, 197, 26);
+    text(
+      cardObj.ctx,
+      t(left === 'hand' ? 'hud.left_optical' : left === 'controller' ? 'hud.left_ctrl' : 'hud.left_waiting', null, lang),
+      valX, 197, valSize, '#e6f3f7', '500', valMaxW,
+    );
   }
-  text(card.ctx, '手套输入', 29, 249, 26, '#95b5cc', '700');
-  text(card.ctx, frame.motor_received_ns && Number.isFinite(timing) ? `${Math.max(0, timing).toFixed(0)} ms` : '—', 163, 249, 26);
+  text(cardObj.ctx, t('hud.glove_input', null, lang), 29, 249, labelSize, '#95b5cc', '700');
+  text(cardObj.ctx, frame.motor_received_ns && Number.isFinite(timing) ? `${Math.max(0, timing).toFixed(0)} ms` : '—', valX, 249, valSize);
   const nominal = fb?.nominal_nm ?? [];
-  text(card.ctx, '受力轴', 29, 301, 26, '#95b5cc', '700');
+  text(cardObj.ctx, t('hud.loaded_axes', null, lang), 29, 301, labelSize, '#95b5cc', '700');
   const loadLabel = loaded.length ? loaded.map(i => i+1).join(' / ')
-    : !available ? '等待有效接触帧' : axis === null ? '无' : '轻触';
-  text(card.ctx, loadLabel, 163, 301, 26);
+    : !available ? t('hud.waiting_contact', null, lang) : axis === null ? t('hud.none', null, lang) : t('hud.light_touch', null, lang);
+  text(cardObj.ctx, loadLabel, valX, 301, valSize, '#e6f3f7', '500', valMaxW);
   const torque = nominal[axis];
   const current = fb?.current_a?.[axis];
-  text(card.ctx, '名义力矩', 29, 353, 26, '#95b5cc', '700');
+  text(cardObj.ctx, t('hud.nominal_torque', null, lang), 29, 353, labelSize, '#95b5cc', '700');
   const torqueText = axis === null ? (available ? '0.00 N·m' : '—')
     : `J${axis+1}  ·  ${Math.abs(torque) < .005 ? torque.toPrecision(2) : torque.toFixed(2)} N·m`;
-  text(card.ctx, torqueText, 163, 353, 26);
-  text(card.ctx, '同轴回报', 29, 405, 26, '#95b5cc', '700');
-  text(card.ctx, Number.isFinite(current) ? `${current.toFixed(3)} A` : '—', 163, 405, 26);
-  card.texture.needsUpdate = true;
+  text(cardObj.ctx, torqueText, valX, 353, valSize, '#e6f3f7', '500', valMaxW);
+  text(cardObj.ctx, t('hud.axis_current', null, lang), 29, 405, labelSize, '#95b5cc', '700');
+  text(cardObj.ctx, Number.isFinite(current) ? `${current.toFixed(3)} A` : '—', valX, 405, valSize);
+  cardObj.texture.needsUpdate = true;
 }
 
-function jointLoads(card, frame, readout) {
+function jointLoads(cardObj, frame, readout) {
+  const lang = getLang();
+  const isEn = lang === 'en';
   const is16 = frame.dof === 16 || (frame.motor_feedback?.nominal_nm?.length ?? 0) === 16;
-  const fingerAxes = is16 ? FINGER_AXES_16 : FINGER_AXES_12;
-  background(card, '接触载荷', is16 ? 'J1–J16 · 模型名义力矩（N·m）' : 'J1–J12 · 模型名义力矩（N·m）');
-  const {ctx} = card;
+  const fingerAxes = (is16 ? FINGER_AXES_16 : FINGER_AXES_12)[lang] || FINGER_AXES_16.en;
+  background(
+    cardObj,
+    t('hud.loads_title', null, lang),
+    t(is16 ? 'hud.loads_sub_16' : 'hud.loads_sub_12', null, lang),
+  );
+  const {ctx} = cardObj;
   const nominal = frame.motor_feedback?.nominal_nm ?? [];
+  const startX = isEn ? 118 : 108;
+  const totalW = isEn ? 500 : 514;
   fingerAxes.forEach(([finger, axes], index) => {
     const y = 130 + index * 66;
-    const width = 514 / axes.length;
+    const width = totalW / axes.length;
     if (index) {
       ctx.fillStyle = '#355066';
       ctx.fillRect(26, y - 26, 588, 1);
     }
-    text(ctx, finger, 27, y + 12, 24, '#dcecf4', '700');
+    text(ctx, finger, 27, y + 12, isEn ? 22 : 24, '#dcecf4', '700', startX - 34);
     axes.forEach(([id, name], column) => {
-      const x = 108 + column * width;
+      const x = startX + column * width;
       const value = nominal[id - 1];
       const loaded = readout.loaded.includes(id - 1);
-      text(ctx, `J${id}`, x, y, 25, loaded ? '#ffc38d' : '#a7cbe0', '700');
-      const barX = x + 50;
+      text(ctx, `J${id}`, x, y, 24, loaded ? '#ffc38d' : '#a7cbe0', '700');
+      const barX = x + 48;
+      const barW = Math.min(70, Math.max(46, width - 58));
       const ratio = Number.isFinite(value) ? Math.min(Math.abs(value) / LOAD_BAR_MAX_NM, 1) : 0;
       ctx.fillStyle = '#284056';
-      ctx.fillRect(barX, y - 17, 70, 14);
+      ctx.fillRect(barX, y - 17, barW, 14);
       if (ratio > 0) {
         ctx.fillStyle = loaded ? '#ff9259' : '#67bdd9';
-        ctx.fillRect(barX, y - 17, 70 * ratio, 14);
+        ctx.fillRect(barX, y - 17, barW * ratio, 14);
       }
-      text(ctx, name, x, y + 27, 23, '#a4bfd1');
+      text(ctx, name, x, y + 27, isEn ? 20 : 23, '#a4bfd1', '500', width - 8);
     });
   });
-  card.texture.needsUpdate = true;
+  cardObj.texture.needsUpdate = true;
 }
 
 export class ForceDiagnostics {

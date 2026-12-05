@@ -11,6 +11,11 @@ from scipy.spatial.transform import Rotation
 
 
 ASSET_ROOT = Path(__file__).resolve().parents[1] / "assets/prefabs"
+# 固定腕部掌心摆放基准（base_link 坐标系）：
+# X=77mm、Y=+2mm 使物体紧贴手心与手指/拇指合拢包络区，同时避开小指根部下垂斜面；
+# Z=-2mm 在零位掌面（Z≈0）前方保留 2mm 安全净空，避免悬空过远抓不到。
+PALM_ANCHOR = (.077, .002)
+PALM_CLEARANCE_Z = -.002
 
 
 @dataclass(frozen=True)
@@ -45,6 +50,8 @@ GRASP_ASSETS = {
 # Demo 2（VR 桌面多物体）内部使用的组合场景资产，不暴露在 Demo 1 抓握下拉菜单中。
 TABLETOP_PREFAB_ASSETS = {
     "official_shape_board": GraspAsset("形状配对板", "shape_board/shape_board.mochi_prefab"),
+    "official_midi": GraspAsset("MIDI 电子琴", "midi/midi.mochi_prefab"),
+    "official_hammer_assembly": GraspAsset("装配锤子", "hammer_assembly/hammer_assembly.mochi_prefab"),
 }
 
 ALL_PREFAB_ASSETS = {**GRASP_ASSETS, **TABLETOP_PREFAB_ASSETS}
@@ -202,6 +209,31 @@ def instantiate(sdp, scene, path, *, hardness=None, **placement):
     return sdp.prefab.add_to_scene(str(path), str(path.parent), scene, params)
 
 
+def sample_surface_triangles(coords, connectivity, step):
+    """对长边大于 step 的表面三角形做均匀重心采样，避免长平片/圆柱侧面漏检碰撞。"""
+    coords = np.asarray(coords, dtype=float).reshape(-1, 3)
+    tris = np.asarray(connectivity, dtype=int).reshape(-1, 3)
+    if not len(coords) or not len(tris):
+        return coords
+    v0, v1, v2 = coords[tris[:, 0]], coords[tris[:, 1]], coords[tris[:, 2]]
+    max_edge = np.maximum(
+        np.linalg.norm(v1 - v0, axis=1),
+        np.maximum(np.linalg.norm(v2 - v1, axis=1), np.linalg.norm(v0 - v2, axis=1)),
+    )
+    big = np.where(max_edge > step)[0]
+    if not len(big):
+        return coords
+    samples = [coords]
+    for idx in big:
+        n = min(14, max(2, int(np.ceil(max_edge[idx] / step))))
+        ii, jj = np.tril_indices(n + 1)
+        w0 = (n - ii) / n
+        w1 = jj / n
+        w2 = (ii - jj) / n
+        samples.append(w0[:, None] * v0[idx] + w1[:, None] * v1[idx] + w2[:, None] * v2[idx])
+    return np.concatenate(samples, axis=0)
+
+
 @lru_cache(maxsize=None)
 def authored_bounds(sdp, path):
     scene = sdp.create_scene("抓握资产尺寸")
@@ -211,6 +243,33 @@ def authored_bounds(sdp, path):
                   for part in nested_parts(sdp, scene, actor) if len(part.get_surface_mesh().coordinates)]
         return (np.min([list(box.min) for box in bounds], axis=0),
                 np.max([list(box.max) for box in bounds], axis=0))
+    finally:
+        sdp.destroy_scene(scene)
+
+
+@lru_cache(maxsize=None)
+def authored_palm_surface(sdp, path, palm_rotation):
+    """缓存归一化单位尺寸且已旋至掌心基础姿态的致密表面点，供精确避让。"""
+    low, high = authored_bounds(sdp, path)
+    span = high - low
+    scale = 1. / float(np.max(span))
+    base_rot = Rotation.from_quat(palm_rotation) if palm_rotation is not None else Rotation.identity()
+    translation = -base_rot.apply((low + high) * (scale / 2.))
+    scene = sdp.create_scene("抓握资产轮廓")
+    try:
+        instance = instantiate(sdp, scene, path, hardness=1., name="profile", scale=scale,
+                               rotation=base_rot.as_quat(), translation=translation)
+        parts = []
+        for actor in instance.actors:
+            for part in nested_parts(sdp, scene, actor):
+                mesh = part.get_surface_mesh()
+                coords = np.asarray(mesh.coordinates, dtype=float).reshape(-1, 3)
+                if not len(coords):
+                    continue
+                pose = part.get_root_transform()
+                world = Rotation.from_quat(list(pose.rotation)).apply(coords) + np.asarray(pose.translation)
+                parts.append(sample_surface_triangles(world, mesh.connectivity, step=.025))
+        return np.concatenate(parts, axis=0) if parts else None
     finally:
         sdp.destroy_scene(scene)
 
@@ -268,13 +327,50 @@ class SoftRotationPins:
 
 class GraspPrefab:
     @staticmethod
-    def palm_center(half_span, angle_deg, surface):
-        center = np.array([.072, -.005, -.007 - half_span[2]])
-        if surface is not None:
-            x, y, z = Rotation.from_euler("z", -angle_deg, degrees=True).apply(surface - center).T
-            footprint = (abs(x) <= half_span[0] + .002) & (abs(y) <= half_span[1] + .002)
-            if footprint.any():
-                center[2] += min(0., float(z[footprint].min() - half_span[2] - .002))
+    def palm_center(half_span, angle_deg, surface, *, surface_points=None):
+        center = np.array([PALM_ANCHOR[0], PALM_ANCHOR[1], PALM_CLEARANCE_Z - half_span[2]])
+        if surface is None:
+            return center
+        x, y, z = Rotation.from_euler("z", -angle_deg, degrees=True).apply(surface - center).T
+        margin = .002
+        if surface_points is not None and len(surface_points):
+            cell = .0025
+            ox_min = float(surface_points[:, 0].min()) - margin
+            ox_max = float(surface_points[:, 0].max()) + margin
+            oy_min = float(surface_points[:, 1].min()) - margin
+            oy_max = float(surface_points[:, 1].max()) + margin
+            inside = (x >= ox_min) & (x <= ox_max) & (y >= oy_min) & (y <= oy_max)
+            if not inside.any():
+                return center
+            nx = int(np.ceil((ox_max - ox_min) / cell)) + 2
+            ny = int(np.ceil((oy_max - oy_min) / cell)) + 2
+            grid = np.full((nx, ny), -1e9)
+            ix = np.clip(((surface_points[:, 0] - ox_min) / cell).astype(int), 0, nx - 1)
+            iy = np.clip(((surface_points[:, 1] - oy_min) / cell).astype(int), 0, ny - 1)
+            np.maximum.at(grid, (ix, iy), surface_points[:, 2])
+            # 3x3 膨胀 1 格（约 2.5mm）覆盖径向安全净空与微网格缝隙。
+            envelope = grid.copy()
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    if dx == 0 and dy == 0:
+                        continue
+                    shifted = np.full_like(grid, -1e9)
+                    sx0, sx1 = max(0, dx), min(nx, nx + dx)
+                    tx0, tx1 = max(0, -dx), min(nx, nx - dx)
+                    sy0, sy1 = max(0, dy), min(ny, ny + dy)
+                    ty0, ty1 = max(0, -dy), min(ny, ny - dy)
+                    shifted[sx0:sx1, sy0:sy1] = grid[tx0:tx1, ty0:ty1]
+                    envelope = np.maximum(envelope, shifted)
+            hix = np.clip(((x[inside] - ox_min) / cell).astype(int), 0, nx - 1)
+            hiy = np.clip(((y[inside] - oy_min) / cell).astype(int), 0, ny - 1)
+            obj_z = envelope[hix, hiy]
+            valid = obj_z > -1e8
+            if valid.any():
+                center[2] += min(0., float(np.min(z[inside][valid] - obj_z[valid] - margin)))
+            return center
+        footprint = (abs(x) <= half_span[0] + margin) & (abs(y) <= half_span[1] + margin)
+        if footprint.any():
+            center[2] += min(0., float(z[footprint].min() - half_span[2] - margin))
         return center
 
     def __init__(self, sdp, scene, asset, settings, revision, wrist_rotation, open_surface):
@@ -290,12 +386,19 @@ class GraspPrefab:
             base_rot = Rotation.from_quat(asset.palm_rotation) if asset.palm_rotation is not None else Rotation.identity()
             palm_half = abs(base_rot.as_matrix()) @ half_span
             self.half_span = palm_half
-            palm_center = self.palm_center(palm_half, settings["angle_deg"], open_surface)
+            unit_surface = authored_palm_surface(sdp, path, asset.palm_rotation)
+            self.palm_surface_points = (
+                unit_surface * (settings["size_mm"] / 1000.) if unit_surface is not None else None
+            )
+            palm_center = self.palm_center(
+                palm_half, settings["angle_deg"], open_surface, surface_points=self.palm_surface_points
+            )
             rotation = wrist_rotation * yaw * base_rot
             self.center = wrist_rotation.apply(palm_center)
             yaw_axis = wrist_rotation.apply([0., 0., 1.])
         else:
             self.half_span = half_span
+            self.palm_surface_points = None
             extent = abs(yaw.as_matrix()) @ half_span
             rotation = yaw
             self.center = np.array([.11, -.025 - extent[1], .045])

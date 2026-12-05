@@ -1,6 +1,14 @@
 import {RotationControl} from './rotation-control.mjs';
 import {sizePreview} from './size-preview.mjs';
 import {updateVrButtonState} from './vr-connect.js';
+import {
+  graspAssetLabel,
+  jointLabel,
+  onLangChange,
+  t,
+  tabletopTaskLabel,
+  translateBackendText,
+} from './i18n.mjs';
 
 const panel = document.querySelector('#g4-control');
 const rows = document.querySelector('#axes-body');
@@ -44,39 +52,93 @@ let loadedTask = null, switchingToTask = null;
 let loadedHandModel = null, switchingToHandModel = null;
 let switchingTabletopTask = null;
 let tabletopTaskKey = '';
+let tabletopTasksCatalog = [];
+let graspAssetsCatalog = [];
 let demoAxesDof = 0;
 let demoAxisInputs = [];
+let demoAxesJoints = [];
 let demoAxesValues = [];
 let demoAxesSendTimer = 0;
 let switchingObject = false;
 let sizeCancelled = false;
 let sizeCommit = Promise.resolve();
-
-const JOINT_LABELS = {
-  thumb_cmc_flex: '拇指腕掌屈伸', thumb_cmc_abd: '拇指腕掌外展', thumb_mcp: '拇指掌指', thumb_ip: '拇指指间',
-  index_mcp_flex: '食指掌指屈伸', index_pip: '食指近端联动', middle_mcp_flex: '中指掌指屈伸', middle_pip: '中指近端联动',
-  ring_mcp_flex: '无名指掌指屈伸', ring_pip: '无名指近端联动', pinky_mcp_flex: '小指掌指屈伸', pinky_pip: '小指近端联动',
-  index_mcp_abd: '食指侧摆', middle_mcp_abd: '中指侧摆', ring_mcp_abd: '无名指侧摆', pinky_mcp_abd: '小指侧摆',
-};
+let lastControlState = null;
+let lastSceneNotice = null;
 
 const rotation = new RotationControl((kind, angle) => postCommand(
   {action: 'configure_grasp', expected_kind: kind, values: {angle_deg: angle}}, graspMessage));
 
 const number = (value, digits) => Number.isFinite(value) ? value.toFixed(digits) : '—';
 
+function renderSceneNotice() {
+  if (!sceneMessage || !lastSceneNotice) return;
+  if (lastSceneNotice.kind === 'switching') {
+    sceneMessage.textContent = t('g4.switching_tabletop', {
+      label: tabletopTaskLabel(lastSceneNotice.id, lastSceneNotice.fallback),
+    });
+  } else if (lastSceneNotice.kind === 'switched') {
+    sceneMessage.textContent = t('g4.switched_tabletop', {
+      label: tabletopTaskLabel(lastSceneNotice.id, lastSceneNotice.fallback),
+    });
+  } else if (lastSceneNotice.kind === 'reset') {
+    sceneMessage.textContent = t('g4.scene_reset_done');
+  }
+}
+
+function refreshGraspAssetLabels() {
+  if (!graspKind) return;
+  for (const opt of graspKind.options) {
+    if (opt.value === 'none') {
+      opt.textContent = t('grasp.none');
+    } else {
+      const meta = graspAssetsCatalog.find(item => item.kind === opt.value);
+      opt.textContent = graspAssetLabel(opt.value, meta?.label || opt.textContent);
+    }
+  }
+}
+
+function refreshTabletopTaskLabels() {
+  if (!tabletopTaskTabs) return;
+  for (const btn of tabletopTaskTabs.querySelectorAll('[data-tabletop-task]')) {
+    const id = btn.dataset.tabletopTask;
+    const meta = tabletopTasksCatalog.find(item => item.id === id);
+    btn.textContent = tabletopTaskLabel(id, meta?.label || btn.textContent);
+  }
+}
+
+function refreshDemoAxisLabels() {
+  for (let i = 0; i < demoAxisInputs.length; i++) {
+    const {title} = demoAxisInputs[i];
+    if (title) {
+      title.textContent = `J${i + 1} · ${jointLabel(demoAxesJoints[i] || `J${i + 1}`)}`;
+    }
+  }
+}
+
+onLangChange(() => {
+  refreshGraspAssetLabels();
+  refreshTabletopTaskLabels();
+  refreshDemoAxisLabels();
+  renderSceneNotice();
+  if (lastControlState) show(lastControlState);
+});
+
 function tracks(state) {
-  if (state.diagnostic_stale) return `等待新控制快照 · 上次采样 ${number(state.snapshot_age_ms, 0)} ms 前`;
+  if (state.diagnostic_stale) {
+    return t('g4.tracks_stale', {ms: number(state.snapshot_age_ms, 0)});
+  }
   const dof = state.dof ?? 12;
   const modelLabel = state.hand_model === '16dof' ? '16-DOF' : '12-DOF (VE40)';
+  const wristLabel = translateBackendText(state.wrist ?? '等待定位');
   return [
     `${modelLabel}`,
-    `${state.online ?? 0}/${dof} ${state.demo ? '轴演示' : '轴在线'}`,
-    state.wrist ?? '等待定位',
-    `采集 ${number(state.motor_ms, 0)} ms`,
-    `仿真使用 ${number(state.applied_ms, 0)} ms`,
-    `接触帧 ${number(state.contact_ms, 0)} ms`,
-    state.fixed_wrist ? '固定腕部' : `定位 ${number(state.wrist_ms, 0)} ms`,
-    `同帧最大角差 ${number(state.max_angle_error_rad, 3)} rad`,
+    t(state.demo ? 'g4.tracks_axes_demo' : 'g4.tracks_axes_online', {online: state.online ?? 0, dof}),
+    wristLabel,
+    t('g4.tracks_sample', {ms: number(state.motor_ms, 0)}),
+    t('g4.tracks_sim_use', {ms: number(state.applied_ms, 0)}),
+    t('g4.tracks_contact', {ms: number(state.contact_ms, 0)}),
+    state.fixed_wrist ? translateBackendText('固定腕部') : t('g4.tracks_pose', {ms: number(state.wrist_ms, 0)}),
+    t('g4.tracks_max_err', {err: number(state.max_angle_error_rad, 3)}),
   ].join(' · ');
 }
 
@@ -95,8 +157,13 @@ function showGrasp(state) {
   }
   sizePreview.controlSnapshot(grasp);
   document.querySelector('#grasp-clearance').hidden = !grasp.awaiting_hand_clearance;
-  if (state.grasp_assets?.length && graspKind.options.length <= 1) {
-    for (const {kind, label} of state.grasp_assets) graspKind.append(new Option(label, kind));
+  if (state.grasp_assets?.length) {
+    graspAssetsCatalog = state.grasp_assets;
+    if (graspKind.options.length <= 1) {
+      for (const {kind, label} of state.grasp_assets) {
+        graspKind.append(new Option(graspAssetLabel(kind, label), kind));
+      }
+    }
   }
   const noObject = grasp.kind === 'none';
   for (const input of graspInputs) {
@@ -123,8 +190,10 @@ function showWristOffset(state) {
   const cal = state.wrist_offset;
   offsetPanel.hidden = Boolean(state.fixed_wrist || !cal);
   if (offsetPanel.hidden) return;
-  const badge = cal.calibrated_6dof ? `6DoF 已标定 · 杆臂 ${fmtOffsetMm(cal.offset_m)}` : `未标定 · 偏移 ${fmtOffsetMm(cal.offset_m)}`;
-  offsetCurrent.textContent = `当前：${badge}`;
+  const badge = cal.calibrated_6dof
+    ? t('cal.badge_6dof', {offset: fmtOffsetMm(cal.offset_m)})
+    : t('cal.badge_uncal', {offset: fmtOffsetMm(cal.offset_m)});
+  offsetCurrent.textContent = t('cal.current_prefix', {badge});
   const active = Boolean(cal.overlay_active);
   offsetStart.hidden = active;
   offsetCancel.hidden = !active;
@@ -132,11 +201,11 @@ function showWristOffset(state) {
   offsetCancel.disabled = busy || !active;
   offsetReset.disabled = busy || active;
   if (active) {
-    offsetStatus.textContent = '虚实重合标定中：在头显里把真实右手手套伸进眼前虚拟手重合，按【左手扳机 / X 键】确认并自动保存（【左手侧握】重摆位置，【左手 Y】取消）。';
+    offsetStatus.textContent = t('cal.status_active');
   } else if (cal.message) {
-    offsetStatus.textContent = cal.message;
+    offsetStatus.textContent = translateBackendText(cal.message);
   } else {
-    offsetStatus.textContent = '全程在头显内用左手柄完成：未标定时进入头显自动触发，或随时按【左手 X / 侧握】重标。';
+    offsetStatus.textContent = t('cal.status_idle');
   }
 }
 
@@ -156,9 +225,9 @@ function showTaskTabs(state) {
     return;
   }
   for (const btn of taskButtons) {
-    const t = btn.dataset.task;
-    btn.hidden = !tasks.includes(t);
-    btn.setAttribute('aria-pressed', String(t === (switchingToTask ?? current)));
+    const taskId = btn.dataset.task;
+    btn.hidden = !tasks.includes(taskId);
+    btn.setAttribute('aria-pressed', String(taskId === (switchingToTask ?? current)));
     btn.disabled = busy || Boolean(switchingToTask) || state.calibrating;
   }
   if (!switchingToTask && taskSwitchStatus) taskSwitchStatus.textContent = '';
@@ -239,9 +308,7 @@ function showDemoAxes(state) {
   demoAxesPanel.hidden = !visible;
   if (!visible) return;
   if (demoAxesTitle) {
-    demoAxesTitle.textContent = dof === 16
-      ? '全 16 轴交互仿真控制（含 J13–J16 四指侧摆 · 无硬件测试）'
-      : '全 12 轴交互仿真控制（无硬件测试）';
+    demoAxesTitle.textContent = t(dof === 16 ? 'demo.title_16' : 'demo.title_12');
   }
   for (const btn of demoPresetButtons) {
     btn.hidden = btn.dataset['16Only'] === '1' && dof !== 16;
@@ -250,7 +317,7 @@ function showDemoAxes(state) {
     }
   }
   if (demoAxesMode) {
-    demoAxesMode.textContent = state.demo_axes_active ? '手动全轴控制中' : '自动演示波形中';
+    demoAxesMode.textContent = t(state.demo_axes_active ? 'demo.mode_manual' : 'demo.mode_auto');
     demoAxesMode.style.color = state.demo_axes_active ? '#8fe7cf' : '#a6bfce';
   }
   const limits = Array.isArray(state.demo_axes_limits) && state.demo_axes_limits.length === dof
@@ -259,6 +326,7 @@ function showDemoAxes(state) {
   const joints = Array.isArray(state.demo_axes_joints) && state.demo_axes_joints.length === dof
     ? state.demo_axes_joints
     : Array.from({length: dof}, (_, i) => `J${i + 1}`);
+  demoAxesJoints = joints;
   if (demoAxesDof !== dof) {
     demoAxesDof = dof;
     demoAxesValues = new Array(dof).fill(0);
@@ -271,7 +339,7 @@ function showDemoAxes(state) {
       const head = document.createElement('div');
       head.className = 'demo-axis-head';
       const title = document.createElement('strong');
-      title.textContent = `J${i + 1} · ${JOINT_LABELS[joints[i]] || joints[i]}`;
+      title.textContent = `J${i + 1} · ${jointLabel(joints[i])}`;
       const out = document.createElement('output');
       out.textContent = '0.0°';
       head.append(title, out);
@@ -289,7 +357,7 @@ function showDemoAxes(state) {
       });
       item.append(head, input);
       demoAxesGrid.append(item);
-      demoAxisInputs.push({input, out, lo, hi});
+      demoAxisInputs.push({input, out, title, lo, hi});
     }
   }
   const srcVals = state.demo_axes_active && Array.isArray(state.demo_axes)
@@ -308,9 +376,10 @@ function showDemoAxes(state) {
 function showTabletopTasks(state) {
   if (!tabletopTaskControl || !tabletopTaskTabs) return;
   const tasks = Array.isArray(state.tabletop_tasks) ? state.tabletop_tasks : [];
+  tabletopTasksCatalog = tasks;
   tabletopTaskControl.hidden = tasks.length <= 1;
   if (tasks.length <= 1) return;
-  const key = tasks.map(t => `${t.id}:${t.label}`).join('|');
+  const key = tasks.map(item => `${item.id}:${item.label}`).join('|');
   if (key !== tabletopTaskKey) {
     tabletopTaskKey = key;
     tabletopTaskTabs.replaceChildren();
@@ -319,12 +388,13 @@ function showTabletopTasks(state) {
       btn.type = 'button';
       btn.className = 'tabletop-task-tab';
       btn.dataset.tabletopTask = item.id;
-      btn.textContent = item.label;
+      btn.textContent = tabletopTaskLabel(item.id, item.label);
       btn.addEventListener('click', async () => {
         if (busy || switchingTabletopTask || btn.disabled) return;
         if (btn.getAttribute('aria-pressed') === 'true') return;
         switchingTabletopTask = item.id;
-        sceneMessage.textContent = `正在切换至「${item.label}」…`;
+        lastSceneNotice = {kind: 'switching', id: item.id, fallback: item.label};
+        renderSceneNotice();
         for (const b of tabletopTaskTabs.querySelectorAll('[data-tabletop-task]')) {
           b.disabled = true;
           b.setAttribute('aria-pressed', String(b.dataset.tabletopTask === item.id));
@@ -332,6 +402,7 @@ function showTabletopTasks(state) {
         const ok = await submit({action: 'set_tabletop_task', task: item.id}, sceneMessage);
         if (!ok) {
           switchingTabletopTask = null;
+          lastSceneNotice = null;
         }
       });
       tabletopTaskTabs.append(btn);
@@ -340,7 +411,8 @@ function showTabletopTasks(state) {
   const active = state.tabletop_task || tasks[0].id;
   if (switchingTabletopTask && active === switchingTabletopTask) {
     switchingTabletopTask = null;
-    sceneMessage.textContent = `已切换至「${state.tabletop_task_label || active}」`;
+    lastSceneNotice = {kind: 'switched', id: active, fallback: state.tabletop_task_label || active};
+    renderSceneNotice();
   }
   for (const btn of tabletopTaskTabs.querySelectorAll('[data-tabletop-task]')) {
     const id = btn.dataset.tabletopTask;
@@ -350,6 +422,7 @@ function showTabletopTasks(state) {
 }
 
 function show(state) {
+  lastControlState = state;
   showTaskTabs(state);
   showHandModelTabs(state);
   showTabletopTasks(state);
@@ -363,24 +436,52 @@ function show(state) {
   cubeMode.disabled = busy || !state.cube_mode || state.calibrating;
   resetScene.disabled = busy || !canReset || Boolean(switchingTabletopTask) || state.calibrating;
   if (sceneRevision !== undefined && canReset && state.scene_revision > sceneRevision && !switchingTabletopTask) {
-    if (!hasTabletopTasks || !sceneMessage.textContent.startsWith('已切换至')) {
-      sceneMessage.textContent = '场景已初始化';
+    if (!hasTabletopTasks || lastSceneNotice?.kind !== 'switched') {
+      lastSceneNotice = {kind: 'reset'};
+      renderSceneNotice();
     }
   }
   sceneRevision = state.scene_revision;
   timing.textContent = tracks(state);
   showWristOffset(state);
   showGrasp(state);
-  const mode = state.diagnostic_stale ? '状态待更新' : state.feedback_rearm_required ? '保护停止'
-    : state.servo_homing ? '伺服回零中' : state.active ? '输出中' : state.requested ? '待命' : '关闭';
+  const mode = state.diagnostic_stale
+    ? t('g4.mode_stale')
+    : state.feedback_rearm_required
+      ? t('g4.mode_rearm')
+      : state.servo_homing
+        ? t('g4.mode_homing')
+        : state.active
+          ? t('g4.mode_active')
+          : state.requested
+            ? t('g4.mode_standby')
+            : t('g4.mode_off');
   const lastPause = state.last_feedback_interruption
-    ? ` · 中断 ${state.feedback_interruptions} 次 · 上次 ${state.last_feedback_interruption}` : '';
+    ? t('g4.interruption_tag', {
+      n: state.feedback_interruptions,
+      reason: translateBackendText(state.last_feedback_interruption),
+    })
+    : '';
   const handoff = state.feedback_handoffs
-    ? ` · 新帧接续 ${state.feedback_handoffs} 次 · 最近超期 ${number(state.last_feedback_handoff_ms, 1)} ms` : '';
-  feedbackStatus.textContent = state.diagnostic_stale ? mode : `${mode} · ${state.feedback_message ?? '等待控制进程'}${lastPause}${handoff}`;
+    ? t('g4.handoff_tag', {
+      n: state.feedback_handoffs,
+      ms: number(state.last_feedback_handoff_ms, 1),
+    })
+    : '';
+  const fbMsg = state.feedback_message ? translateBackendText(state.feedback_message) : t('g4.waiting_proc');
+  feedbackStatus.textContent = state.diagnostic_stale ? mode : `${mode} · ${fbMsg}${lastPause}${handoff}`;
   feedbackStatus.dataset.active = state.active ? 'yes' : 'no';
-  calibration.textContent = state.demo ? '演示模式 · 无真机输出' : state.homing ? '自动顶限位回零中' : state.calibrating ? '正在标零' : state.zero_error
-    ? `标零/回零失败 · ${state.zero_error}` : state.calibrated ? '已标零' : '待标零';
+  calibration.textContent = state.demo
+    ? t('g4.cal_demo')
+    : state.homing
+      ? t('g4.cal_homing')
+      : state.calibrating
+        ? t('g4.cal_zeroing')
+        : state.zero_error
+          ? t('g4.cal_error', {err: translateBackendText(state.zero_error)})
+          : state.calibrated
+            ? t('g4.cal_done')
+            : t('g4.cal_pending');
   calibration.title = state.zero_path ?? '';
   const contents = (state.rows ?? []).map(row => {
     const tr = document.createElement('tr');
@@ -390,7 +491,7 @@ function show(state) {
       number(row.contact_motor_nm, 3), number(row.position_motor_nm, 3),
       number(row.nominal_nm, 3),
       number(row.sent_motor_nm, 3), number(row.current_a, 3),
-      number(row.age_ms, 1), row.state,
+      number(row.age_ms, 1), translateBackendText(row.state),
     ];
     for (const value of cells) {
       const td = document.createElement('td');
@@ -408,7 +509,7 @@ function show(state) {
     if (action === 'servo_home') {
       const homingNow = Boolean(state.servo_homing);
       button.dataset.active = homingNow ? 'yes' : 'no';
-      button.textContent = homingNow ? '急停回零' : '手动伺服回零 (2s)';
+      button.textContent = t(homingNow ? 'btn.servo_home_stop' : 'btn.servo_home');
       button.disabled = busy || state.calibrating || state.homing || state.demo ||
         !state.transport_online || !state.calibrated || state.diagnostic_stale;
       continue;
@@ -428,9 +529,11 @@ async function poll() {
     show(await response.json());
   } catch {
     if (switchingToTask || switchingToHandModel) {
-      if (taskSwitchStatus) taskSwitchStatus.textContent = switchingToHandModel ? '正在切换手部自由度模型并重建场景，请稍候…' : '正在加载新场景，请稍候…';
+      if (taskSwitchStatus) {
+        taskSwitchStatus.textContent = t(switchingToHandModel ? 'g4.switching_model_rebuild' : 'g4.loading_scene');
+      }
     } else {
-      feedbackStatus.textContent = '网页控制连接中断';
+      feedbackStatus.textContent = t('g4.conn_lost');
       feedbackStatus.dataset.active = 'no';
     }
     for (const button of buttons) button.disabled = true;
@@ -439,7 +542,6 @@ async function poll() {
     cubeMode.disabled = resetScene.disabled = true;
     for (const input of graspInputs) input.disabled = true;
   } finally {
-    // 头显帧交换走独立请求，控制面板无需每帧重绘。
     timer = setTimeout(poll, (switchingToTask || switchingToHandModel) ? 220 : (document.visibilityState === 'hidden' ? 650 : 220));
   }
 }
@@ -454,7 +556,7 @@ async function postCommand(command, message) {
     if (!reply.ok) throw Error(reply.status);
     return true;
   } catch {
-    message.textContent = '操作未提交，请检查连接后重试。';
+    message.textContent = t('g4.cmd_failed');
     return false;
   }
 }
@@ -473,13 +575,16 @@ async function submit(command, message) {
 for (const button of buttons) {
   button.addEventListener('click', () => {
     const action = button.dataset.control;
-    if (action === 'zero' && !confirm('将关闭真机出力并重录零位。请保持手套在参考姿态。')) return;
-    if (action === 'home' && !confirm('将用极小力矩轻推手指至伸直机械硬限位并自动保存零位。\n\n请确认手套已取下并放在支架上（切勿佩戴在人手上）！')) return;
+    if (action === 'zero' && !confirm(t('g4.confirm_zero'))) return;
+    if (action === 'home' && !confirm(t('g4.confirm_home'))) return;
     submit({action}, commandMessage);
   });
 }
 cubeMode.addEventListener('change', () => submit({action:'cube_mode', mode:cubeMode.value}, sceneMessage));
-resetScene.addEventListener('click', () => submit({action:'reset_scene'}, sceneMessage));
+resetScene.addEventListener('click', () => {
+  lastSceneNotice = null;
+  submit({action:'reset_scene'}, sceneMessage);
+});
 for (const input of graspInputs) {
   input.addEventListener('input', () => {
     graspValue(input);
@@ -541,7 +646,7 @@ for (const btn of taskButtons) {
       b.disabled = true;
       b.setAttribute('aria-pressed', String(b.dataset.task === target));
     }
-    if (taskSwitchStatus) taskSwitchStatus.textContent = `正在切换到「${btn.textContent}」（手套保持在线与标零）…`;
+    if (taskSwitchStatus) taskSwitchStatus.textContent = t('g4.switching_task', {label: btn.textContent});
     const ok = await postCommand({action: 'switch_task', task: target}, taskSwitchStatus ?? commandMessage);
     if (!ok) {
       switchingToTask = null;
@@ -559,7 +664,7 @@ for (const btn of handModelButtons) {
       b.disabled = true;
       b.setAttribute('aria-pressed', String(b.dataset.handModel === target));
     }
-    if (taskSwitchStatus) taskSwitchStatus.textContent = `正在切换手部型号至 ${btn.textContent}（自动卸载旧闭链并加载新模型）…`;
+    if (taskSwitchStatus) taskSwitchStatus.textContent = t('g4.switching_model', {label: btn.textContent});
     try {
       const reply = await fetch('/api/v1/hand-model', {
         method: 'POST',
@@ -570,7 +675,7 @@ for (const btn of handModelButtons) {
       if (!reply.ok) throw Error(reply.status);
     } catch {
       switchingToHandModel = null;
-      if (taskSwitchStatus) taskSwitchStatus.textContent = '手部型号切换失败，请重试。';
+      if (taskSwitchStatus) taskSwitchStatus.textContent = t('g4.model_switch_failed');
       for (const b of handModelButtons) b.disabled = false;
     }
   });
@@ -608,6 +713,7 @@ window.addEventListener('keydown', event => {
     submit({action: 'disable'}, commandMessage);
   } else if ((event.key === 'r' || event.key === 'R') && !resetScene.disabled) {
     event.preventDefault();
+    lastSceneNotice = null;
     submit({action: 'reset_scene'}, sceneMessage);
   }
 });

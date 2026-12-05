@@ -1388,7 +1388,15 @@ def run_sharpa_web_host(port: int, web_control, glove_port: str | None,
                 script = tools_dir / "ve33_sharpa.js"
                 if not script.is_file():
                     return self.send_error(404)
-                self.reply(200, script.read_bytes(), "text/javascript; charset=utf-8")
+                i18n_file = tools_dir / "quest_view/i18n.mjs"
+                iver = i18n_file.stat().st_mtime_ns if i18n_file.is_file() else 0
+                js_text = script.read_text(encoding="utf-8").replace('"/i18n.mjs"', f'"/i18n.mjs?v={iver}"').replace("'/i18n.mjs'", f"'/i18n.mjs?v={iver}'")
+                self.reply(200, js_text.encode("utf-8"), "text/javascript; charset=utf-8")
+            elif path == "/i18n.mjs":
+                i18n_file = tools_dir / "quest_view/i18n.mjs"
+                if not i18n_file.is_file():
+                    return self.send_error(404)
+                self.reply(200, i18n_file.read_bytes(), "text/javascript; charset=utf-8")
             elif path == "/sharpa-viewer.js":
                 viewer = tools_dir / "quest_view/build/sharpa-viewer.js"
                 if not viewer.is_file():

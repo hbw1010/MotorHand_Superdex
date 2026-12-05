@@ -1,0 +1,244 @@
+{
+  "_comment": "外骨骼友好轻量化全尺寸工坊锤子装配台：锁形收腰易抓核桃木锤柄（~42g）+ 沉头零突出锻钢锤头（~55g，整锤 ~117g）+ 34 mm 深孔螺钉与 154 mm 低重心六角螺丝刀（对齐松手自主直立不倒）。",
+  "actors": {
+    "rigid": [
+      {
+        "name": "assembly_tray",
+        "isStatic": true,
+        "shape": "./collision/assembly_tray.mochi.h5",
+        "renderModel": "./render/assembly_tray.glb",
+        "colliderType": "Sdf",
+        "density": 1800,
+        "contact": {
+          "coulombFrictionCoefficient": 0.5,
+          "penaltyCoefficient": 250000000000.0,
+          "penaltyThresholdDefault": 0.0001,
+          "penaltySmoothingHalfDistance": 0.001
+        },
+        "translation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "name": "hammer_head",
+        "shape": "./collision/hammer_head.mochi.h5",
+        "renderModel": "./render/hammer_head.glb",
+        "colliderType": "Sdf",
+        "density": 160,
+        "contact": {
+          "coulombFrictionCoefficient": 1.15,
+          "penaltyCoefficient": 250000000000.0,
+          "penaltyThresholdDefault": 0.0001,
+          "penaltySmoothingHalfDistance": 0.001
+        },
+        "translation": [
+          -0.046,
+          0.132,
+          0.0286
+        ]
+      },
+      {
+        "name": "hammer_handle",
+        "shape": "./collision/hammer_handle.mochi.h5",
+        "renderModel": "./render/hammer_handle.glb",
+        "colliderType": "Sdf",
+        "density": 165,
+        "contact": {
+          "coulombFrictionCoefficient": 1.4,
+          "penaltyCoefficient": 250000000000.0,
+          "penaltyThresholdDefault": 0.0001,
+          "penaltySmoothingHalfDistance": 0.001
+        },
+        "translation": [
+          -0.046,
+          0.05,
+          0.0546
+        ]
+      },
+      {
+        "name": "hex_bolt_gold",
+        "shape": "./collision/hex_bolt.mochi.h5",
+        "renderModel": "./render/hex_bolt_gold.glb",
+        "colliderType": "Sdf",
+        "density": 820,
+        "contact": {
+          "coulombFrictionCoefficient": 1.15,
+          "penaltyCoefficient": 250000000000.0,
+          "penaltyThresholdDefault": 0.0001,
+          "penaltySmoothingHalfDistance": 0.001
+        },
+        "translation": [
+          0.078,
+          0.136,
+          0.015799999999999998
+        ]
+      },
+      {
+        "name": "hex_bolt_blue",
+        "shape": "./collision/hex_bolt.mochi.h5",
+        "renderModel": "./render/hex_bolt_blue.glb",
+        "colliderType": "Sdf",
+        "density": 820,
+        "contact": {
+          "coulombFrictionCoefficient": 1.15,
+          "penaltyCoefficient": 250000000000.0,
+          "penaltyThresholdDefault": 0.0001,
+          "penaltySmoothingHalfDistance": 0.001
+        },
+        "translation": [
+          0.078,
+          0.064,
+          0.015799999999999998
+        ]
+      },
+      {
+        "name": "hex_screwdriver",
+        "shape": "./collision/hex_screwdriver.mochi.h5",
+        "renderModel": "./render/hex_screwdriver.glb",
+        "colliderType": "Sdf",
+        "density": 380,
+        "contact": {
+          "coulombFrictionCoefficient": 1.35,
+          "penaltyCoefficient": 250000000000.0,
+          "penaltyThresholdDefault": 0.0001,
+          "penaltySmoothingHalfDistance": 0.001
+        },
+        "rotation": [
+          0.7071067811865476,
+          0.0,
+          0.0,
+          0.7071067811865476
+        ],
+        "translation": [
+          0.078,
+          -0.021000000000000005,
+          0.0488
+        ]
+      }
+    ]
+  },
+  "contactPairParamsOverrides": [
+    {
+      "actors": [
+        "hammer_head",
+        "hammer_handle"
+      ],
+      "paramsOverride": {
+        "coulombFrictionCoefficient": 0.14,
+        "normalViscousDampingCoefficient": 0.5
+      }
+    },
+    {
+      "actors": [
+        "hammer_handle",
+        "hex_bolt_gold"
+      ],
+      "paramsOverride": {
+        "coulombFrictionCoefficient": 0.16,
+        "normalViscousDampingCoefficient": 0.5
+      }
+    },
+    {
+      "actors": [
+        "hammer_handle",
+        "hex_bolt_blue"
+      ],
+      "paramsOverride": {
+        "coulombFrictionCoefficient": 0.16,
+        "normalViscousDampingCoefficient": 0.5
+      }
+    },
+    {
+      "actors": [
+        "hammer_head",
+        "hex_bolt_gold"
+      ],
+      "paramsOverride": {
+        "coulombFrictionCoefficient": 0.2,
+        "normalViscousDampingCoefficient": 0.5
+      }
+    },
+    {
+      "actors": [
+        "hammer_head",
+        "hex_bolt_blue"
+      ],
+      "paramsOverride": {
+        "coulombFrictionCoefficient": 0.2,
+        "normalViscousDampingCoefficient": 0.5
+      }
+    },
+    {
+      "actors": [
+        "hex_screwdriver",
+        "hex_bolt_gold"
+      ],
+      "paramsOverride": {
+        "coulombFrictionCoefficient": 0.16,
+        "normalViscousDampingCoefficient": 0.7
+      }
+    },
+    {
+      "actors": [
+        "hex_screwdriver",
+        "hex_bolt_blue"
+      ],
+      "paramsOverride": {
+        "coulombFrictionCoefficient": 0.16,
+        "normalViscousDampingCoefficient": 0.7
+      }
+    },
+    {
+      "actors": [
+        "assembly_tray",
+        "hammer_handle"
+      ],
+      "paramsOverride": {
+        "coulombFrictionCoefficient": 0.16,
+        "normalViscousDampingCoefficient": 0.6
+      }
+    },
+    {
+      "actors": [
+        "assembly_tray",
+        "hammer_head"
+      ],
+      "paramsOverride": {
+        "coulombFrictionCoefficient": 0.22,
+        "normalViscousDampingCoefficient": 0.6
+      }
+    },
+    {
+      "actors": [
+        "assembly_tray",
+        "hex_screwdriver"
+      ],
+      "paramsOverride": {
+        "coulombFrictionCoefficient": 0.2,
+        "normalViscousDampingCoefficient": 0.8
+      }
+    },
+    {
+      "actors": [
+        "assembly_tray",
+        "hex_bolt_gold"
+      ],
+      "paramsOverride": {
+        "coulombFrictionCoefficient": 0.18,
+        "normalViscousDampingCoefficient": 0.6
+      }
+    },
+    {
+      "actors": [
+        "assembly_tray",
+        "hex_bolt_blue"
+      ],
+      "paramsOverride": {
+        "coulombFrictionCoefficient": 0.18,
+        "normalViscousDampingCoefficient": 0.6
+      }
+    }
+  ]
+}

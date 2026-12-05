@@ -10,7 +10,16 @@ from scipy.spatial.transform import Rotation
 import trimesh
 
 from motorhand.g4_types import G4Joint
-from ve33_grasp_assets import GRASP_ASSETS, GraspPrefab, SoftRotationPins, contact_stiffness, yaw_step_degrees
+from ve33_grasp_assets import (
+    GRASP_ASSETS,
+    GraspPrefab,
+    PALM_ANCHOR,
+    PALM_CLEARANCE_Z,
+    SoftRotationPins,
+    contact_stiffness,
+    sample_surface_triangles,
+    yaw_step_degrees,
+)
 
 
 GRASP_KINDS = ("none", "ball", "box", "cylinder")
@@ -84,19 +93,33 @@ def soft_mesh(sdp, kind):
     return points, np.array(mesh.connectivity)
 
 
-def open_hand_surface(sdp, scene, hand, *, include_target=False):
-    """摆放时在腕部坐标系采样手表面；重建还需避让驱动器当前正在追踪的姿态。"""
+def collect_hand_link_meshes(scene, hand, *, step=.005):
+    """预采样手部各连杆（含掌心 base_link）的局部表面网格，避免长平片三角面漏检碰撞。"""
+    meshes = []
+    for i, handle in enumerate(hand.get_nested_link_actors()):
+        part = scene.get_actor(handle)
+        mesh = part.get_surface_mesh()
+        coords = np.asarray(mesh.coordinates, dtype=float).reshape(-1, 3)
+        if not len(coords):
+            continue
+        sampled = sample_surface_triangles(coords, mesh.connectivity, step=step)
+        # 2mm 体素去重，将单次位姿变换开销压到 2ms 以内且保留完整碰撞包络。
+        _, unique = np.unique(np.floor(sampled / .002).astype(np.int32), axis=0, return_index=True)
+        meshes.append((i, part, np.ascontiguousarray(sampled[unique])))
+    return meshes
+
+
+def open_hand_surface(sdp, scene, hand, *, include_target=False, link_meshes=None):
+    """摆放时在腕部坐标系采样手表面（含掌心外壳）；重建还需避让驱动器当前正在追踪的姿态。"""
     parts = []
     handles = hand.get_nested_link_actors()
     targets = None
     if include_target:
         targets = sdp.DynamicArrayTransformRT(len(handles))
         hand.get_articulated_target_link_transforms(targets)
-    for i, handle in enumerate(handles):
-        part = scene.get_actor(handle)
-        if not part.is_query_supported(sdp.QueryType.TOTAL_CONTACT_FORCE):
-            continue
-        points = np.asarray(part.get_surface_mesh().coordinates).reshape(-1, 3)
+    if link_meshes is None:
+        link_meshes = collect_hand_link_meshes(scene, hand)
+    for i, part, points in link_meshes:
         poses = (part.get_root_transform(),) if targets is None else (part.get_root_transform(), targets[i])
         for pose in poses:
             parts.append(Rotation.from_quat(list(pose.rotation)).apply(points) + np.asarray(pose.translation))
@@ -110,6 +133,7 @@ class LocalGrasp:
         self.sdp = sdp
         self.scene = scene
         self.hand = hand
+        self._hand_link_meshes = collect_hand_link_meshes(scene, hand) if hand is not None else None
         self.placement_surface = open_surface
         self.open_reference = open_surface
         self.awaiting_hand_clearance = False
@@ -137,7 +161,8 @@ class LocalGrasp:
             if self.hand is not None:
                 # 首次构造场景时姿态控制器尚未安装；以后每次几何重建都采样同一刻的两组姿态。
                 self.placement_surface = open_hand_surface(
-                    self.sdp, self.scene, self.hand, include_target=old is not None)
+                    self.sdp, self.scene, self.hand, include_target=old is not None,
+                    link_meshes=self._hand_link_meshes)
                 if old is None:
                     self.open_reference = self.placement_surface
                 else:
@@ -199,16 +224,20 @@ class LocalGrasp:
 
     def _placement_z(self, settings, surface):
         if self.prefab is not None:
-            return self.prefab.palm_center(self.prefab.half_span, settings["angle_deg"], surface)[2]
+            return self.prefab.palm_center(
+                self.prefab.half_span, settings["angle_deg"], surface,
+                surface_points=self.prefab.palm_surface_points)[2]
         return self.palm_center(settings, surface)[2]
 
     def ready_to_return(self, touching, now):
         if not self.awaiting_hand_clearance or touching or now < self.next_clearance_check:
             return False
-        self.next_clearance_check = now + .2
-        surface = open_hand_surface(self.sdp, self.scene, self.hand, include_target=True)
-        # 两种姿态都能避让时，下次按新版本重新摆放。允许亚毫米数值误差。
-        return self._placement_z(self.settings, surface) >= self._placement_z(self.settings, self.open_reference) - .0005
+        self.next_clearance_check = now + .05
+        surface = open_hand_surface(
+            self.sdp, self.scene, self.hand, include_target=True,
+            link_meshes=self._hand_link_meshes)
+        # 两种姿态都能避让时，下次按新版本重新摆放；允许 2mm 容差确保自动演示张手波谷和真手自然张开都能及时归位。
+        return self._placement_z(self.settings, surface) >= self._placement_z(self.settings, self.open_reference) - .002
 
     def home(self, settings):
         if settings["layout"] == "desk":
@@ -217,13 +246,13 @@ class LocalGrasp:
 
     def palm_center(self, settings, placement_surface):
         radius = settings["size_mm"] / 2000.
-        center = np.array([.072, -.005, -.007 - radius])
+        center = np.array([PALM_ANCHOR[0], PALM_ANCHOR[1], PALM_CLEARANCE_Z - radius])
         if placement_surface is None:
             return center
         surface = Rotation.from_euler("z", -settings["angle_deg"], degrees=True).apply(placement_surface - center)
         x, y, z = surface.T
         # 沿掌面法线留出间隙；掌心平面坐标保持不变。
-        margin = .0015
+        margin = .002
         extent = radius + margin
         shape = settings["kind"].split("_")[0]
         if shape == "box":

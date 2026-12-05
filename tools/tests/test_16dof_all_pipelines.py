@@ -235,12 +235,12 @@ class Hand16AllPipelinesTest(unittest.TestCase):
                     c if (c := _get_json(port, "/api/v1/control")).get("task") == "tabletop"
                     and c.get("hand_model") == "16dof"
                     and len(c.get("rows", [])) == 16
-                    and len(c.get("tabletop_tasks", [])) == 1 else None
+                    and len(c.get("tabletop_tasks", [])) == 3 else None
                 ),
                 timeout=30.0,
             )
             self.assertEqual(st_vr["dof"], 16)
-            self.assertEqual([t["id"] for t in st_vr["tabletop_tasks"]], ["shape_box"])
+            self.assertEqual([t["id"] for t in st_vr["tabletop_tasks"]], ["shape_box", "midi", "hammer_assembly"])
             sc_vr = _wait_for(
                 lambda: s if len((s := _get_json(port, "/api/v1/scene")).get("right_hand", {})) == 81
                 and s.get("scene_kind") == "tabletop"
@@ -249,6 +249,24 @@ class Hand16AllPipelinesTest(unittest.TestCase):
                 timeout=15.0,
             )
             self.assertEqual(sc_vr["hand_model"], "16dof")
+            # 切换 VR 桌面子任务至 MIDI 电子琴与装配锤子，验证实时渲染流切换
+            _post_json(port, "/api/v1/control", {"action": "set_tabletop_task", "task": "midi"})
+            sc_midi = _wait_for(
+                lambda: s if (s := _get_json(port, "/api/v1/scene")).get("scene_kind") == "tabletop"
+                and (s.get("tabletop_scene") or {}).get("task") == "midi"
+                and isinstance((s.get("tabletop_scene") or {}).get("midi_keys"), dict) else None,
+                timeout=15.0,
+            )
+            midi_key_parts = [p for p in sc_midi["tabletop_scene"]["parts"] if "key" in p]
+            self.assertEqual(len(midi_key_parts), 37)
+            _post_json(port, "/api/v1/control", {"action": "set_tabletop_task", "task": "hammer_assembly"})
+            sc_hm = _wait_for(
+                lambda: s if (s := _get_json(port, "/api/v1/scene")).get("scene_kind") == "tabletop"
+                and (s.get("tabletop_scene") or {}).get("task") == "hammer_assembly"
+                and len((s.get("tabletop_scene") or {}).get("parts", [])) == 6 else None,
+                timeout=15.0,
+            )
+            self.assertEqual(sc_hm["tabletop_scene"]["label"], "装配锤子")
 
             # 4) 切换到真机力反馈链路（继承 16-DOF，纯 WujiHand2，验证 J13–J16 驱动 Wuji 四指侧摆 mcp_abd）
             _post_json(port, "/api/v1/control", {"action": "switch_task", "task": "sharpa_real"})

@@ -1,3 +1,15 @@
+import {
+  getLang,
+  initLangToggle,
+  jointLabel,
+  onLangChange,
+  t,
+  translateBackendText,
+  translateDemoStage,
+} from '/i18n.mjs';
+
+initLangToggle();
+
 const taskButtons = Array.from(document.querySelectorAll('#task-tabs [data-task]'));
 const handModelButtons = Array.from(document.querySelectorAll('#hand-model-tabs [data-hand-model]'));
 const dataTargetButtons = Array.from(document.querySelectorAll('#data-target-tabs [data-target]'));
@@ -40,25 +52,6 @@ const WUJI_UI = {
   defaultFirmware: '',
 };
 
-const JOINT_LABELS = {
-  thumb_cmc_flex: 'J1 拇指CMC屈伸',
-  thumb_cmc_abd: 'J2 拇指CMC外展',
-  thumb_mcp: 'J3 拇指MCP',
-  thumb_ip: 'J4 拇指IP',
-  index_mcp_flex: 'J5 食指MCP',
-  index_pip: 'J6 食指PIP',
-  middle_mcp_flex: 'J7 中指MCP',
-  middle_pip: 'J8 中指PIP',
-  ring_mcp_flex: 'J9 无名指MCP',
-  ring_pip: 'J10 无名指PIP',
-  pinky_mcp_flex: 'J11 小指MCP',
-  pinky_pip: 'J12 小指PIP',
-  index_mcp_abd: 'J13 食指侧摆',
-  middle_mcp_abd: 'J14 中指侧摆',
-  ring_mcp_abd: 'J15 无名指侧摆',
-  pinky_mcp_abd: 'J16 小指侧摆',
-};
-
 let sharpaBusy = false;
 let switchingToTask = null;
 let loadedHandModel = null;
@@ -85,12 +78,27 @@ function fmt(value, digits = 3) {
   return Number.isFinite(value) ? value.toFixed(digits) : '—';
 }
 
+function renderStaticHeadings() {
+  if (jointsHeading) {
+    jointsHeading.textContent = t('sharpa.joints_heading', {robot: WUJI_UI.shortLabel, dof: WUJI_UI.dof});
+  }
+  if (jointsColName) {
+    jointsColName.textContent = t('sharpa.joints_col_name', {robot: WUJI_UI.shortLabel});
+  }
+  if (gloveHeading) {
+    gloveHeading.textContent = t('sharpa.glove_heading', {dof: lastState?.dof || 16});
+  }
+  if (logsHeading) {
+    logsHeading.textContent = t('sharpa.logs_heading', {binary: WUJI_UI.binary});
+  }
+}
+
 function setDataTarget(target) {
   dataTarget = target === 'real' ? 'real' : 'sim';
   try {
     localStorage.setItem('superdex_data_target', dataTarget);
   } catch {
-    // 忽略隐私模式存储限制
+    // ignore storage errors
   }
   for (const b of dataTargetButtons) {
     b.setAttribute('aria-pressed', String(b.dataset.target === dataTarget));
@@ -101,10 +109,7 @@ for (const b of dataTargetButtons) {
   b.addEventListener('click', () => setDataTarget(b.dataset.target));
 }
 setDataTarget(dataTarget);
-
-if (jointsHeading) jointsHeading.textContent = `${WUJI_UI.shortLabel} ${WUJI_UI.dof} 轴实时姿态与受力反馈`;
-if (jointsColName) jointsColName.textContent = `${WUJI_UI.shortLabel} 关节`;
-if (logsHeading) logsHeading.textContent = `运行日志（${WUJI_UI.binary}）`;
+renderStaticHeadings();
 
 function applyDefaults(cfg) {
   if (!cfg) return;
@@ -118,7 +123,7 @@ function applyDefaults(cfg) {
 
 function formatDeviceBrief(d) {
   const name = d.robot_label || WUJI_UI.shortLabel;
-  const side = d.hand === 'left' ? '左手' : '右手';
+  const side = t(d.hand === 'left' ? 'sharpa.side_left' : 'sharpa.side_right');
   const ip = d.address ? ` · ${d.address}` : '';
   return `${name} ${side}${ip}`;
 }
@@ -129,20 +134,20 @@ function applyDiscoveredDevice(d) {
   selectedHand = d.hand === 'left' ? 'left' : 'right';
   selectedFirmware = d.firmware || WUJI_UI.defaultFirmware;
   if (detectedBadge) {
-    detectedBadge.textContent = `已识别：${formatDeviceBrief(d)}`;
+    detectedBadge.textContent = t('sharpa.detected', {brief: formatDeviceBrief(d)});
     detectedBadge.className = 'detected-pill ok';
   }
 }
 
-function updateDiscoveredDevices(devices) {
+function updateDiscoveredDevices(devices, force = false) {
   discoveredList = Array.isArray(devices) ? devices : [];
   const key = discoveredList.map(d => `${d.robot}:${d.serial}:${d.address}:${d.hand}`).join('|');
-  if (key === knownDiscKey) return;
+  if (!force && key === knownDiscKey) return;
   knownDiscKey = key;
   if (!discoveredList.length) {
     if (devicePicker) devicePicker.hidden = true;
     if (detectedBadge) {
-      detectedBadge.textContent = '未扫描';
+      detectedBadge.textContent = t('sharpa.not_scanned');
       detectedBadge.className = 'detected-pill';
     }
     return;
@@ -160,16 +165,16 @@ function updateDiscoveredDevices(devices) {
   applyDiscoveredDevice(discoveredList[pickIdx]);
 }
 
-function updateRecordings(recordings) {
+function updateRecordings(recordings, force = false) {
   if (!Array.isArray(recordings)) return;
   const filtered = recordings.filter(r => !r.robot || r.robot === 'wuji');
   const key = filtered.map(r => `${r.name}:${r.size_kb}`).join('|');
-  if (key === knownRecKey) return;
+  if (!force && key === knownRecKey) return;
   knownRecKey = key;
   const prev = trajSel.value;
   trajSel.replaceChildren();
   if (!filtered.length) {
-    trajSel.append(new Option(`（暂无 ${WUJI_UI.shortLabel} 轨迹）`, ''));
+    trajSel.append(new Option(t('sharpa.no_traj', {robot: WUJI_UI.shortLabel}), ''));
     return;
   }
   for (const r of filtered) {
@@ -181,71 +186,73 @@ function updateRecordings(recordings) {
 function resolveStatusPresentation(s, ui, running, runningSim) {
   if (s.demo_running) {
     const isSimDemo = Boolean(s.demo_simulated);
-    const kind = isSimDemo ? '仿真演示' : '真机演示';
+    const kind = t(isSimDemo ? 'sharpa.sim_demo' : 'sharpa.real_demo');
     if (s.homing_to_stop) {
       const pct = Math.round(Math.min(1, Math.max(0, Number(s.homing_progress || 0))) * 100);
-      return {text: `${ui.shortLabel} · ${kind}双端同步回零并关闭中… (${pct}%)`, color: '#f4ca89'};
+      return {text: t('sharpa.status_demo_homing_stop', {robot: ui.shortLabel, kind, pct}), color: '#f4ca89'};
     }
     if (s.homing_to_takeover) {
       const pct = Math.round(Math.min(1, Math.max(0, Number(s.homing_progress || 0))) * 100);
-      return {text: `${ui.shortLabel} · ${kind}双端同步回零待接管… (${pct}%)`, color: '#86deed'};
+      return {text: t('sharpa.status_demo_homing_takeover', {robot: ui.shortLabel, kind, pct}), color: '#86deed'};
     }
     if (s.takeover) {
-      return {text: `${ui.shortLabel} · ${kind}人手接管中`, color: '#8fe7cf'};
+      return {text: t('sharpa.status_demo_takeover', {robot: ui.shortLabel, kind}), color: '#8fe7cf'};
     }
     if (s.homed_hold) {
-      return {text: `${ui.shortLabel} · 双端已回零保位 · 请点「人手接管」`, color: '#8fe7cf'};
+      return {text: t('sharpa.status_homed_hold', {robot: ui.shortLabel}), color: '#8fe7cf'};
     }
-    const stage = s.demo_stage ? ` · ${s.demo_stage}` : '';
+    const stage = s.demo_stage ? ` · ${translateDemoStage(s.demo_stage)}` : '';
     if (s.playback_paused) {
-      return {text: `${ui.shortLabel} · ${kind}已暂停保位（可回零待接管/接管/关闭）${stage}`, color: '#f4ca89'};
+      return {text: t('sharpa.status_demo_paused', {robot: ui.shortLabel, kind, stage}), color: '#f4ca89'};
     }
-    return {text: `${ui.shortLabel} · ${kind}${stage}`, color: isSimDemo ? '#86deed' : '#8fe7cf'};
+    return {text: t('sharpa.status_demo_running', {robot: ui.shortLabel, kind, stage}), color: isSimDemo ? '#86deed' : '#8fe7cf'};
   }
   if (running) {
     if (s.homing_to_takeover) {
       const pct = Math.round(Math.min(1, Math.max(0, Number(s.homing_progress || 0))) * 100);
-      return {text: `${ui.shortLabel} · 双端同步回零待接管… (${pct}%)`, color: '#86deed'};
+      return {text: t('sharpa.status_homing_takeover', {robot: ui.shortLabel, pct}), color: '#86deed'};
     }
     if (s.homed_hold) {
-      return {text: `${ui.shortLabel} · 双端已回零保位 · 请点「人手接管」`, color: '#8fe7cf'};
+      return {text: t('sharpa.status_homed_hold', {robot: ui.shortLabel}), color: '#8fe7cf'};
     }
-    const envLabel = runningSim ? '仿真 Teleop' : '真机力反馈';
+    const envLabel = t(runningSim ? 'sharpa.status_role_sim' : 'sharpa.status_role_real');
     let role = envLabel;
-    if (s.can_takeover) role = s.takeover ? '人手接管中' : '回放中';
-    const recTag = s.active_output ? ' · 录制中' : '';
+    if (s.can_takeover) role = t(s.takeover ? 'sharpa.status_role_takeover' : 'sharpa.status_role_replay');
+    const recTag = s.active_output ? t('sharpa.status_rec_tag') : '';
     let color = '#f4ca89';
     if (runningSim) color = '#9ec5ff';
     else if (s.takeover || !s.can_takeover) color = '#8fe7cf';
     return {text: `${ui.shortLabel} · ${role}${recTag}`, color};
   }
   if (s.last_error) {
-    return {text: `已停止 · ${s.last_error}`, color: '#f6a497'};
+    return {text: t('sharpa.status_stopped', {err: translateBackendText(s.last_error)}), color: '#f6a497'};
   }
   return {
-    text: s.binary_ready ? `待命 · ${ui.shortLabel}` : `缺少 ${ui.binary}`,
+    text: s.binary_ready
+      ? t('sharpa.status_standby', {robot: ui.shortLabel})
+      : t('sharpa.status_missing_bin', {binary: ui.binary}),
     color: s.binary_ready ? '#9cb7c7' : '#f6a497',
   };
 }
 
 function resolveRecordLabel(isRecording, canStartRecWhileSim) {
-  if (isRecording) return '停止录制并保存';
-  if (canStartRecWhileSim) return '开始仿真录制';
-  return '数据录制';
+  if (isRecording) return t('sharpa.record_stop');
+  if (canStartRecWhileSim) return t('sharpa.record_sim_start');
+  return t('sharpa.record');
 }
 
 function resolveTakeoverLabel(canTakeover, taken, demoRunning = false, paused = false, homedHold = false, homingToTakeover = false) {
-  if (homingToTakeover) return '双端回零中…';
-  if (!canTakeover) return '人手接管 (Space)';
-  if (taken) return demoRunning ? '接管中 · 恢复演示 (Space)' : '接管中 · 恢复回放 (Space)';
-  if (homedHold) return '零位人手接管 (Space)';
-  if (demoRunning && !paused) return '先暂停演示再接管';
-  return demoRunning ? '开始人手接管 (Space)' : '人手接管 (Space)';
+  if (homingToTakeover) return t('sharpa.homing_dual');
+  if (!canTakeover) return t('sharpa.takeover');
+  if (taken) return t(demoRunning ? 'sharpa.takeover_resume_demo' : 'sharpa.takeover_resume_replay');
+  if (homedHold) return t('sharpa.takeover_zero');
+  if (demoRunning && !paused) return t('sharpa.takeover_pause_first');
+  return t(demoRunning ? 'sharpa.takeover_start' : 'sharpa.takeover');
 }
 
 function renderJointRows(frame, running) {
   const isAmpere = frame?.load_unit !== 'newton_metre';
-  if (jointsColLoad) jointsColLoad.textContent = isAmpere ? '负载电流 A' : '负载力矩 N·m';
+  if (jointsColLoad) jointsColLoad.textContent = t(isAmpere ? 'sharpa.col_load_a' : 'sharpa.col_load_nm');
   if (!frame || !Array.isArray(frame.joint_names)) {
     if (!running) jointsBody.replaceChildren();
     return;
@@ -255,6 +262,7 @@ function renderJointRows(frame, running) {
   const tgt = frame.hand_target_rad || [];
   const loads = frame.load_nm || [];
   const contacts = frame.contact || [];
+  const hitLabel = t('sharpa.hit');
   const trs = frame.joint_names.map((name, idx) => {
     const tr = document.createElement('tr');
     const load = Number.isFinite(loads[idx]) ? loads[idx] : null;
@@ -272,7 +280,7 @@ function renderJointRows(frame, running) {
     fill.style.width = `${pct.toFixed(0)}%`;
     bg.append(fill); wrap.append(val, bg); tdLoad.append(wrap);
     const tdHit = document.createElement('td');
-    tdHit.textContent = contacts[idx] ? '● 接触' : '—';
+    tdHit.textContent = contacts[idx] ? hitLabel : '—';
     tdHit.style.color = contacts[idx] ? '#f4ca89' : '#9cb7c7';
     tr.append(tdIdx, tdName, tdPos, tdTgt, tdLoad, tdHit);
     return tr;
@@ -285,6 +293,7 @@ function renderGloveRows(frame, jointKeys, running) {
     if (!running) gloveBody.replaceChildren();
     return;
   }
+  const lang = getLang();
   const gPos = frame.glove_motor_rad || [];
   const gTgt = frame.glove_driver_target_rad || [];
   const hasDriverKp = Array.isArray(frame.glove_driver_kp);
@@ -300,7 +309,8 @@ function renderGloveRows(frame, jointKeys, running) {
     const activeForce = hasDriverKp
       ? ((Number.isFinite(kpVal) && kpVal > 1e-6) || (hasDriverPd && Number.isFinite(nmVal) && Math.abs(nmVal) > 0.05))
       : (isTorqueMode && Number.isFinite(nmVal) && Math.abs(nmVal) > 0.15);
-    const label = JOINT_LABELS[jointKeys[i] || ''] || `J${i + 1}`;
+    const key = jointKeys[i] || '';
+    const label = key ? `J${i + 1} ${jointLabel(key, {compact: true, lang})}` : `J${i + 1}`;
     const cells = [label, fmt(ang, 3), fmt(gTgt[i], 3), fmt(gKp[i], 1), fmt(gKd[i], 2), fmt(gNm[i], 2)];
     cells.forEach((text, colIdx) => {
       const td = document.createElement('td');
@@ -315,7 +325,7 @@ function renderGloveRows(frame, jointKeys, running) {
   gloveBody.replaceChildren(...trs);
 }
 
-function render(s) {
+function render(s, {forceLists = false} = {}) {
   if (!s) return;
   lastState = s;
   const ui = WUJI_UI;
@@ -328,12 +338,10 @@ function render(s) {
   statusText.textContent = badge.text;
   statusText.style.color = badge.color;
 
-  if (gloveHeading) {
-    gloveHeading.textContent = `MotorHand ${s.dof || 16} 轴位置阻抗力反馈`;
-  }
+  renderStaticHeadings();
 
-  updateRecordings(s.recordings);
-  updateDiscoveredDevices(s.discovered_devices || []);
+  updateRecordings(s.recordings, forceLists);
+  updateDiscoveredDevices(s.discovered_devices || [], forceLists);
 
   const demoRunning = Boolean(s.demo_running);
   const demoSim = Boolean(demoRunning && s.demo_simulated);
@@ -353,49 +361,49 @@ function render(s) {
     if (!demoSim) {
       btnDemo.disabled = sharpaBusy || (running && !runningSim) || homingAny || !s.sim_binary_ready;
       btnDemo.dataset.active = 'no';
-      btnDemo.textContent = '仿真演示';
+      btnDemo.textContent = t('sharpa.sim_demo');
     } else if (homingAny) {
       btnDemo.disabled = true;
       btnDemo.dataset.active = 'no';
-      btnDemo.textContent = '回零中…';
+      btnDemo.textContent = t('sharpa.homing_short');
     } else if (taken) {
       btnDemo.disabled = true;
       btnDemo.dataset.active = 'no';
-      btnDemo.textContent = '接管中';
+      btnDemo.textContent = t('sharpa.takeover_short');
     } else if (paused || homedHold) {
       btnDemo.disabled = sharpaBusy;
       btnDemo.dataset.active = 'resume';
-      btnDemo.textContent = '继续演示';
+      btnDemo.textContent = t('sharpa.resume_demo');
     } else {
       btnDemo.disabled = sharpaBusy;
       btnDemo.dataset.active = 'pause';
-      btnDemo.textContent = '暂停演示';
+      btnDemo.textContent = t('sharpa.pause_demo');
     }
   }
   btnStartReal.disabled = sharpaBusy || !s.binary_ready || (running && !runningSim) || homingAny;
-  btnStartReal.textContent = runningSim ? '切真机' : '启动真机';
+  btnStartReal.textContent = t(runningSim ? 'sharpa.switch_real' : 'sharpa.start_real');
   if (btnDemoReal) {
     btnDemoReal.hidden = false;
     if (!demoReal) {
       btnDemoReal.disabled = sharpaBusy || !s.binary_ready || (running && !runningSim) || homingAny;
       btnDemoReal.dataset.active = 'no';
-      btnDemoReal.textContent = runningSim ? '切真机演示' : '真机演示';
+      btnDemoReal.textContent = t(runningSim ? 'sharpa.switch_real_demo' : 'sharpa.real_demo');
     } else if (homingAny) {
       btnDemoReal.disabled = true;
       btnDemoReal.dataset.active = 'no';
-      btnDemoReal.textContent = '回零中…';
+      btnDemoReal.textContent = t('sharpa.homing_short');
     } else if (taken) {
       btnDemoReal.disabled = true;
       btnDemoReal.dataset.active = 'no';
-      btnDemoReal.textContent = '接管中';
+      btnDemoReal.textContent = t('sharpa.takeover_short');
     } else if (paused || homedHold) {
       btnDemoReal.disabled = sharpaBusy;
       btnDemoReal.dataset.active = 'resume';
-      btnDemoReal.textContent = '继续演示';
+      btnDemoReal.textContent = t('sharpa.resume_demo');
     } else {
       btnDemoReal.disabled = sharpaBusy;
       btnDemoReal.dataset.active = 'pause';
-      btnDemoReal.textContent = '暂停演示';
+      btnDemoReal.textContent = t('sharpa.pause_demo');
     }
   }
   if (btnDemoHomeTakeover) {
@@ -404,17 +412,19 @@ function render(s) {
     const showHomeTakeover = showInDemo || showInReplay;
     btnDemoHomeTakeover.hidden = !showHomeTakeover;
     btnDemoHomeTakeover.disabled = sharpaBusy || !showHomeTakeover || homingAny || homedHold;
-    btnDemoHomeTakeover.textContent = homingToTakeover
-      ? '双端回零中…'
-      : homedHold
-        ? '已在零位待接管'
-        : '回零待接管';
+    btnDemoHomeTakeover.textContent = t(
+      homingToTakeover
+        ? 'sharpa.homing_dual'
+        : homedHold
+          ? 'sharpa.homed_hold_btn'
+          : 'sharpa.home_takeover'
+    );
   }
   if (btnDemoHomeStop) {
     const showHomeStop = demoRunning && !taken && (paused || homedHold || homingToStop);
     btnDemoHomeStop.hidden = !showHomeStop;
     btnDemoHomeStop.disabled = sharpaBusy || !showHomeStop || homingAny;
-    btnDemoHomeStop.textContent = homingToStop ? '双端同步回零中…' : '同步回零并关闭';
+    btnDemoHomeStop.textContent = t(homingToStop ? 'sharpa.homing_dual_sync' : 'sharpa.home_stop');
   }
   btnStop.disabled = sharpaBusy || !running;
   if (btnGlobalServoHome) {
@@ -437,10 +447,19 @@ function render(s) {
   renderGloveRows(frame, Array.isArray(s.demo_axes_joints) ? s.demo_axes_joints : [], running);
 
   if (Array.isArray(s.logs)) {
-    logsPre.textContent = s.logs.length ? s.logs.join('\n') : '尚未启动控制会话。';
+    logsPre.textContent = s.logs.length ? s.logs.join('\n') : t('sharpa.logs_empty');
     logsPre.scrollTop = logsPre.scrollHeight;
   }
 }
+
+onLangChange(() => {
+  renderStaticHeadings();
+  if (lastState) {
+    render(lastState, {forceLists: true});
+  } else if (trajSel && trajSel.options.length === 1 && !trajSel.options[0].value) {
+    trajSel.options[0].textContent = t('sharpa.no_traj_generic');
+  }
+});
 
 async function postSharpa(payload) {
   sharpaBusy = true;
@@ -454,14 +473,14 @@ async function postSharpa(payload) {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      msgEl.textContent = data.error || `请求失败 (${res.status})`;
+      msgEl.textContent = data.error ? translateBackendText(data.error) : t('vr.req_failed', {status: res.status});
       if (data.status) render(data.status);
       return null;
     }
     if (data.status) render(data.status);
     return data;
   } catch (err) {
-    msgEl.textContent = `控制通信失败：${err.message || err}`;
+    msgEl.textContent = t('sharpa.msg_comm_failed', {err: err.message || err});
     return null;
   } finally {
     sharpaBusy = false;
@@ -471,8 +490,9 @@ async function postSharpa(payload) {
 async function startRealHardware({recordOutput = false} = {}) {
   const ui = WUJI_UI;
   const switching = Boolean(lastState?.running_simulated);
-  const title = switching ? `停止当前仿真并启动 ${ui.shortLabel} 真机` : `启动 ${ui.shortLabel} 真机`;
-  if (!confirm(`即将${title}并开启真机位置阻抗力反馈${recordOutput ? '（同时录制轨迹）' : ''}。\n请确认机械手与手套周围安全，随时可按 Esc 安全停机。`)) {
+  const action = t(switching ? 'sharpa.confirm_action_switch' : 'sharpa.confirm_action_start', {robot: ui.shortLabel});
+  const rec = recordOutput ? t('sharpa.confirm_rec_suffix') : '';
+  if (!confirm(t('sharpa.confirm_start_real', {action, rec}))) {
     return;
   }
   await postSharpa({
@@ -542,7 +562,7 @@ async function poll() {
     if (data.sharpa) render(data.sharpa);
   } catch {
     if (switchingToTask || switchingToHandModel) {
-      taskSwitchStatus.textContent = switchingToHandModel ? '正在切换手部自由度型号…' : '正在切换任务…';
+      taskSwitchStatus.textContent = t(switchingToHandModel ? 'sharpa.msg_switching_model' : 'sharpa.msg_switching_task_generic');
     }
   } finally {
     timer = setTimeout(poll, (switchingToTask || switchingToHandModel) ? 220 : (document.visibilityState === 'hidden' ? 650 : 200));
@@ -558,7 +578,7 @@ for (const btn of taskButtons) {
       b.disabled = true;
       b.setAttribute('aria-pressed', String(b.dataset.task === target));
     }
-    taskSwitchStatus.textContent = `正在切换到「${btn.textContent}」…`;
+    taskSwitchStatus.textContent = t('sharpa.msg_switching_task', {label: btn.textContent});
     try {
       const res = await fetch('/api/v1/control', {
         method: 'POST',
@@ -569,7 +589,7 @@ for (const btn of taskButtons) {
       if (!res.ok) throw Error(res.status);
     } catch {
       switchingToTask = null;
-      taskSwitchStatus.textContent = '切换失败，请重试。';
+      taskSwitchStatus.textContent = t('sharpa.msg_switch_failed');
       for (const b of taskButtons) b.disabled = false;
     }
   });
@@ -584,7 +604,7 @@ for (const btn of handModelButtons) {
       b.disabled = true;
       b.setAttribute('aria-pressed', String(b.dataset.handModel === target));
     }
-    taskSwitchStatus.textContent = `正在切换至 ${btn.textContent}…`;
+    taskSwitchStatus.textContent = t('sharpa.msg_switching_task', {label: btn.textContent});
     try {
       const res = await fetch('/api/v1/hand-model', {
         method: 'POST',
@@ -595,7 +615,7 @@ for (const btn of handModelButtons) {
       if (!res.ok) throw Error(res.status);
     } catch {
       switchingToHandModel = null;
-      taskSwitchStatus.textContent = '型号切换失败，请重试。';
+      taskSwitchStatus.textContent = t('sharpa.msg_switch_failed');
       for (const b of handModelButtons) b.disabled = false;
     }
   });
@@ -610,16 +630,16 @@ if (devicePicker) {
 }
 
 btnDiscover.addEventListener('click', async () => {
-  msgEl.textContent = '正在扫描网口 WujiHand2…';
+  msgEl.textContent = t('sharpa.msg_discovering');
   const data = await postSharpa({action: 'discover', robot: 'wuji'});
   if (data?.devices) {
-    updateDiscoveredDevices(data.devices);
+    updateDiscoveredDevices(data.devices, true);
     if (data.devices.length === 1) {
-      msgEl.textContent = `已自动识别：${formatDeviceBrief(data.devices[0])}`;
+      msgEl.textContent = t('sharpa.msg_discovered_one', {brief: formatDeviceBrief(data.devices[0])});
     } else if (data.devices.length > 1) {
-      msgEl.textContent = `已识别到 ${data.devices.length} 台设备，请从下拉列表选择。`;
+      msgEl.textContent = t('sharpa.msg_discovered_many', {n: data.devices.length});
     } else {
-      msgEl.textContent = '网口未检测到在线 WujiHand2，请检查网线与供电，或点击「启动仿真」。';
+      msgEl.textContent = t('sharpa.msg_discovered_none');
     }
   }
 });
@@ -634,10 +654,10 @@ if (btnDemo) {
       if (lastState?.takeover) return;
       if (lastState?.playback_paused) {
         const data = await postSharpa({action: 'resume_demo'});
-        if (data?.ok) msgEl.textContent = '已恢复四动作循环仿真演示。';
+        if (data?.ok) msgEl.textContent = t('sharpa.msg_demo_sim_resumed');
       } else {
         const data = await postSharpa({action: 'pause_demo'});
-        if (data?.ok) msgEl.textContent = '仿真演示已暂停并保持当前位姿（不会失力），可点击「开始人手接管 (Space)」、「继续演示」或「同步回零并关闭」。';
+        if (data?.ok) msgEl.textContent = t('sharpa.msg_demo_sim_paused');
       }
       return;
     }
@@ -650,7 +670,7 @@ if (btnDemo) {
       rate: defaultRateHz,
     });
     if (data?.ok) {
-      msgEl.textContent = '已通过双向求解链路启动四动作仿真演示；如需中途接管，请先点「暂停演示」保位再接管。';
+      msgEl.textContent = t('sharpa.msg_demo_sim_started');
     }
   });
 }
@@ -660,21 +680,16 @@ if (btnDemoReal) {
       if (lastState?.takeover) return;
       if (lastState?.playback_paused) {
         const data = await postSharpa({action: 'resume_demo'});
-        if (data?.ok) msgEl.textContent = '已恢复真机四动作循环演示。';
+        if (data?.ok) msgEl.textContent = t('sharpa.msg_demo_real_resumed');
       } else {
         const data = await postSharpa({action: 'pause_demo'});
-        if (data?.ok) msgEl.textContent = '真机演示已暂停并保持当前位姿（不会失力），可点击「开始人手接管 (Space)」、「继续演示」或「同步回零并关闭」。';
+        if (data?.ok) msgEl.textContent = t('sharpa.msg_demo_real_paused');
       }
       return;
     }
     const switching = Boolean(lastState?.running_simulated);
-    const heading = switching ? '停止当前仿真并启动 WujiHand2 真机四动作循环演示' : '启动 WujiHand2 真机四动作循环演示';
-    if (!confirm(
-      `即将${heading}（真机 WujiHand2 + 实物 MotorHand 16-DOF 外骨骼双向同步运动）。\n` +
-      '• 动作轮循：完全张开(含侧摆) → 四指依次对指 → 完全张开(含侧摆)再并拢(无侧摆) → 平行握拳\n' +
-      '• 中途如需人手接管或双端同步回零关闭，请先点「暂停演示」保持位姿不失力\n' +
-      '• 请确认机械手与手套周围安全，随时可按 Esc 安全停机。'
-    )) {
+    const heading = t(switching ? 'sharpa.confirm_real_demo_switch' : 'sharpa.confirm_real_demo_start');
+    if (!confirm(t('sharpa.confirm_real_demo', {heading}))) {
       return;
     }
     setDataTarget('real');
@@ -691,7 +706,7 @@ if (btnDemoReal) {
       replace_running: switching,
     });
     if (data?.ok) {
-      msgEl.textContent = '已启动 WujiHand2 真机四动作循环演示；如需中途接管或同步回零退出，请先点「暂停演示」保位。';
+      msgEl.textContent = t('sharpa.msg_demo_real_started');
     }
   });
 }
@@ -699,20 +714,20 @@ if (btnDemoHomeTakeover) {
   btnDemoHomeTakeover.addEventListener('click', async () => {
     if (!lastState?.running || lastState?.takeover || lastState?.homing_to_stop || lastState?.homing_to_takeover || lastState?.homed_hold) return;
     if (lastState?.demo_running && !lastState?.playback_paused) return;
-    msgEl.textContent = '正在执行 WujiHand2 与 MotorHand 双端同步平滑回零并零位保位…';
+    msgEl.textContent = t('sharpa.msg_home_takeover_req');
     const data = await postSharpa({action: 'home_takeover'});
     if (data?.ok) {
-      msgEl.textContent = '双端正在同步平滑回零（约 1.8 秒），到位后将保持零位，准备好后再点「零位人手接管 (Space)」。';
+      msgEl.textContent = t('sharpa.msg_home_takeover_ok');
     }
   });
 }
 if (btnDemoHomeStop) {
   btnDemoHomeStop.addEventListener('click', async () => {
     if (!lastState?.demo_running || lastState?.takeover || (!lastState?.playback_paused && !lastState?.homed_hold) || lastState?.homing_to_stop || lastState?.homing_to_takeover) return;
-    msgEl.textContent = '正在执行 WujiHand2 与 MotorHand 双端同步平滑回零并关闭演示…';
+    msgEl.textContent = t('sharpa.msg_home_stop_req');
     const data = await postSharpa({action: 'home_stop_demo'});
     if (data?.ok) {
-      msgEl.textContent = '双端正在同步平滑回零（约 1.8 秒），到位后将自动安全关闭演示。';
+      msgEl.textContent = t('sharpa.msg_home_stop_ok');
     }
   });
 }
@@ -726,19 +741,20 @@ btnRefreshRec.addEventListener('click', () => postSharpa({action: 'refresh'}));
 if (btnGlobalServoHome) {
   btnGlobalServoHome.addEventListener('click', async () => {
     btnGlobalServoHome.dataset.active = 'yes';
-    btnGlobalServoHome.textContent = '伺服回零中 (2s)…';
-    if (taskSwitchStatus) taskSwitchStatus.textContent = '正在执行手套 2s 平滑伺服回零…';
+    btnGlobalServoHome.textContent = t('btn.servo_home_running');
+    if (taskSwitchStatus) taskSwitchStatus.textContent = t('sharpa.msg_servo_homing');
     try {
       const data = await postSharpa({action: 'servo_home'});
       if (data?.result?.message) {
-        msgEl.textContent = data.result.message;
-        if (taskSwitchStatus) taskSwitchStatus.textContent = data.result.message;
+        const msg = translateBackendText(data.result.message);
+        msgEl.textContent = msg;
+        if (taskSwitchStatus) taskSwitchStatus.textContent = msg;
       } else if (data?.error && taskSwitchStatus) {
-        taskSwitchStatus.textContent = data.error;
+        taskSwitchStatus.textContent = translateBackendText(data.error);
       }
     } finally {
       btnGlobalServoHome.dataset.active = 'no';
-      btnGlobalServoHome.textContent = '手动伺服回零 (2s)';
+      btnGlobalServoHome.textContent = t('btn.servo_home');
     }
   });
 }
@@ -746,7 +762,7 @@ if (btnGlobalServoHome) {
 btnRecord.addEventListener('click', async () => {
   if (lastState?.running && lastState?.active_output) {
     await postSharpa({action: 'stop'});
-    msgEl.textContent = '录制已停止并保存。';
+    msgEl.textContent = t('sharpa.msg_rec_saved');
     return;
   }
   if (lastState?.running && lastState?.running_simulated) {
@@ -764,13 +780,14 @@ btnReplay.addEventListener('click', async () => {
   const ui = WUJI_UI;
   const traj = trajSel.value;
   if (!traj) {
-    msgEl.textContent = '请先录制并选择一条轨迹。';
+    msgEl.textContent = t('sharpa.msg_select_traj');
     return;
   }
   const isSim = dataTarget === 'sim';
-  const promptText = isSim
-    ? `即将启动 ${ui.shortLabel} 仿真回放（仅驱动实物 MotorHand 手套跟随轨迹，不连真机灵巧手；随时按 Space 人手接管 / Esc 安全停机）：\n轨迹：${traj.split('/').pop()}`
-    : `即将启动 ${ui.shortLabel} 真机回放（真机灵巧手 + 实物 MotorHand 同步运动；随时按 Space 接管 / Esc 安全停机）：\n轨迹：${traj.split('/').pop()}`;
+  const promptText = t(isSim ? 'sharpa.confirm_replay_sim' : 'sharpa.confirm_replay_real', {
+    robot: ui.shortLabel,
+    name: traj.split('/').pop(),
+  });
   if (!confirm(promptText)) {
     return;
   }
@@ -804,7 +821,7 @@ window.addEventListener('keydown', event => {
   if (event.code === 'Space' && lastState.can_takeover) {
     event.preventDefault();
     if (lastState.demo_running && !lastState.takeover && !lastState.playback_paused) {
-      msgEl.textContent = '请先点击「暂停演示」保持当前位姿不失力，再按 Space 开始接管。';
+      msgEl.textContent = t('sharpa.msg_pause_before_space');
       return;
     }
     postSharpa({action: 'toggle_takeover'});

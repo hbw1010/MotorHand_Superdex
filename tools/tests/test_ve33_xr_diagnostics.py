@@ -350,7 +350,7 @@ class XRDiagnosticsTest(unittest.TestCase):
             table = Tabletop(sdp, scene, view)
             self.assertIn("table", table.groups)
             self.assertEqual(table.task_id, "shape_box")
-            self.assertEqual(len(TABLETOP_TASKS), 1)
+            self.assertEqual([s.task_id for s in TABLETOP_TASKS], ["shape_box", "midi", "hammer_assembly"])
             self.assertFalse(scene.is_layer_contact_enabled("RightHand", "tabletop"))
             self.assertFalse(scene.is_layer_contact_enabled("tabletop", "RightHand"))
             self.assertFalse(scene.is_layer_contact_enabled("LeftHand", "tabletop"))
@@ -358,28 +358,107 @@ class XRDiagnosticsTest(unittest.TestCase):
             self.assertTrue(scene.is_layer_contact_enabled("tabletop", "TabletopObj"))
             self.assertTrue(scene.is_layer_contact_enabled("RightHand", "TabletopObj"))
             self.assertFalse(scene.is_layer_contact_enabled("TabletopObj", "RightHand"))
+            self.assertFalse(scene.is_layer_contact_enabled("midi_controls", "midi_controls"))
+            self.assertTrue(scene.is_layer_contact_enabled("RightHand", "midi_controls"))
+            self.assertFalse(scene.is_layer_contact_enabled("midi_controls", "RightHand"))
 
-            # 验证唯一 VR 桌面任务（6 孔圆角木质形状配对板），验证零件流与重力下不穿桌
+            # 验证两个 VR 桌面任务（形状配对板 + 37 键 MIDI 电子琴），验证零件流、摆放朝向与重力稳定
             for spec in TABLETOP_TASKS:
                 table.load_task(spec.task_id)
                 pkt = table.packet()
-                self.assertEqual(pkt["task"], "shape_box")
-                self.assertEqual(pkt["label"], "形状配对板")
-                self.assertEqual(len(pkt["parts"]), 7)
-                self.assertEqual(len(table.dynamic_actors), 6)
+                self.assertEqual(pkt["task"], spec.task_id)
+                self.assertEqual(pkt["label"], spec.label)
                 self.assertGreater(len(table.task_contact_actors), 0)
                 for _ in range(60):
                     scene.step(1 / 240)
                 min_z = min(float(a.get_aabb_world().min[2]) for _, a in table.task_contact_actors)
                 self.assertGreater(min_z, -0.095, f"{spec.task_id} 发生穿桌坠落: min_z={min_z:.4f}")
-                ys = [float(a.get_root_transform().translation[1]) for _, a in table.dynamic_actors]
-                self.assertEqual(sum(1 for y in ys if y > 0.11), 3, "左侧应有 3 枚待交互积木")
-                self.assertEqual(sum(1 for y in ys if y < -0.11), 3, "右侧应有 3 枚待交互积木")
-                scales = {part["model"].rsplit("/", 1)[-1]: float(part["scale"][0]) for part in pkt["parts"]}
-                self.assertIn("shape_board.glb", scales)
-                self.assertIn("cylinder.glb", scales)
-                self.assertAlmostEqual(scales["square.glb"], 1.15, places=3)
-                self.assertAlmostEqual(scales["cylinder.glb"], 1.0, places=3)
+                if spec.task_id == "shape_box":
+                    self.assertEqual(len(pkt["parts"]), 7)
+                    self.assertEqual(len(table.dynamic_actors), 6)
+                    ys = [float(a.get_root_transform().translation[1]) for _, a in table.dynamic_actors]
+                    self.assertEqual(sum(1 for y in ys if y > 0.11), 3, "左侧应有 3 枚待交互积木")
+                    self.assertEqual(sum(1 for y in ys if y < -0.11), 3, "右侧应有 3 枚待交互积木")
+                    scales = {part["model"].rsplit("/", 1)[-1]: float(part["scale"][0]) for part in pkt["parts"]}
+                    self.assertIn("shape_board.glb", scales)
+                    self.assertIn("cylinder.glb", scales)
+                    self.assertAlmostEqual(scales["square.glb"], 1.15, places=3)
+                    self.assertAlmostEqual(scales["cylinder.glb"], 1.0, places=3)
+                elif spec.task_id == "midi":
+                    key_parts = {p["key"]: p for p in pkt["parts"] if "key" in p}
+                    self.assertEqual(len(key_parts), 37)
+                    self.assertIn("midi_keys", pkt)
+                    self.assertEqual(pkt["midi_keys"], {})
+                    # 旋转 180° 后低音 C3 应在用户左侧 (+Y)，高音 C6 应在用户右侧 (-Y)
+                    self.assertGreater(key_parts["c3"]["pose"][1], 0.15)
+                    self.assertLess(key_parts["c6"]["pose"][1], -0.15)
+                    # 验证按压 C4 琴键能实时反映在 midi_keys 并在松手后自动回弹
+                    idx_c4 = next(idx for kid, idx, _ in table._midi_key_dofs if kid == "c4")
+                    for _ in range(30):
+                        table._midi_actor.set_external_forces_on_dofs([idx_c4], [0.35])
+                        scene.step(1 / 240)
+                    pressed = table.packet()["midi_keys"]
+                    self.assertGreater(pressed.get("c4", 0.0), 0.7)
+                    table._midi_actor.set_external_forces_on_dofs([idx_c4], [0.0])
+                    for _ in range(60):
+                        scene.step(1 / 240)
+                    self.assertNotIn("c4", table.packet()["midi_keys"])
+                elif spec.task_id == "hammer_assembly":
+                    self.assertEqual(len(pkt["parts"]), 6)
+                    self.assertEqual(len(table.dynamic_actors), 5)
+                    dyn = {a.get_name().rsplit("/", 1)[-1]: a for _, a in table.dynamic_actors}
+                    self.assertEqual(
+                        set(dyn.keys()),
+                        {"hammer_head", "hammer_handle", "hex_bolt_gold", "hex_bolt_blue", "hex_screwdriver"},
+                    )
+                    # 验证轻量化外骨骼友好质量 + 单手推入对齐 + 34 mm 深孔螺丝刀松手自主直立不倒 + 沉头齐平拧紧与旋出
+                    self.assertLess(float(dyn["hammer_handle"].get_mass()), 0.070)
+                    self.assertLess(float(dyn["hammer_head"].get_mass()), 0.080)
+                    for _ in range(260):
+                        dyn["hammer_handle"].set_external_forces_on_dofs([1], [1.8])
+                        scene.step(1 / 240)
+                    dyn["hammer_handle"].set_external_forces_on_dofs([1], [0.0])
+                    for _ in range(60):
+                        scene.step(1 / 240)
+                    p_head = np.array(dyn["hammer_head"].get_root_transform().translation)
+                    p_hnd = np.array(dyn["hammer_handle"].get_root_transform().translation)
+                    self.assertLess(float(np.linalg.norm(p_hnd[:2] - p_head[:2])), 0.004)
+                    ang_b = np.deg2rad(25.0)
+                    dyn["hex_bolt_gold"].set_root_transform(sdp.TransformRT(
+                        sdp.Quaternion(0.0, 0.0, float(np.sin(ang_b / 2)), float(np.cos(ang_b / 2))),
+                        sdp.Real3(float(p_hnd[0]), float(p_hnd[1]), float(p_head[2]) + 0.043),
+                    ))
+                    for _ in range(80):
+                        scene.step(1 / 240)
+                    b_drop = np.array(dyn["hex_bolt_gold"].get_root_transform().translation)
+                    ang_d = ang_b + np.deg2rad(10.0)
+                    dyn["hex_screwdriver"].set_root_transform(sdp.TransformRT(
+                        sdp.Quaternion(0.0, 0.0, float(np.sin(ang_d / 2)), float(np.cos(ang_d / 2))),
+                        sdp.Real3(float(b_drop[0]), float(b_drop[1]), float(b_drop[2]) + 0.038),
+                    ))
+                    for _ in range(180):
+                        scene.step(1 / 240)
+                    z_bolt_0 = float(dyn["hex_bolt_gold"].get_root_transform().translation[2])
+                    for _ in range(420):
+                        dyn["hex_screwdriver"].set_external_forces_on_dofs([2, 5], [-0.30, -0.075])
+                        scene.step(1 / 240)
+                    dyn["hex_screwdriver"].set_external_forces_on_dofs([2, 5], [0.0, 0.0])
+                    # 松手静置 1.5 s，验证短粗低重心螺丝刀在 34 mm 深孔内自主笔直站立不倒
+                    for _ in range(360):
+                        scene.step(1 / 240)
+                    from scipy.spatial.transform import Rotation
+                    from ve33_grasp_assets import pose_values
+                    drv_z_axis = Rotation.from_quat(pose_values(dyn["hex_screwdriver"].get_root_transform())[3:]).apply([0.0, 0.0, 1.0])
+                    self.assertGreater(float(drv_z_axis[2]), 0.995)  # 倾角 < 5.7°
+                    z_bolt_cw = float(dyn["hex_bolt_gold"].get_root_transform().translation[2])
+                    z_head_cw = float(dyn["hammer_head"].get_root_transform().translation[2])
+                    self.assertLess(z_bolt_cw, z_bolt_0 - 0.008)
+                    # 验证螺钉顶面（+55.5 mm）完全内嵌沉入锤头顶面（+68.0 mm）以下，不突出
+                    self.assertLessEqual(z_bolt_cw + 0.0555, z_head_cw + 0.0682)
+                    for _ in range(480):
+                        dyn["hex_screwdriver"].set_external_forces_on_dofs([5], [0.085])
+                        scene.step(1 / 240)
+                    self.assertGreater(float(dyn["hex_bolt_gold"].get_root_transform().translation[2]), z_bolt_cw + 0.010)
         finally:
             sdp.shutdown()
 

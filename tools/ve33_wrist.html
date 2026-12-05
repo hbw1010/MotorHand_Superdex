@@ -1,14 +1,14 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>SuperDex · MotorHand 接触诊断</title>
+<title data-i18n="wrist.page_title">SuperDex · MotorHand Force Diagnostics</title>
 <style>
 :root{color-scheme:dark;--base:#101b28;--border:#344a5d;--bright:#edf6fa;--soft:#a6bfce;--cyan:#86deed}
 *{box-sizing:border-box}body{margin:0;background:var(--base);color:var(--bright);font:16px system-ui,sans-serif}
 main{max-width:1440px;margin:auto;padding:clamp(16px,4vw,42px)}
-header{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:16px}
-.header-left{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+header{display:flex;gap:12px 14px;align-items:flex-start;justify-content:space-between;flex-wrap:nowrap;margin-bottom:16px}
+.header-left{display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap;flex:1 1 auto;min-width:0}
 .task-tabs{display:inline-flex;gap:4px;padding:4px;border:1px solid var(--border);border-radius:10px;background:#152332}
 .task-tabs[hidden]{display:none}
 .task-tab{background:transparent;color:var(--soft);border:none;border-radius:7px;padding:7px 14px;font-weight:600;cursor:pointer}
@@ -21,7 +21,13 @@ header{display:flex;gap:14px;align-items:center;justify-content:space-between;fl
 .model-tab[aria-pressed="true"]{background:#8fe7cf;color:#08251e;font-weight:700}
 .global-home-btn{background:#f4ca89;color:#1d1607;border:1px solid #c59b52;font-size:14px;padding:7px 13px;font-weight:700;cursor:pointer}
 .global-home-btn[data-active="yes"]{background:#f6a497;color:#26161a;border-color:#d26e62}
-.header-right{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.header-right{display:flex;gap:10px;align-items:center;flex-wrap:nowrap;flex:0 0 auto;margin-left:auto}
+@media(max-width:640px){header{flex-wrap:wrap}}
+.lang-toggle-btn{display:inline-flex;align-items:center;gap:4px;background:#152332;color:var(--soft);border:1px solid #3a647a;border-radius:8px;padding:7px 11px;font-size:14px;font-weight:600;cursor:pointer;line-height:1.2;user-select:none}
+.lang-toggle-btn:hover{background:#1d3347;border-color:var(--cyan);color:var(--bright)}
+.lang-toggle-btn .lang-sep{color:#4b677e;font-weight:400}
+.lang-toggle-btn .lang-opt{transition:color .12s ease}
+.lang-toggle-btn .lang-opt.active{color:var(--cyan);font-weight:700}
 .vr-connect-btn{background:#9ec5ff;color:#0a1d38;border-color:#6ea3f0;cursor:pointer}
 .vr-connect-btn[data-vr-state="connected"]{background:#f4ca89;color:#1d1607;border-color:#c59b52}
 .vr-connect-btn[data-vr-state="tracking"]{background:#8fe7cf;color:#08251e;border-color:#5ec4a8}
@@ -37,7 +43,7 @@ dialog.vr-modal::backdrop{background:rgba(6,12,20,.68);backdrop-filter:blur(3px)
 .vr-pill[data-ok="yes"],.vr-pill[data-state="tracking"]{background:#12332a;color:#8fe7cf}
 .vr-pill[data-ok="no"],.vr-pill[data-state="connected"]{background:#342812;color:#f4ca89}
 .vr-card{border:1px solid #293e50;border-radius:10px;background:#101d2b;padding:12px 14px;display:flex;flex-direction:column;gap:9px}
-.vr-card h3{margin:0;font-size:15px;color:var(--bright);display:flex;align-items:center;gap:8px}
+.vr-card h3{margin:0;font-size:15px;color:var(--bright);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .vr-card .vr-badge{font-size:12px;padding:2px 8px;border-radius:999px;background:#1d3549;color:var(--cyan);font-weight:600}
 .vr-card p{margin:0;font-size:13.5px;color:var(--soft);line-height:1.5}
 .vr-card p[data-ready="yes"]{color:#8fe7cf}
@@ -72,6 +78,12 @@ button{background:var(--cyan);color:#082537;font-weight:700}button:disabled{opac
 .tabletop-task-tab{background:transparent!important;color:var(--soft)!important;border:none;border-radius:6px;padding:6px 12px;font-weight:600;cursor:pointer;font-size:14px}
 .tabletop-task-tab:hover:not(:disabled):not([aria-pressed="true"]){color:var(--bright)!important;background:#1f3b52!important}
 .tabletop-task-tab[aria-pressed="true"]{background:#f4ca89!important;color:#1d1607!important;font-weight:700}
+.midi-audio-bar{display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap}
+.midi-audio-bar[hidden]{display:none}
+.midi-audio-btn{background:#1b3549!important;color:#dff3f8!important;border:1px solid #3a647a!important;padding:5px 10px!important;font-size:13px!important;font-weight:600!important}
+.midi-audio-btn[aria-pressed="true"]{background:rgba(134,222,237,.18)!important;color:#9ce8f5!important;border-color:rgba(134,222,237,.6)!important}
+.midi-notes-pill{display:inline-flex;align-items:center;padding:4px 10px;border-radius:999px;background:#102030;border:1px solid #2f4d63;font-size:13px;color:var(--soft);font-variant-numeric:tabular-nums}
+.midi-notes-pill.playing{background:rgba(24,84,116,.85);border-color:rgba(104,224,255,.78);color:#e4f9ff;font-weight:600}
 .local-grasp{margin:13px 0;padding:13px 15px;border:1px solid var(--border);border-radius:10px;background:#152332}
 .local-grasp .controls{margin:5px 0}.local-grasp output{min-width:50px}
 .demo-axes-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px 14px;margin-top:10px}
@@ -98,139 +110,141 @@ th:nth-child(2),td:nth-child(2){text-align:left}tbody tr:hover{background:#1b304
 <main>
 <header>
   <div class="header-left">
-    <h1>右手与二阶魔方</h1>
-    <nav id="task-tabs" class="task-tabs" aria-label="仿真任务切换" hidden>
-      <button type="button" class="task-tab" data-task="local_grasp" aria-pressed="false">固定腕部抓握</button>
-      <button type="button" class="task-tab" data-task="tabletop" aria-pressed="false">VR 桌面多物体</button>
-      <button type="button" class="task-tab" data-task="sharpa_real" aria-pressed="false">真机力反馈</button>
+    <h1 data-i18n="wrist.h1_default">Right Hand &amp; 2×2 Cube</h1>
+    <nav id="task-tabs" class="task-tabs" data-i18n-aria="nav.task_aria" aria-label="Simulation task switcher" hidden>
+      <button type="button" class="task-tab" data-task="local_grasp" data-i18n="tab.local_grasp" aria-pressed="false">Fixed-Wrist Grasp</button>
+      <button type="button" class="task-tab" data-task="tabletop" data-i18n="tab.tabletop" aria-pressed="false">VR Tabletop Tasks</button>
+      <button type="button" class="task-tab" data-task="sharpa_real" data-i18n="tab.sharpa_real" aria-pressed="false">Real-Hand Force Feedback</button>
     </nav>
-    <button type="button" id="global-servo-home" class="global-home-btn" data-control="servo_home" disabled title="在 2 秒内以柔顺限流模式将真机手套平滑伺服回到标定零位并自动卸力">手动伺服回零 (2s)</button>
+    <button type="button" id="global-servo-home" class="global-home-btn" data-control="servo_home" disabled data-i18n="btn.servo_home" data-i18n-title="btn.servo_home_title" title="Smoothly servo the real glove back to calibrated zero over 2s in compliant current-limited mode, then release torque">Manual Servo Home (2s)</button>
     <span id="task-switch-status" role="status"></span>
   </div>
   <div class="header-right">
-    <button type="button" id="connect-vr" class="vr-connect-btn">连接 VR</button>
-    <button id="start" disabled>进入头显场景</button>
+    <button type="button" id="connect-vr" class="vr-connect-btn" data-i18n="wrist.connect_vr">Connect VR</button>
+    <button id="start" disabled data-i18n="wrist.enter_xr">Enter VR Scene</button>
+    <button type="button" id="lang-toggle" class="lang-toggle-btn" data-lang="en" aria-label="Switch language between English and Chinese" title="Switch language (English / 中文)"><span class="lang-opt active" data-lang-opt="en">EN</span><span class="lang-sep">/</span><span class="lang-opt" data-lang-opt="zh">中</span></button>
   </div>
 </header>
-<div id="preview" aria-label="实时仿真与受力诊断视窗"></div>
+<div id="preview" data-i18n-aria="wrist.preview_aria" aria-label="Real-time simulation and contact force viewport"></div>
 <div class="controls">
   <div id="cube-settings" class="cube-settings" hidden>
     <div id="tabletop-task-control" class="tabletop-task-control" hidden>
-      <span style="font-size:14px;color:var(--soft)">场景任务</span>
-      <nav id="tabletop-task-tabs" class="tabletop-task-tabs" aria-label="桌面任务切换"></nav>
+      <span style="font-size:14px;color:var(--soft)" data-i18n="wrist.scene_task">Scene Task</span>
+      <nav id="tabletop-task-tabs" class="tabletop-task-tabs" data-i18n-aria="wrist.tabletop_aria" aria-label="Tabletop task switcher"></nav>
     </div>
-    <label id="cube-mode-control">魔方模式 <select id="cube-mode" disabled><option value="fixed">固定中心</option><option value="free">自由抓取</option></select></label>
-    <button id="reset-scene" disabled>初始化场景</button>
+    <div id="midi-audio-bar" class="midi-audio-bar" hidden>
+      <button type="button" id="midi-audio-toggle" class="midi-audio-btn" aria-pressed="true" data-i18n="wrist.midi_on">Audio: ON</button>
+      <span id="midi-notes-display" class="midi-notes-pill" data-i18n="wrist.midi_idle">♪ Press any key to play</span>
+    </div>
+    <label id="cube-mode-control"><span data-i18n="wrist.cube_mode">Cube Mode</span> <select id="cube-mode" disabled><option value="fixed" data-i18n="wrist.cube_fixed">Fixed Center</option><option value="free" data-i18n="wrist.cube_free">Free Grasp</option></select></label>
+    <button id="reset-scene" disabled data-i18n="wrist.reset_scene">Reset Scene</button>
     <span id="scene-message" role="status"></span>
   </div>
-  <label>右腕定位
-    <select id="source"><option value="controller">右手柄</option><option value="hand">光学手部追踪</option></select>
+  <label><span data-i18n="wrist.right_wrist">Right Wrist</span>
+    <select id="source"><option value="controller" data-i18n="wrist.source_controller">Right Controller</option><option value="hand" data-i18n="wrist.source_hand">Optical Hand Tracking</option></select>
   </label>
-  <label><input id="show-diagnostics" type="checkbox" checked>显示半透明受力手</label>
-  <label>颜色满量程 <input id="force-scale" type="range" min="2" max="40" value="12"><output id="scale-value">12 N</output></label>
+  <label><input id="show-diagnostics" type="checkbox" checked><span data-i18n="wrist.show_diagnostics">Show Force Overlay Hand</span></label>
+  <label><span data-i18n="wrist.force_scale">Color Full Scale</span> <input id="force-scale" type="range" min="2" max="40" value="12"><output id="scale-value">12 N</output></label>
 </div>
-<p id="status" role="status">正在加载模型…</p>
-<p id="xr-hint">头显内全程左手柄操作：<strong>左手 Y 键</strong> = 开启 / 关闭力反馈；<strong>左手扳机</strong> = 对齐水平桌面；<strong>左手 X 键 / 侧握键</strong> = 进入虚实重合标定（标定中按左手扳机/X 确认保存、侧握重摆位置、Y 取消）。</p>
-<section id="wrist-offset-cal" class="local-grasp" aria-label="手柄 6DoF 虚实重合标定" hidden>
+<p id="status" role="status" data-i18n="wrist.loading_model">Loading model…</p>
+<p id="xr-hint" data-i18n-html="wrist.xr_hint_html">In-headset left controller: <strong>Left Y</strong> = Toggle force feedback; <strong>Left Trigger</strong> = Align horizontal table; enter AR overlap calibration via "Start AR Overlap Calibration" below (<strong>Left Trigger / X</strong> to confirm &amp; save, <strong>Left Grip</strong> to reposition, <strong>Left Y</strong> to cancel).</p>
+<section id="wrist-offset-cal" class="local-grasp" data-i18n-aria="cal.section_aria" aria-label="Controller 6DoF AR overlap calibration" hidden>
   <div class="controls">
-    <strong>虚实重合标定（头显内左手柄操作）</strong>
-    <span id="offset-cal-current">当前: 未标定</span>
-    <button id="offset-cal-start">进入虚实重合标定</button>
-    <button id="offset-cal-cancel" hidden>取消标定</button>
-    <button id="offset-cal-reset">清除标定</button>
+    <strong data-i18n="cal.title">AR Overlap Calibration (Start on Web · Confirm in Headset)</strong>
+    <span id="offset-cal-current" data-i18n="cal.current_uncal">Current: Not Calibrated</span>
+    <button id="offset-cal-start" data-i18n="cal.start">Start AR Overlap Calibration</button>
+    <button id="offset-cal-cancel" hidden data-i18n="cal.cancel">Cancel Calibration</button>
+    <button id="offset-cal-reset" data-i18n="cal.reset">Clear Calibration</button>
   </div>
-  <p id="offset-cal-status" role="status" style="margin:4px 0 0;font-size:14px">全程在头显内用左手柄完成：左手侧握=把虚拟手摆到眼前 · 真实手套与虚拟手重合后按左手扳机/X=确认并自动保存 · 左手Y=取消。</p>
+  <p id="offset-cal-status" role="status" style="margin:4px 0 0;font-size:14px" data-i18n="cal.status_idle">Click "Start AR Overlap Calibration" above to enter (no controller shortcut to prevent accidental triggers). In headset: Left Grip = reposition · Left Trigger / X = confirm &amp; save · Left Y = cancel.</p>
 </section>
-<section id="local-grasp" class="local-grasp" aria-label="本地抓握设置" hidden>
+<section id="local-grasp" class="local-grasp" data-i18n-aria="grasp.section_aria" aria-label="Local grasp settings" hidden>
   <div class="controls">
-    <label>物体 <select data-grasp="kind"><option value="none" selected>无物体</option></select></label>
-    <label>尺寸 <input data-grasp="size_mm" type="range" min="20" max="150" value="45" aria-describedby="grasp-size-hint"><output data-value="size_mm">45 mm</output></label>
-    <small id="grasp-size-hint">拖动时线框表示目标尺寸，实体显示当前碰撞尺寸；松手应用。</small>
-    <label>硬度（1 为刚体） <input data-grasp="hardness" type="range" min="0" max="1" step="0.01" value="1"><output data-value="hardness">1</output></label>
-    <label>旋转 <input data-grasp="angle_deg" type="range" min="-180" max="180" value="0"><output data-value="angle_deg">0°</output></label>
-    <span id="grasp-clearance" role="status" hidden>掌心空间不足，张手后物体将归位。</span>
+    <label><span data-i18n="grasp.object">Object</span> <select data-grasp="kind"><option value="none" selected data-i18n="grasp.none">None</option></select></label>
+    <label><span data-i18n="grasp.size">Size</span> <input data-grasp="size_mm" type="range" min="20" max="150" value="45" aria-describedby="grasp-size-hint"><output data-value="size_mm">45 mm</output></label>
+    <small id="grasp-size-hint" data-i18n="grasp.size_hint">Wireframe shows target size while dragging; solid shows active collider; release to apply.</small>
+    <label><span data-i18n="grasp.hardness">Hardness (1 = Rigid)</span> <input data-grasp="hardness" type="range" min="0" max="1" step="0.01" value="1"><output data-value="hardness">1</output></label>
+    <label><span data-i18n="grasp.rotation">Rotation</span> <input data-grasp="angle_deg" type="range" min="-180" max="180" value="0"><output data-value="angle_deg">0°</output></label>
+    <span id="grasp-clearance" role="status" hidden data-i18n="grasp.clearance">Insufficient palm clearance — open hand to restore object.</span>
     <span id="grasp-message" role="status"></span>
   </div>
 </section>
-<section id="demo-axes-panel" class="local-grasp" aria-label="全轴交互式仿真控制" hidden>
+<section id="demo-axes-panel" class="local-grasp" data-i18n-aria="demo.section_aria" aria-label="Interactive multi-axis simulation control" hidden>
   <div class="controls" style="justify-content:space-between;margin-top:0">
-    <div><strong id="demo-axes-title">全轴交互仿真控制（无硬件测试）</strong> <span id="demo-axes-mode" style="color:var(--soft);font-size:14px;margin-left:8px">自动演示波形中</span></div>
+    <div><strong id="demo-axes-title" data-i18n="demo.title_default">Interactive Axis Sim Control (No Hardware)</strong> <span id="demo-axes-mode" style="color:var(--soft);font-size:14px;margin-left:8px" data-i18n="demo.mode_auto">Auto Demo Waveform</span></div>
     <div style="display:flex;gap:6px;flex-wrap:wrap">
-      <button type="button" class="preset-btn" data-demo-preset="auto">自动演示</button>
-      <button type="button" class="preset-btn" data-demo-preset="open">摊平零位</button>
-      <button type="button" class="preset-btn" data-demo-preset="fist">握拳</button>
-      <button type="button" class="preset-btn" data-demo-preset="spread_out" data-16-only="1">四指扇形张开</button>
-      <button type="button" class="preset-btn" data-demo-preset="spread_in" data-16-only="1">四指并拢</button>
-      <button type="button" class="preset-btn" data-demo-preset="pinch_index">食指对指</button>
-      <button type="button" class="preset-btn" data-demo-preset="pinch_middle">中指对指</button>
+      <button type="button" class="preset-btn" data-demo-preset="auto" data-i18n="demo.preset_auto">Auto Demo</button>
+      <button type="button" class="preset-btn" data-demo-preset="open" data-i18n="demo.preset_open">Flat Zero</button>
+      <button type="button" class="preset-btn" data-demo-preset="fist" data-i18n="demo.preset_fist">Fist</button>
+      <button type="button" class="preset-btn" data-demo-preset="spread_out" data-16-only="1" data-i18n="demo.preset_spread_out">Splay Fingers</button>
+      <button type="button" class="preset-btn" data-demo-preset="spread_in" data-16-only="1" data-i18n="demo.preset_spread_in">Close Fingers</button>
+      <button type="button" class="preset-btn" data-demo-preset="pinch_index" data-i18n="demo.preset_pinch_index">Index Pinch</button>
+      <button type="button" class="preset-btn" data-demo-preset="pinch_middle" data-i18n="demo.preset_pinch_middle">Middle Pinch</button>
     </div>
   </div>
   <div id="demo-axes-grid" class="demo-axes-grid"></div>
 </section>
-<section id="g4-control" aria-label="MotorHand 网页控制台">
+<section id="g4-control" data-i18n-aria="g4.section_aria" aria-label="MotorHand Web Console">
 <div class="g4-header">
-  <div><h2>MotorHand 控制台</h2><span id="feedback-state" role="status">等待控制进程</span></div>
+  <div><h2 data-i18n="g4.heading">MotorHand Console</h2><span id="feedback-state" role="status" data-i18n="g4.waiting_proc">Waiting for control process</span></div>
   <div class="g4-buttons">
-    <button disabled data-control="enable">启用力反馈</button>
-    <button disabled data-control="disable">停止力反馈</button>
-    <button disabled data-control="align" hidden>对齐右腕</button>
-    <button disabled data-control="home" title="手套放支架上时，小电流自动轻靠伸直机械限位定零">自动顶限位回零</button>
-    <button disabled data-control="zero">标零并卸力</button>
+    <button disabled data-control="enable" data-i18n="g4.enable">Enable Force Feedback</button>
+    <button disabled data-control="disable" data-i18n="g4.disable">Stop Force Feedback</button>
+    <button disabled data-control="align" hidden data-i18n="g4.align">Align Right Wrist</button>
+    <button disabled data-control="home" data-i18n="g4.home" data-i18n-title="g4.home_title" title="With the glove on its stand, gently push fingers to extended mechanical stops with low current to auto-zero">Auto Limit Homing</button>
+    <button disabled data-control="zero" data-i18n="g4.zero">Zero &amp; Release</button>
   </div>
 </div>
 <div class="g4-meta"><span id="calibration-state"></span><span id="timing"></span><span id="command-message"></span></div>
 <div class="g4-table">
 <table>
-<thead><tr><th>轴</th><th>模型电机</th><th>编码器 °</th><th title="最新编码器换算并按行程限位">当前输入 rad</th><th title="实际驱动这次物理求解的输入">同帧输入 rad</th><th>仿真 rad</th><th title="同一物理帧内的仿真角减输入角">同帧角差 rad</th><th title="仿真物理接触力投影至电机轴">接触投影 N·m</th><th title="真实接触且方向相符时的角差补偿">位置补偿 N·m</th><th title="接触与位置力矩经滤波限幅后的模型值">名义 N·m</th><th title="已提交 MIT 的前馈电机轴力矩">下发 N·m</th><th>电机 A</th><th>年龄 ms</th><th>状态</th></tr></thead>
+<thead><tr><th data-i18n="g4.th_axis">Axis</th><th data-i18n="g4.th_motor">Model Motor</th><th data-i18n="g4.th_encoder">Encoder °</th><th data-i18n="g4.th_input" data-i18n-title="g4.th_input_title" title="Latest encoder angle converted and clamped to joint travel">Input rad</th><th data-i18n="g4.th_frame_input" data-i18n-title="g4.th_frame_input_title" title="Input angle actually driving this physics step">Frame Input rad</th><th data-i18n="g4.th_sim">Sim rad</th><th data-i18n="g4.th_err" data-i18n-title="g4.th_err_title" title="Simulation angle minus input angle within the same physics frame">Frame Err rad</th><th data-i18n="g4.th_contact" data-i18n-title="g4.th_contact_title" title="Simulated contact force projected to motor axis">Contact Proj N·m</th><th data-i18n="g4.th_pos" data-i18n-title="g4.th_pos_title" title="Position error compensation during aligned contact">Pos Comp N·m</th><th data-i18n="g4.th_nominal" data-i18n-title="g4.th_nominal_title" title="Filtered and clamped contact + position torque">Nominal N·m</th><th data-i18n="g4.th_sent" data-i18n-title="g4.th_sent_title" title="Feedforward motor torque submitted via MIT command">Sent N·m</th><th data-i18n="g4.th_current">Motor A</th><th data-i18n="g4.th_age">Age ms</th><th data-i18n="g4.th_state">State</th></tr></thead>
 <tbody id="axes-body"></tbody>
 </table>
 </div>
 </section>
-<dialog id="vr-connect-modal" class="vr-modal" aria-label="连接 Meta Quest VR 头显">
+<dialog id="vr-connect-modal" class="vr-modal" data-i18n-aria="vr.modal_aria" aria-label="Connect Meta Quest VR Headset">
   <div class="vr-modal-head">
-    <h2>连接 VR 头显（Meta Quest 3 / 3S）</h2>
-    <button type="button" id="vr-modal-close" class="vr-modal-close" aria-label="关闭">×</button>
+    <h2 data-i18n="vr.modal_title">Connect VR Headset (Meta Quest 3 / 3S)</h2>
+    <button type="button" id="vr-modal-close" class="vr-modal-close" data-i18n-aria="vr.close_aria" aria-label="Close">×</button>
   </div>
   <div class="vr-modal-body">
     <div class="vr-status-bar">
-      <span id="vr-scene-badge" class="vr-pill">正在检查当前场景…</span>
-      <button type="button" id="vr-switch-tabletop" hidden>切换到 VR 桌面多物体</button>
-      <span id="vr-tracking-badge" class="vr-pill">头显状态：等待接入</span>
+      <span id="vr-scene-badge" class="vr-pill" data-i18n="vr.checking_scene">Checking current scene…</span>
+      <button type="button" id="vr-switch-tabletop" hidden data-i18n="vr.switch_tabletop">Switch to VR Tabletop Tasks</button>
+      <span id="vr-tracking-badge" class="vr-pill" data-i18n="vr.tracking_waiting">Headset: Waiting for connection</span>
     </div>
 
     <div class="vr-card">
-      <h3>方式一：USB 数据线一键连接 <span class="vr-badge">推荐 · 最低延迟 · 免证书提示</span></h3>
-      <p id="vr-usb-status">正在检测本机 ADB 与 Quest USB 设备…</p>
+      <h3><span data-i18n="vr.m1_title">Method 1: One-Click USB Connection</span> <span class="vr-badge" data-i18n="vr.m1_badge">Recommended · Lowest Latency · No Cert Prompt</span></h3>
+      <p id="vr-usb-status" data-i18n="vr.usb_checking">Detecting local ADB and Quest USB devices…</p>
       <div class="vr-actions">
-        <button type="button" id="vr-usb-connect">USB 一键连接并打开头显</button>
-        <button type="button" id="vr-usb-refresh" class="vr-btn-secondary">刷新检测</button>
+        <button type="button" id="vr-usb-connect" data-i18n="vr.usb_connect">USB One-Click Connect &amp; Launch</button>
+        <button type="button" id="vr-usb-refresh" class="vr-btn-secondary" data-i18n="vr.usb_refresh">Refresh</button>
       </div>
       <div id="vr-adb-install-box" class="vr-install-box" hidden>
-        <span>安装 ADB 命令：</span>
+        <span data-i18n="vr.adb_install_label">Install ADB:</span>
         <code>sudo apt update &amp;&amp; sudo apt install -y adb</code>
-        <button type="button" id="vr-adb-install-copy" class="vr-btn-secondary">复制命令</button>
+        <button type="button" id="vr-adb-install-copy" class="vr-btn-secondary" data-i18n="vr.copy_cmd">Copy Command</button>
       </div>
       <div id="vr-wifi-adb-row" class="vr-actions" hidden>
-        <button type="button" id="vr-wifi-adb-enable" class="vr-btn-secondary" title="插 USB 时点击一次后即可拔线无线连接">开启无线 ADB (5555)</button>
-        <input type="text" id="vr-wifi-adb-host" placeholder="Quest IP（如 192.168.111.88）" autocomplete="off">
-        <button type="button" id="vr-wifi-adb-connect" class="vr-btn-secondary">无线 ADB 连接</button>
+        <button type="button" id="vr-wifi-adb-enable" class="vr-btn-secondary" data-i18n="vr.wifi_adb_enable" data-i18n-title="vr.wifi_adb_enable_title" title="Click once while USB is connected, then unplug for wireless ADB">Enable Wireless ADB (5555)</button>
+        <input type="text" id="vr-wifi-adb-host" data-i18n-placeholder="vr.wifi_adb_placeholder" placeholder="Quest IP (e.g. 192.168.111.88)" autocomplete="off">
+        <button type="button" id="vr-wifi-adb-connect" class="vr-btn-secondary" data-i18n="vr.wifi_adb_connect">Wireless ADB Connect</button>
       </div>
     </div>
 
     <div class="vr-card">
-      <h3>方式二：Wi-Fi 无线直连 <span class="vr-badge">免数据线 · 免安装 ADB</span></h3>
-      <p>确保 Quest 与本机在同一 Wi-Fi，在头显自带浏览器打开以下 HTTPS 地址（首次提示证书风险时点 <strong>高级 → 继续前往</strong>），再点右上角 <strong>进入头显场景</strong>：</p>
+      <h3><span data-i18n="vr.m2_title">Method 2: Wi-Fi Direct Connection</span> <span class="vr-badge" data-i18n="vr.m2_badge">No Cable · No ADB Required</span></h3>
+      <p data-i18n-html="vr.m2_desc_html">Ensure Quest and this PC are on the same Wi-Fi, open the HTTPS URL below in the Quest browser (on first certificate warning click <strong>Advanced → Proceed</strong>), then click <strong>Enter VR Scene</strong> in the top-right:</p>
       <div id="vr-lan-list"></div>
       <p id="vr-lan-empty" hidden></p>
     </div>
 
     <p id="vr-modal-msg" class="vr-modal-msg" role="status"></p>
 
-    <div class="vr-tips">
-      <strong>头显内左手柄操作：</strong>
-      <strong>左手 X / 侧握</strong> = 进入虚实重合标定（把真实手套伸进虚拟手重合后按 <strong>左手扳机 / X</strong> 确认保存）；
-      <strong>左手扳机</strong> = 对齐水平桌面；
-      <strong>左手 Y</strong> = 开启 / 关闭力反馈。
+    <div class="vr-tips" data-i18n-html="vr.tips_html">
+      <strong>In-headset left controller:</strong> <strong>Left Trigger</strong> = Align horizontal table; <strong>Left Y</strong> = Toggle force feedback; <strong>AR Overlap Calibration</strong> = Start via web "Start AR Overlap Calibration" button (then <strong>Left Trigger / X</strong> to confirm &amp; save, <strong>Left Grip</strong> to reposition, <strong>Left Y</strong> to cancel).
     </div>
   </div>
 </dialog>
