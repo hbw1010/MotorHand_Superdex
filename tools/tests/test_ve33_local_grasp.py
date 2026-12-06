@@ -67,6 +67,7 @@ class LocalGraspTest(unittest.TestCase):
         self.assertTrue(state["fixed_wrist"])
         self.assertFalse(state["can_align"])
         self.assertEqual(state["grasp"]["kind"], "none")
+        self.assertEqual(state["grasp"]["size_mm"], 120.)
         empty_frame = read("scene")
         self.assertEqual(empty_frame["grasp_object"]["kind"], "none")
         self.assertIsNone(empty_frame["grasp_object"]["pose"])
@@ -75,7 +76,7 @@ class LocalGraspTest(unittest.TestCase):
             read("wrist", {"space": "xr", "seq": 1, "pose": [0, 0, 0, 0, 0, 0, 1]})
         self.assertEqual(err.exception.code, 404)
         read("control", {"action": "demo_grip", "value": 0})
-        read("control", {"action": "configure_grasp", "values": {"kind": "ball", "hardness": .25}})
+        read("control", {"action": "configure_grasp", "values": {"kind": "ball", "size_mm": 45, "hardness": .25}})
         read("control", {"action": "reset_scene"})
         for _ in range(60):
             frame = read("scene")
@@ -235,7 +236,7 @@ class LocalGraspTest(unittest.TestCase):
 
         self.assertEqual(set(GRASP_KINDS), {"none", "ball", "box", "cylinder"})
         self.assertEqual(DEFAULT_GRASP["kind"], "none")
-        self.assertEqual(DEFAULT_GRASP["size_mm"], 45)
+        self.assertEqual(DEFAULT_GRASP["size_mm"], 120)
         self.assertEqual(DEFAULT_GRASP["hardness"], 1.)
         self.assertEqual(grasp_settings(DEFAULT_GRASP, {"kind": "cylinder_soft"})["hardness"], .25)
         self.assertEqual(grasp_settings(DEFAULT_GRASP, {"kind": "cylinder_hard"})["hardness"], 1.)
@@ -384,8 +385,8 @@ class LocalGraspTest(unittest.TestCase):
             for _ in range(200):
                 scene.step(.0025)
             recovered = np.asarray(actor.get_node_positions_local()).reshape(-1, 3)
-            self.assertAlmostEqual(np.ptp(neutral[:, 0]), .045, delta=.0002)
-            self.assertAlmostEqual(np.ptp(recovered[:, 0]), .045, delta=.001)
+            self.assertAlmostEqual(np.ptp(neutral[:, 0]), .120, delta=.0005)
+            self.assertAlmostEqual(np.ptp(recovered[:, 0]), .120, delta=.002)
 
             for kind in ("ball", "box", "cylinder"):
                 settings = grasp_settings(settings, {"kind": kind, "size_mm": 60, "locked": True})

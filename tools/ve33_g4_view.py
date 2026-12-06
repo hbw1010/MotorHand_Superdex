@@ -647,13 +647,15 @@ def render(tree_names, motor_names, pending, displayed, stop, debugger, quest_po
                                 center = environment.origin
                                 axis = environment.rotation.apply([0., 0., 1.])
                             center_node = (obj or environment).node if soft is not None else -1
+                            anchor_nodes = list(getattr(obj or environment, "anchor_nodes", ())) if soft is not None else []
                             grasp_physics.set_motion(rigid, fixed, [body for _, body in environment.contact_actors],
                                                      [soft] if soft is not None else [], center_node,
-                                                     center, axis, environment.settings["angle_deg"])
+                                                     center, axis, environment.settings["angle_deg"], anchor_nodes)
                         connect_motion()
                         if environment.prefab is not None or environment.actor is not None:
                             grasp_physics.motion_command(grasp_settings["locked"], grasp_settings["angle_deg"],
-                                                        grasp_settings["drag"] or [])
+                                                        grasp_settings["drag"] or [],
+                                                        environment.palm_target_center(grasp_settings))
             if force_frame is not None and shared_link is None:
                 projector = ContactTorqueProjector(contacts.hand, fingers.kin,
                                                    feedback_mapping or fingers.mapping, indices, motor_indices)
@@ -783,7 +785,9 @@ def render(tree_names, motor_names, pending, displayed, stop, debugger, quest_po
                             # 避免首个接触步在控制环内卡顿触发 MIT 期限保护。
                             scene.step(1e-6)
                         if shared_link is not None and (environment.prefab is not None or environment.actor is not None):
-                            grasp_physics.motion_command(settings["locked"], settings["angle_deg"], settings["drag"] or [])
+                            grasp_physics.motion_command(settings["locked"], settings["angle_deg"],
+                                                        settings["drag"] or [],
+                                                        environment.palm_target_center(settings))
                         grasp_settings = settings
                 if fixed_wrist:
                     root_pose = UPRIGHT_WRIST_POSE if local_grasp else IDENTITY

@@ -17,6 +17,7 @@ from ve33_grasp_assets import (
     PALM_CLEARANCE_Z,
     SoftRotationPins,
     contact_stiffness,
+    pick_interior_core_anchors,
     sample_surface_triangles,
     yaw_step_degrees,
 )
@@ -25,7 +26,7 @@ from ve33_grasp_assets import (
 GRASP_KINDS = ("none", "ball", "box", "cylinder")
 LEGACY_PRESETS = {f"{shape}_{material}": (shape, hardness) for shape in ("ball", "box", "cylinder")
                   for material, hardness in (("soft", .25), ("hard", 1.))}
-DEFAULT_GRASP = {"kind": "none", "size_mm": 45., "hardness": 1.,
+DEFAULT_GRASP = {"kind": "none", "size_mm": 120., "hardness": 1.,
                  "layout": "palm", "locked": True, "angle_deg": 0., "drag": None}
 # 沿用参考仿真朝向，手的 +X 指向世界 +Z，掌面 -Z 指向世界 -Y。
 UPRIGHT_WRIST_POSE = (0., 0., 0., -.5, -.5, -.5, .5)
@@ -140,6 +141,7 @@ class LocalGrasp:
         self.wrist_rotation = Rotation.from_quat(UPRIGHT_WRIST_POSE[3:])
         self.actor = None
         self.prefab = None
+        self.anchor_nodes = []
         self.pins = ()
         self.soft_rotation = None
         self.mesh_revision = 0
@@ -229,6 +231,20 @@ class LocalGrasp:
                 surface_points=self.prefab.palm_surface_points)[2]
         return self.palm_center(settings, surface)[2]
 
+    def palm_target_center(self, settings):
+        """固定掌心模式下按当前 angle_deg 计算避让开掌后的世界目标中心，避免旋转时扫撞张开的手指。"""
+        if settings["kind"] == "none" or settings["layout"] != "palm" or not settings["locked"]:
+            return []
+        if self.prefab is not None:
+            local_center = self.prefab.palm_center(
+                self.prefab.half_span, settings["angle_deg"], self.placement_surface,
+                surface_points=self.prefab.palm_surface_points)
+            return (self.wrist_rotation.apply(local_center) + UPRIGHT_WRIST_POSE[:3]).tolist()
+        if self.actor is not None:
+            local_center = self.palm_center(settings, self.placement_surface)
+            return (self.wrist_rotation.apply(local_center) + UPRIGHT_WRIST_POSE[:3]).tolist()
+        return []
+
     def ready_to_return(self, touching, now):
         if not self.awaiting_hand_clearance or touching or now < self.next_clearance_check:
             return False
@@ -296,8 +312,13 @@ class LocalGrasp:
             self.actor.register_query(sdp.QueryType.NODE_POSITIONS)
             self.actor.register_query(sdp.QueryType.SURFACE_NODE_POSITIONS)
             self.node = int(np.argmin(np.linalg.norm(vertices, axis=1)))
-            self.soft_rotation = SoftRotationPins(self.scene, self.actor, vertices * size, self.node)
+            self.anchor_nodes = pick_interior_core_anchors(self.actor, vertices * size)
+            self.soft_rotation = (
+                None if len(self.anchor_nodes) >= 3
+                else SoftRotationPins(self.scene, self.actor, vertices * size, self.node)
+            )
             self.node_rest = self.rotation.apply(vertices[self.node] * size)
+            self.rest_nodes_local = vertices * size
             self.indices = list(self.actor.get_surface_mesh().connectivity)
             self.has_frame = False
             return
@@ -313,6 +334,7 @@ class LocalGrasp:
             coordinates=mesh.vertices.ravel(), connectivity=mesh.faces.ravel()))
         self.actor = self.scene.create_rigid_actor(name=kind, layer="GraspRigid", shape=shape,
             world_from_local=transform, collider_type=collider, contact=params, has_gravity=False)
+        self.anchor_nodes = []
         self.soft_rotation = None
 
     def release_pins(self):
@@ -333,7 +355,7 @@ class LocalGrasp:
 
     def step(self, dt):
         if self.prefab is not None:
-            self.prefab.step(self.settings, dt)
+            self.prefab.step(self.settings, dt, target_center=self.palm_target_center(self.settings))
             return
         if self.actor is None:
             return
@@ -349,9 +371,21 @@ class LocalGrasp:
             handle = self.actor.get_handle()
             self.anchor = self.pin_position()
             if self.soft:
-                pull = self.scene.create_deformable_node_position_constraint(actor=handle,
-                    node_index=self.node, position=self.anchor, stiffness=4000., damping=1.)
-                self.pins = (pull,)
+                anchors = self.anchor_nodes or [self.node]
+                pose = self.actor.get_root_transform()
+                rot = Rotation.from_quat(list(pose.rotation))
+                trans = np.asarray(pose.translation)
+                local_pts = np.asarray(self.actor.get_node_positions_local()).reshape(-1, 3) if self.has_frame else np.empty((0, 3))
+                src = local_pts if len(local_pts) == len(self.rest_nodes_local) else self.rest_nodes_local
+                stiffness, damping = (2500., 2.) if len(anchors) > 1 else (4000., 1.)
+                self.pin_offsets = []
+                pins = []
+                for idx in anchors:
+                    pt = rot.apply(src[idx]) + trans
+                    pins.append(self.scene.create_deformable_node_position_constraint(
+                        actor=handle, node_index=int(idx), position=pt, stiffness=stiffness, damping=damping))
+                    self.pin_offsets.append(pt - self.anchor)
+                self.pins = tuple(pins)
             else:
                 pose = self.actor.get_root_transform()
                 current = Rotation.from_quat(list(pose.rotation))
@@ -359,23 +393,37 @@ class LocalGrasp:
                 pull = self.scene.create_rigid_pivot_position_constraint(actor=handle, local_position=[0., 0., 0.],
                     target_position=self.anchor, stiffness=4000., damping=12.)
                 twist = self.scene.create_rigid_pivot_rotation_constraint(actor=handle, local_rotation=[0., 0., 0.],
-                    target_rotation=current.as_rotvec(), stiffness=1., damping=.03)
+                    target_rotation=current.as_rotvec(), stiffness=30., damping=1.2)
                 self.pins = (pull, twist)
+        palm_goal = self.palm_target_center(self.settings)
         if dragging is not None:
             desired = np.asarray(dragging) + (self.node_rest if self.soft else 0.)
             delta = desired - self.anchor
             self.anchor += delta * min(1., .35 * dt / max(np.linalg.norm(delta), 1e-9))
-        self.pins[0].set_target_position(self.anchor)
+        elif palm_goal:
+            desired = np.asarray(palm_goal) + (self.node_rest if self.soft else 0.)
+            delta = desired - self.anchor
+            if float(np.linalg.norm(delta)) > 1e-5:
+                self.anchor += delta * min(1., .35 * dt / max(np.linalg.norm(delta), 1e-9))
         if angle_step:
             before = self.object_rotation(self.settings["layout"], self.angle)
             self.angle += angle_step
             after = self.object_rotation(self.settings["layout"], self.angle)
             increment = after * before.inv()
-            if self.soft_rotation is not None:
-                self.soft_rotation.update(increment, self.anchor)
+            if self.soft:
+                if self.soft_rotation is not None:
+                    self.soft_rotation.update(increment, self.anchor)
+                else:
+                    for offset in self.pin_offsets:
+                        offset[:] = increment.apply(offset)
             else:
                 self.rigid_pin_rotation = increment * self.rigid_pin_rotation
                 self.pins[1].set_target_rotation(self.rigid_pin_rotation.as_quat())
+        if self.soft:
+            for pin, offset in zip(self.pins, self.pin_offsets):
+                pin.set_target_position(self.anchor + offset)
+        else:
+            self.pins[0].set_target_position(self.anchor)
 
     def packet(self):
         payload = {**self.settings, "mesh_revision": self.mesh_revision,

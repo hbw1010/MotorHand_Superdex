@@ -43,10 +43,11 @@ class GraspMotion {
     std::vector<A*> rigid_, fixed_, surfaces_;
     A* soft_;
     int center_node_;
+    std::vector<int> anchor_nodes_;
     V center_, axis_;
     double angle_, target_angle_;
     bool locked_{}, free_{};
-    std::optional<V> drag_;
+    std::optional<V> drag_, target_center_;
     std::vector<Position> positions_, rim_;
     std::vector<Rotation> rotations_;
     V soft_offset_{V::Zero()};
@@ -68,10 +69,10 @@ class GraspMotion {
     static V node(mochi::Span<const mochi::real> nodes, size_t i) {
         return {nodes[3*i],nodes[3*i+1],nodes[3*i+2]};
     }
-    Pin* soft_pin(int index, const V& point, double damping) {
+    Pin* soft_pin(int index, const V& point, double damping, double stiffness = 4000.) {
         mochi::DeformableNodePositionConstraintParams p;
         p.actor=soft_->GetHandle(); p.nodeIndex=index; p.position=native(point);
-        p.stiffness=4000.; p.damping=mochi::real(damping);
+        p.stiffness=mochi::real(stiffness); p.damping=mochi::real(damping);
         mochi::Error error;
         auto* pin=scene_.CreateDeformableNodePositionConstraint(p,error);
         check(error);
@@ -98,15 +99,25 @@ class GraspMotion {
             positions_.push_back({pin,vec(p.targetPosition)-center_});
             mochi::RigidPivotRotationConstraintParams r;
             r.actor=p.actor; r.targetRotation=pose.GetRotation().ToRotationVector();
-            r.stiffness=1.; r.damping=.03;
+            r.stiffness=30.; r.damping=1.2;
             auto* twist=scene_.CreateRigidPivotRotationConstraint(r,error); check(error);
             rotations_.push_back({twist,quat(pose.GetRotation())});
         }
         if (soft_) {
             auto p=soft_->GetRootTransform();
-            const V point=vec(p.GetTranslation()) + quat(p.GetRotation())*node(soft_nodes(),center_node_);
-            soft_offset_=point-center_;
-            positions_.push_back({soft_pin(center_node_,point,1.),soft_offset_});
+            const auto nodes = soft_nodes();
+            const V center_pt=vec(p.GetTranslation()) + quat(p.GetRotation())*node(nodes,center_node_);
+            soft_offset_=center_pt-center_;
+            if (anchor_nodes_.size() > 1) {
+                for (int idx : anchor_nodes_) {
+                    if (idx < 0 || 3 * static_cast<size_t>(idx) + 2 >= nodes.size())
+                        throw std::runtime_error("软体锚定节点无效");
+                    const V point=vec(p.GetTranslation()) + quat(p.GetRotation())*node(nodes,idx);
+                    positions_.push_back({soft_pin(idx,point,2.,2500.),point-center_});
+                }
+            } else {
+                positions_.push_back({soft_pin(center_node_,center_pt,1.),soft_offset_});
+            }
         }
     }
     void pin_rim() {
@@ -132,17 +143,21 @@ class GraspMotion {
 public:
     GraspMotion(mochi::Scene& scene, std::vector<A*> rigid, std::vector<A*> fixed,
                 std::vector<A*> surfaces, std::vector<A*> soft, int node_id,
-                const Triple& center, const Triple& axis, double angle)
+                const Triple& center, const Triple& axis, double angle,
+                std::vector<int> anchor_nodes = {})
         :scene_(scene),rigid_(std::move(rigid)),fixed_(std::move(fixed)),surfaces_(std::move(surfaces)),
-         soft_(soft.empty()?nullptr:soft.front()),center_node_(node_id),center_(vec(center)),
-         axis_(vec(axis).normalized()),angle_(angle),target_angle_(angle) {
+         soft_(soft.empty()?nullptr:soft.front()),center_node_(node_id),anchor_nodes_(std::move(anchor_nodes)),
+         center_(vec(center)),axis_(vec(axis).normalized()),angle_(angle),target_angle_(angle) {
         if (soft.size()>1 || !axis_.allFinite() || !center_.allFinite() || !std::isfinite(angle))
             throw std::invalid_argument("无效抓握物体或旋转轴");
-        positions_.reserve(rigid_.size()+1); rotations_.reserve(rigid_.size()); rim_.reserve(2);
+        positions_.reserve(rigid_.size()+std::max<size_t>(1, anchor_nodes_.size()));
+        rotations_.reserve(rigid_.size()); rim_.reserve(2);
     }
     ~GraspMotion(){release();}
-    void command(bool locked,double target,const std::vector<double>& drag) {
-        if (!std::isfinite(target) || (!drag.empty() && drag.size()!=3))
+    void command(bool locked,double target,const std::vector<double>& drag,
+                 const std::vector<double>& target_center = {}) {
+        if (!std::isfinite(target) || (!drag.empty() && drag.size()!=3) ||
+            (!target_center.empty() && target_center.size()!=3))
             throw std::invalid_argument("无效物体目标");
         locked_=locked; target_angle_=target;
         if (drag.empty()) drag_.reset();
@@ -151,30 +166,39 @@ public:
             if (!v.allFinite()) throw std::invalid_argument("无效拖动坐标");
             drag_=v;
         }
+        if (target_center.empty()) target_center_.reset();
+        else {
+            V v{target_center[0],target_center[1],target_center[2]};
+            if (!v.allFinite()) throw std::invalid_argument("无效中心坐标");
+            target_center_=v;
+        }
     }
     Triple center() const {return {center_.x(),center_.y(),center_.z()};}
     void step(double dt) {
         const double error=target_angle_-angle_;
         const double delta=std::abs(error)<=.0001?error:
             std::clamp(error*-std::expm1(-dt/.05),-150.*dt,150.*dt);
+        const std::optional<V> goal = drag_ ? drag_ : (locked_ ? target_center_ : std::nullopt);
+        const bool moving_center = goal && (*goal - center_).norm() > 1e-5;
         if (!delta && !locked_ && !drag_) {release();free_=true;return;}
         if (free_) {find_center();free_=false;}
         if (positions_.empty()) pin_object();
         if (!delta) clear(rim_);
-        if (!drag_ && !delta) return;
+        if (!moving_center && !delta) return;
 
         const V previous=center_;
-        if (drag_) {
-            const V move=*drag_-center_;
+        if (moving_center) {
+            const V move=*goal-center_;
             center_+=move*std::min(1.,.35*dt/std::max(move.norm(),1e-9));
         }
-        if (delta && soft_ && rim_.empty()) pin_rim();
+        if (delta && soft_ && anchor_nodes_.size() < 3 && rim_.empty()) pin_rim();
         Q turn(Eigen::AngleAxisd(delta*std::numbers::pi/180.,axis_));
         angle_+=delta;
         mochi::Error err;
         if (delta) {
             for (auto& r:rotations_) {
-                r.target=(turn*r.target).normalized();
+                const Q next=(turn*r.target).normalized();
+                r.target=(next.coeffs().dot(r.target.coeffs())<0.)?Q(-next.coeffs()):next;
                 r.pin->SetTargetRotation(native(r.target),err);check(err);
             }
         }
@@ -188,7 +212,7 @@ public:
                 native(center_+turn*(vec(pose.GetTranslation())-previous)));
             actor->SetRootTransform(target,err);check(err);
         }
-        if (soft_) {
+        if (soft_ && !rim_.empty()) {
             soft_offset_=positions_.back().offset;
             for (auto& p:rim_) {
                 p.offset=turn*p.offset;

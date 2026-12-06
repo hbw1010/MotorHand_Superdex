@@ -1,5 +1,5 @@
 {
-  "_comment": "Pure soft foam sponge pad (114 x 67 x 38 mm Neo-Hookean deformable).",
+  "_comment": "Pure soft foam sponge pad (plush Neo-Hookean deformable tuned for deep squeeze & elastic restoring feedback).",
   "actors": {
     "soft": [
       {
@@ -9,20 +9,20 @@
         "scale": [
           1.0,
           1.0,
-          1.65
+          2.2
         ],
         "renderModelScale": [
           1.0,
           1.0,
-          1.65
+          2.2
         ],
         "material": {
           "neoHookean": {
-            "youngsModulus": 25000.0,
-            "poissonRatio": 0.2
+            "youngsModulus": 4500.0,
+            "poissonRatio": 0.1
           },
           "density": 60.0,
-          "stiffnessDampingCoefficient": 0.015
+          "stiffnessDampingCoefficient": 0.01
         },
         "contact": {
           "coulombFrictionCoefficient": 0.9,

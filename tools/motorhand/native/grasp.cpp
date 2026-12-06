@@ -164,15 +164,17 @@ public:
     }
 
     void set_motion(std::vector<Actor*> rigid, std::vector<Actor*> fixed, std::vector<Actor*> surfaces,
-                    std::vector<Actor*> soft, int center_node, Force center, Force axis, double angle) {
+                    std::vector<Actor*> soft, int center_node, Force center, Force axis, double angle,
+                    std::vector<int> anchor_nodes = {}) {
         motion_ = std::make_unique<ve33::GraspMotion>(
             scene_, std::move(rigid), std::move(fixed), std::move(surfaces), std::move(soft),
-            center_node, center, axis, angle);
+            center_node, center, axis, angle, std::move(anchor_nodes));
     }
     void clear_motion() { motion_.reset(); }
-    void motion_command(bool locked, double angle, const std::vector<double>& drag) {
+    void motion_command(bool locked, double angle, const std::vector<double>& drag,
+                        const std::vector<double>& center = {}) {
         if (!motion_) throw std::runtime_error("没有本地抓握物体");
-        motion_->command(locked, angle, drag);
+        motion_->command(locked, angle, drag, center);
     }
     Force motion_center() const {
         if (!motion_) throw std::runtime_error("没有本地抓握物体");
@@ -383,9 +385,14 @@ void bind_grasp_physics_for(nb::module_& module, const char* name) {
         .def("run_until", &GP::run_until)
         .def("set_root_target", &GP::set_root_target)
         .def("publish_contact", &GP::publish_contact)
-        .def("set_motion", &GP::set_motion)
+        .def("set_motion", &GP::set_motion,
+             nb::arg("rigid"), nb::arg("fixed"), nb::arg("surfaces"), nb::arg("soft"),
+             nb::arg("center_node"), nb::arg("center"), nb::arg("axis"), nb::arg("angle"),
+             nb::arg("anchor_nodes") = std::vector<int>{})
         .def("clear_motion", &GP::clear_motion)
-        .def("motion_command", &GP::motion_command)
+        .def("motion_command", &GP::motion_command,
+             nb::arg("locked"), nb::arg("angle"), nb::arg("drag"),
+             nb::arg("center") = std::vector<double>{})
         .def("motion_center", &GP::motion_center)
         .def("last_target", &GP::last_target)
         .def("last_contact_frame_ns", &GP::last_contact_frame_ns)

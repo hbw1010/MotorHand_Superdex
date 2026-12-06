@@ -24,12 +24,16 @@ class GraspAsset:
     file: str
     palm_rotation: tuple[float, float, float, float] | None = None
     default_hardness: float | None = None
+    core_anchors: bool = True
+    core_anchor_span: tuple[float, float] = (.22, .22)
 
 
 # 掌心基础姿态（腕部坐标系四元数 [qx, qy, qz, qw]）：
+# - _PALM_FLAT_ACROSS = Rz(+90°)：使扁平海绵长边沿手掌横轴（小指→拇指），四指与拇指可同时深压其宽面。
 # - _PALM_ACROSS_FINGERS = Rx(-90°)：使物体 +Z 轴沿手掌横轴（小指→拇指），与掌心法线垂直，适合圆柱体四指包络抓握。
 # - _PALM_UPRIGHT = wrist_rotation.inv()：使物体 +Z 轴沿世界竖直向上（腕→指尖），同样与掌心法线垂直，适合直立梨。
 # - _PALM_DUCK_SIDE = Ry(+90°) * Rz(180°)：使小黄鸭头顶竖直向上、鸭嘴横向朝拇指侧、鸭子侧面严格平行于掌面。
+_PALM_FLAT_ACROSS = (0.0, 0.0, 0.7071067811865475, 0.7071067811865476)
 _PALM_ACROSS_FINGERS = (-0.7071067811865475, 0.0, 0.0, 0.7071067811865476)
 _PALM_UPRIGHT = (0.5, 0.5, 0.5, 0.5)
 _PALM_DUCK_SIDE = (0.7071067811865475, 0.0, 0.7071067811865476, 0.0)
@@ -37,9 +41,12 @@ _PALM_DUCK_SIDE = (0.7071067811865475, 0.0, 0.7071067811865476, 0.0)
 # Demo 1（固定腕部抓握）下拉列表可见的 5 个统一资产（不再区分 SuperDex 资产与其他资产）。
 # 海绵与小黄鸭切换时默认切入软体模量 0.25（仍可手动调至 1.0 变刚体）；梨/易拉罐/玻璃罐默认刚体 1.0。
 GRASP_ASSETS = {
-    "official_sponge": GraspAsset("海绵", "kitchen/sponge/sponge_soft.mochi_prefab", default_hardness=.25),
+    "official_sponge": GraspAsset("海绵", "kitchen/sponge/sponge_soft.mochi_prefab",
+                                  palm_rotation=_PALM_FLAT_ACROSS, default_hardness=.25,
+                                  core_anchors=True, core_anchor_span=(.28, .22)),
     "official_rubber_duck": GraspAsset("小黄鸭", "rubber_duck/rubber_duck.superdex_prefab",
-                                       palm_rotation=_PALM_DUCK_SIDE, default_hardness=.25),
+                                       palm_rotation=_PALM_DUCK_SIDE, default_hardness=.25,
+                                       core_anchors=True, core_anchor_span=(.22, .22)),
     "official_pear": GraspAsset("梨", "pear/pear.mochi_prefab", palm_rotation=_PALM_UPRIGHT, default_hardness=1.),
     "official_cola_can": GraspAsset("易拉罐", "cola_can/cola_can.mochi_prefab",
                                     palm_rotation=_PALM_ACROSS_FINGERS, default_hardness=1.),
@@ -286,6 +293,42 @@ def yaw_step_degrees(current, target, dt):
     return float(np.clip(error * (-np.expm1(-dt / .05)), -150. * dt, 150. * dt))
 
 
+def pick_interior_core_anchors(soft_actor, rest_nodes, frac_x=.25, frac_y=.22):
+    """优先从严格内部（排除表面节点）选取 5 个中层核心锚点，锁住朝向同时让外表面完全自由形变。"""
+    nodes = np.asarray(rest_nodes, dtype=float).reshape(-1, 3)
+    if not len(nodes):
+        return []
+    pool = np.arange(len(nodes))
+    try:
+        surf = np.asarray(soft_actor.get_surface_mesh().coordinates, dtype=float).reshape(-1, 3)
+        if len(surf):
+            dists = np.min(np.linalg.norm(nodes[:, None, :] - surf[None, :, :], axis=2), axis=1)
+            interior = np.where(dists > 5e-4)[0]
+            if len(interior) >= 5:
+                pool = interior
+    except Exception:
+        pass
+    lo, hi = nodes.min(axis=0), nodes.max(axis=0)
+    center = (lo + hi) / 2.
+    span = hi - lo
+    targets = (
+        center,
+        center + np.array([span[0] * frac_x, 0., 0.]),
+        center - np.array([span[0] * frac_x, 0., 0.]),
+        center + np.array([0., span[1] * frac_y, 0.]),
+        center - np.array([0., span[1] * frac_y, 0.]),
+    )
+    picked = []
+    for pt in targets:
+        order = np.argsort(np.linalg.norm(nodes[pool] - pt, axis=1))
+        for j in order:
+            idx = int(pool[j])
+            if idx not in picked:
+                picked.append(idx)
+                break
+    return picked
+
+
 class SoftRotationPins:
     """转动期间用三个不共线的节点引导方向，目标从当前变形姿态开始。"""
 
@@ -425,6 +468,7 @@ class GraspPrefab:
         self.yaw_axis = yaw_axis
         self.soft = None
         self.node = -1
+        self.anchor_nodes = []
         self.rest_node = None
         self.soft_rotation = None
         models = render_models(path)
@@ -460,15 +504,26 @@ class GraspPrefab:
                 self.parts.append((part, model, (scale * model_scale).tolist(), rotations.get(name)))
                 self.contacts.append(("grasp_object", part))
 
-        # 仅对无刚体/静态根的纯软体（如小黄鸭）启用软体中心节点锚定；
-        # 复合资产（如海绵）由刚体底座钉住，软体通过内部 deformableNodeToRigid 随动。
+        # 仅对无刚体/静态根的纯软体（如海绵、小黄鸭）启用软体内部节点锚定；
+        # 复合资产由刚体底座钉住，软体通过内部 deformableNodeToRigid 随动。
         if not self.roots and not self.static_roots and self.soft_parts:
             primary_soft = self.soft_parts[0][0]
             nodes = self.soft_parts[0][5]
             self.soft = primary_soft
-            self.node = int(np.argmin(np.linalg.norm(nodes - nodes.mean(axis=0), axis=1)))
+            center_pt = (nodes.min(axis=0) + nodes.max(axis=0)) / 2.
+            self.node = int(np.argmin(np.linalg.norm(nodes - center_pt, axis=1)))
             self.rest_node = nodes[self.node].copy()
-            self.soft_rotation = SoftRotationPins(scene, primary_soft, nodes, self.node)
+            if asset.core_anchors:
+                # 锚定严格内部中层 5 个核心节点（排除表面），旋转后稳固锁住角度，
+                # 防止被手指一碰就翻转或自转，同时让整个外层充分受压形变并产生清晰弹性恢复力。
+                fx, fy = asset.core_anchor_span
+                self.anchor_nodes = pick_interior_core_anchors(primary_soft, nodes, frac_x=fx, frac_y=fy)
+            else:
+                self.anchor_nodes = [self.node]
+            self.soft_rotation = (
+                None if len(self.anchor_nodes) >= 3
+                else SoftRotationPins(scene, primary_soft, nodes, self.node)
+            )
 
         for _, part in self.contacts:
             params = part.get_contact_params()
@@ -504,9 +559,12 @@ class GraspPrefab:
         for actor in self.instance.actors:
             self.scene.destroy_actor(actor)
 
-    def step(self, settings, dt):
+    def step(self, settings, dt, *, target_center=None):
         dragging = settings["drag"]
         delta = yaw_step_degrees(self.angle, settings["angle_deg"], dt)
+        goal = (np.asarray(dragging, dtype=float) if dragging is not None else
+                (np.asarray(target_center, dtype=float) if (settings["locked"] and target_center is not None and len(target_center) == 3) else None))
+        moving_center = goal is not None and float(np.linalg.norm(goal - self.center)) > 1e-5
         if not settings["locked"] and dragging is None and not delta:
             self.release_pins()
             self.was_free = True
@@ -529,19 +587,26 @@ class GraspPrefab:
                 rotation = self.scene.create_rigid_pivot_rotation_constraint(
                     actor=handle, local_rotation=[0., 0., 0.],
                     target_rotation=Rotation.from_quat(list(pose.rotation)).as_rotvec(),
-                    stiffness=1., damping=.03)
+                    stiffness=30., damping=1.2)
                 self.rotation_pins.append((rotation, Rotation.from_quat(list(pose.rotation))))
             if self.soft is not None:
                 nodes = np.asarray(self.soft.get_node_positions_local()).reshape(-1, 3)
-                node = nodes[self.node] if len(nodes) else self.rest_node
+                rest_nodes = self.soft_parts[0][5]
+                src = nodes if len(nodes) == len(rest_nodes) else rest_nodes
                 pose = self.soft.get_root_transform()
-                point = Rotation.from_quat(list(pose.rotation)).apply(node) + np.asarray(pose.translation)
-                pull = self.scene.create_deformable_node_position_constraint(
-                    actor=self.soft.get_handle(), node_index=self.node, position=point, stiffness=4000., damping=1.)
-                self.position_pins.append((pull, point - self.center))
+                rot = Rotation.from_quat(list(pose.rotation))
+                trans = np.asarray(pose.translation)
+                anchors = self.anchor_nodes or [self.node]
+                stiffness, damping = (2500., 2.) if len(anchors) > 1 else (4000., 1.)
+                for idx in anchors:
+                    point = rot.apply(src[idx]) + trans
+                    pull = self.scene.create_deformable_node_position_constraint(
+                        actor=self.soft.get_handle(), node_index=int(idx),
+                        position=point, stiffness=stiffness, damping=damping)
+                    self.position_pins.append((pull, point - self.center))
         old_center = self.center.copy()
-        if dragging is not None:
-            move = np.asarray(dragging) - self.center
+        if moving_center:
+            move = goal - self.center
             self.center += move * min(1., .35 * dt / max(np.linalg.norm(move), 1e-9))
         step_rotation = Rotation.from_rotvec(self.yaw_axis * np.deg2rad(delta)) if delta else None
         self.angle += delta
@@ -550,7 +615,7 @@ class GraspPrefab:
                 target = step_rotation * rotation
                 pin.set_target_rotation(target.as_quat())
                 self.rotation_pins[i] = pin, target
-        if delta or dragging is not None:
+        if delta or moving_center:
             for pin, offset in self.position_pins:
                 if step_rotation is not None:
                     offset[:] = step_rotation.apply(offset)
