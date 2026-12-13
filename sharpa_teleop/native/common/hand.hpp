@@ -41,7 +41,7 @@ template<std::size_t N> struct HandState {
     HandLoadUnit load_unit=HandLoadUnit::unavailable;
     std::string load_source;
 };
-inline constexpr std::uint64_t hand_timeout_ns=100'000'000;
+inline constexpr std::uint64_t hand_timeout_ns=200'000'000;
 template<std::size_t N> void validate_hand_state(const HandState<N>& s,const HandDescriptor<N>& d,
                                                 std::uint64_t now,bool require_enabled) {
     if (!s.received_ns || s.received_ns>now || now-s.received_ns>=hand_timeout_ns)

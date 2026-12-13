@@ -86,13 +86,16 @@ output{min-width:38px;color:var(--cyan);font-size:14px;font-variant-numeric:tabu
 
 /* 3. Collapsible telemetry & logs drawer */
 details.sharpa-drawer{border:1px solid var(--border);border-radius:12px;background:var(--panel-alt);overflow:hidden}
-details.sharpa-drawer summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 16px;cursor:pointer;user-select:none;font-weight:600;font-size:14px;color:#d6e7f0;background:var(--panel)}
+details.sharpa-drawer summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:9px 16px;cursor:pointer;user-select:none;font-weight:600;font-size:14px;color:#d6e7f0;background:var(--panel)}
 details.sharpa-drawer summary::-webkit-details-marker{display:none}
-details.sharpa-drawer summary::before{content:'▸';display:inline-block;margin-right:8px;color:var(--cyan);transition:transform .15s ease}
-details.sharpa-drawer[open] summary::before{transform:rotate(90deg)}
-details.sharpa-drawer summary .drawer-hint{font-size:13px;font-weight:400;color:var(--soft);margin-left:auto}
+details.sharpa-drawer summary .drawer-summary-left{display:inline-flex;align-items:center;gap:8px}
+details.sharpa-drawer summary .drawer-summary-left::before{content:'▸';display:inline-block;color:var(--cyan);transition:transform .15s ease}
+details.sharpa-drawer[open] summary .drawer-summary-left::before{transform:rotate(90deg)}
+details.sharpa-drawer summary .drawer-summary-right{display:inline-flex;align-items:center;gap:12px;flex-wrap:wrap;margin-left:auto}
+details.sharpa-drawer summary .drawer-hint{font-size:13px;font-weight:400;color:var(--soft)}
 .drawer-body{padding:12px 16px 14px;border-top:1px solid #24384a}
 .sharpa-grid{display:grid;grid-template-columns:1.35fr 1fr;gap:14px}
+.sharpa-grid[hidden],#sharpa-chart-wrap[hidden]{display:none}
 @media(max-width:1020px){.sharpa-grid{grid-template-columns:1fr}}
 .g4-table{overflow:auto;border:1px solid #25384a;border-radius:8px}
 table{border-collapse:collapse;width:100%;font-size:13.5px;white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -104,7 +107,47 @@ tbody tr:hover{background:#1b3040}
 .sharpa-bar-bg{width:68px;height:7px;border-radius:4px;background:#101b28;overflow:hidden;border:1px solid #293e50}
 .sharpa-bar-fill{height:100%;background:var(--cyan);width:0%}
 .sharpa-bar-fill.hot{background:var(--amber)}
-#sharpa-logs{margin:8px 0 0;padding:9px 11px;border-radius:8px;background:#0d1620;border:1px solid #263a4b;color:#b7d0df;font:12.5px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;max-height:200px;overflow:auto;white-space:pre-wrap}
+.sharpa-logs-block{margin-top:12px}
+#sharpa-logs{margin:6px 0 0;padding:9px 11px;border-radius:8px;background:#0d1620;border:1px solid #263a4b;color:#b7d0df;font:12.5px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;max-height:200px;overflow:auto;white-space:pre-wrap}
+.telemetry-view-control{display:inline-flex;align-items:center;gap:7px;font-size:13.5px;font-weight:600;color:var(--bright)}
+.telemetry-view-select{font:inherit;font-size:13.5px;font-weight:600;padding:5px 10px;border:1px solid #3d6b85;border-radius:8px;background:#183044;color:var(--bright);cursor:pointer}
+.telemetry-view-select:hover,.telemetry-view-select:focus{border-color:var(--cyan);outline:none}
+.telemetry-chart-panel{padding:12px 14px 14px;border:1px solid #25384a;border-radius:10px;background:#0e1a27;display:flex;flex-direction:column;gap:10px}
+.telemetry-chart-panel[hidden]{display:none}
+.tc-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap}
+.tc-toolbar-group{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.tc-device-tabs{display:inline-flex;gap:3px;padding:3px;border:1px solid #2d465b;border-radius:8px;background:#132334}
+.tc-device-tabs[hidden]{display:none}
+.tc-pill-btn{background:transparent;color:var(--soft);border:none;border-radius:6px;padding:5px 10px;font-size:13px;font-weight:600;cursor:pointer}
+.tc-pill-btn:hover{color:var(--bright);background:#1c344a}
+.tc-pill-btn[aria-pressed="true"]{background:var(--cyan);color:#082537;font-weight:700}
+.tc-select-label{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--soft)}
+.tc-select{font-size:13px;padding:4px 9px;border-radius:7px;border:1px solid #355269;background:#182c3e;color:var(--bright);cursor:pointer}
+.tc-icon-btn{background:#1c3144;color:var(--bright);border:1px solid #355269;border-radius:7px;padding:4px 8px;font-size:12px;font-weight:700;cursor:pointer;line-height:1.2}
+.tc-icon-btn:hover{background:#25425b;border-color:var(--cyan)}
+.tc-action-btn{background:#1c3144;color:var(--bright);border:1px solid #355269;border-radius:7px;padding:4px 9px;font-size:12.5px;font-weight:600;cursor:pointer}
+.tc-action-btn:hover{background:#25425b;border-color:var(--cyan)}
+.tc-action-btn[data-active="yes"]{background:var(--amber);color:#1d1607;border-color:#c59b52}
+.tc-readout-bar{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
+.tc-readout-pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:#132334;border:1px solid #263d52;font-size:12.5px;font-variant-numeric:tabular-nums}
+.tc-dot{width:9px;height:9px;border-radius:50%;flex:0 0 auto}
+.tc-readout-label{color:var(--soft)}
+.tc-readout-val{color:var(--bright);font-weight:700}
+.tc-canvas-wrap{position:relative;width:100%;height:310px;border-radius:10px;overflow:hidden;border:1px solid #263d52;background:#0b1521}
+.tc-canvas{display:block;width:100%;height:100%}
+.tc-legend{display:flex;flex-direction:column;gap:7px;padding:9px 12px;border:1px solid #22384c;border-radius:9px;background:#111f2e;font-size:13px}
+.tc-legend-row{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap}
+.tc-legend-title{color:var(--soft);font-weight:600}
+.tc-finger-chip{display:inline-flex;align-items:center;gap:7px;padding:4px 10px;border-radius:999px;border:1px solid #2d465b;background:#16283a;color:var(--bright);font-size:13px;font-weight:600;cursor:pointer;transition:opacity .12s ease,border-color .12s ease,background .12s ease}
+.tc-finger-chip:hover{border-color:var(--cyan);background:#1c344a}
+.tc-finger-chip[data-selected="yes"]{border-color:var(--cyan);background:#1f3b52}
+.tc-finger-chip[data-dim="yes"]{opacity:.38}
+.tc-legend-item{display:inline-flex;align-items:center;gap:7px;color:#d6e7f0;font-size:12.5px}
+.tc-line-swatch{display:inline-block;width:22px;height:0;border-top:3px solid #86deed;border-radius:2px;flex:0 0 auto}
+.tc-line-swatch.dashed{border-top-style:dashed}
+.tc-line-swatch.dotted{border-top-style:dotted}
+.tc-legend-styles{border-top:1px solid #1d3144;padding-top:6px}
+.tc-legend-hint{color:var(--soft);font-size:12.5px;margin-left:auto}
 </style>
 <main>
 <header>
@@ -179,11 +222,21 @@ tbody tr:hover{background:#1b3040}
   <!-- 3. Collapsible telemetry & runtime logs drawer -->
   <details class="sharpa-drawer" id="sharpa-telemetry-drawer">
     <summary>
-      <span data-i18n="sharpa.drawer_title">Live Telemetry &amp; Runtime Logs</span>
-      <span class="drawer-hint" data-i18n="sharpa.drawer_hint">Joint Pose &amp; Force · Glove Impedance · Native Logs</span>
+      <span class="drawer-summary-left" data-i18n="sharpa.drawer_title">Live Telemetry &amp; Runtime Logs</span>
+      <span class="drawer-summary-right">
+        <span class="drawer-hint" data-i18n="sharpa.drawer_hint">Joint Pose &amp; Force · Glove Impedance · Native Logs</span>
+        <label class="telemetry-view-control" id="sharpa-view-control">
+          <span data-i18n="telemetry.view_label">Display Mode</span>
+          <select id="telemetry-view-select" class="telemetry-view-select" data-i18n-aria="telemetry.view_aria" aria-label="Select telemetry display mode">
+            <option value="table" data-i18n="telemetry.mode_table">Table View</option>
+            <option value="angles" data-i18n="telemetry.mode_angles">Angle Curves</option>
+            <option value="force" data-i18n="telemetry.mode_force">Force Feedback Curves</option>
+          </select>
+        </label>
+      </span>
     </summary>
     <div class="drawer-body">
-      <div class="sharpa-grid">
+      <div class="sharpa-grid" id="sharpa-table-wrap">
         <div>
           <h2 id="sharpa-joints-heading" style="margin:0 0 8px">WujiHand2 20-DOF Live Pose &amp; Force Feedback</h2>
           <div class="g4-table">
@@ -197,13 +250,16 @@ tbody tr:hover{background:#1b3040}
           <h2 id="sharpa-glove-heading" style="margin:0 0 8px">MotorHand 16-DOF Position Impedance Feedback</h2>
           <div class="g4-table">
             <table>
-              <thead><tr><th data-i18n="sharpa.col_axis">Axis</th><th data-i18n="sharpa.col_actual">Actual rad</th><th data-i18n="sharpa.col_target">Target rad</th><th>Kp</th><th>Kd</th><th data-i18n="sharpa.col_est_nm">Est. Torque N·m</th></tr></thead>
+              <thead><tr><th data-i18n="sharpa.col_axis">Axis</th><th data-i18n="sharpa.col_actual">Actual rad</th><th data-i18n="sharpa.col_target">Target rad</th><th>Kp</th><th>Kd</th><th data-i18n="sharpa.col_est_nm">Est. Torque mN·m</th></tr></thead>
               <tbody id="sharpa-glove-body"></tbody>
             </table>
           </div>
-          <h2 id="sharpa-logs-heading" style="margin:12px 0 6px">Runtime Logs</h2>
-          <pre id="sharpa-logs" data-i18n="sharpa.logs_empty">No active control session yet.</pre>
         </div>
+      </div>
+      <div id="sharpa-chart-wrap" hidden></div>
+      <div class="sharpa-logs-block">
+        <h2 id="sharpa-logs-heading" style="margin:0 0 6px">Runtime Logs</h2>
+        <pre id="sharpa-logs" data-i18n="sharpa.logs_empty">No active control session yet.</pre>
       </div>
     </div>
   </details>

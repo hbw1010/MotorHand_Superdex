@@ -21,7 +21,9 @@
 
 namespace motorhand::native {
 namespace {
-constexpr std::uint64_t timeout_ns = 100'000'000;
+// 16-DOF GW02 单串口 + Wuji UDP 50Hz(20ms) 主循环下，留足 200ms 传感器鲜度之外的 >=50ms 周期/IK 裕度，
+// 同时严格小于 WujiDevice 500ms 硬件看门狗，真断连时仍在 <=250ms 内立即停机锁存。
+constexpr std::uint64_t timeout_ns = 250'000'000;
 constexpr std::uint64_t inverse_margin_ns = 30'000'000;
 using Clock = std::chrono::steady_clock;
 std::uint64_t now_ns() {

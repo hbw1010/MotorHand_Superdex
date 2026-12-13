@@ -17,9 +17,10 @@ using Clock = std::chrono::steady_clock;
 std::uint64_t now_ns() {
     return std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now().time_since_epoch()).count();
 }
+constexpr std::uint64_t max_freshness_ns = 250'000'000ULL;
 void check_source(std::uint64_t stamp, std::uint64_t now) {
-    if (!stamp || stamp > now || now - stamp > 100000000ULL)
-        throw std::runtime_error("Glove output source missing, future, or older than 100 ms");
+    if (!stamp || stamp > now || now - stamp > max_freshness_ns)
+        throw std::runtime_error("Glove output source missing, future, or older than 250 ms");
 }
 void check_deadline(std::uint64_t deadline, std::uint64_t now) {
     if (now >= deadline) throw std::runtime_error("Glove output request deadline expired");
@@ -140,7 +141,7 @@ struct CommonGloveOutputWorker<N, G>::Impl {
                 auto now = now_ns();
                 check_deadline(req.deadline, now);
                 check_source(req.source, now);
-                if (req.deadline - req.source > 100000000ULL)
+                if (req.deadline - req.source > max_freshness_ns)
                     throw std::runtime_error("Glove output deadline exceeds source freshness window");
                 CommonGloveOutputResult<N, G> result;
                 result.request_id = req.id; result.source_ns = req.source;

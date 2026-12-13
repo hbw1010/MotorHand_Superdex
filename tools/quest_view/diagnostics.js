@@ -41,6 +41,9 @@ const GHOST_ORIENTATION = new THREE.Quaternion().setFromRotationMatrix(
 const COOL = new THREE.Color('#1e9abc');
 const HOT = new THREE.Color('#ff6342');
 const FONT = 'system-ui, "Noto Sans CJK SC", sans-serif';
+// 仅用于显示换算（不改动底层控制逻辑）：Encos G4 MIT 寄存器沿用 ±20 协议标度，
+// 微型手指电机实测 ~0.20 A/单位（Kt ≈ 50 mN·m/A），1 MIT 单位 ≈ 0.01 N·m = 10 mN·m。
+const NOMINAL_TO_MNM = 10;
 const LOAD_BAR_MAX_NM = 10;
 
 function card(width, height, x, y) {
@@ -123,8 +126,9 @@ function motorReadout(cardObj, frame, {axis, loaded, available}) {
   const torque = nominal[axis];
   const current = fb?.current_a?.[axis];
   text(cardObj.ctx, t('hud.nominal_torque', null, lang), 29, 353, labelSize, '#95b5cc', '700');
-  const torqueText = axis === null ? (available ? '0.00 N·m' : '—')
-    : `J${axis+1}  ·  ${Math.abs(torque) < .005 ? torque.toPrecision(2) : torque.toFixed(2)} N·m`;
+  const torqueMnm = Number.isFinite(torque) ? torque * NOMINAL_TO_MNM : torque;
+  const torqueText = axis === null ? (available ? '0.0 mN·m' : '—')
+    : `J${axis+1}  ·  ${Math.abs(torqueMnm) < .05 ? torqueMnm.toPrecision(2) : torqueMnm.toFixed(1)} mN·m`;
   text(cardObj.ctx, torqueText, valX, 353, valSize, '#e6f3f7', '500', valMaxW);
   text(cardObj.ctx, t('hud.axis_current', null, lang), 29, 405, labelSize, '#95b5cc', '700');
   text(cardObj.ctx, Number.isFinite(current) ? `${current.toFixed(3)} A` : '—', valX, 405, valSize);

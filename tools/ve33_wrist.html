@@ -103,9 +103,44 @@ h2{font-size:21px;margin:0 0 5px}.g4-buttons{display:flex;gap:8px;align-items:ce
 .g4-buttons button[data-control=disable]{background:#f6a497;color:#26161a}
 #feedback-state{color:#f4ca89}#feedback-state[data-active=yes]{color:#8fe7cf}
 .g4-meta{padding:0 17px 11px;color:var(--soft);font-size:15px;display:flex;gap:11px;flex-wrap:wrap}
-.g4-table{overflow:auto}table{border-collapse:collapse;width:100%;font-size:15px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.g4-table{overflow:auto}.g4-table[hidden],#g4-chart-wrap[hidden]{display:none}table{border-collapse:collapse;width:100%;font-size:15px;white-space:nowrap;font-variant-numeric:tabular-nums}
 th,td{text-align:right;border-top:1px solid #293e50;padding:9px 11px}th{color:var(--soft);background:#1c2f41}
 th:nth-child(2),td:nth-child(2){text-align:left}tbody tr:hover{background:#1b3040}
+.telemetry-view-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:9px 17px;border-top:1px solid #24384a;background:#111f2e}
+.telemetry-view-control{display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:600;color:var(--bright)}
+.telemetry-view-select{font:inherit;font-size:14px;font-weight:600;padding:6px 12px;border:1px solid #3d6b85;border-radius:8px;background:#183044;color:var(--bright);cursor:pointer}
+.telemetry-view-select:hover,.telemetry-view-select:focus{border-color:var(--cyan);outline:none}
+.telemetry-chart-panel{padding:12px 17px 15px;border-top:1px solid #24384a;background:#0e1a27;display:flex;flex-direction:column;gap:10px}
+.telemetry-chart-panel[hidden]{display:none}
+.tc-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap}
+.tc-toolbar-group{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.tc-select-label{display:inline-flex;align-items:center;gap:6px;font-size:13.5px;color:var(--soft)}
+.tc-select{font-size:13.5px;padding:5px 10px;border-radius:7px;border:1px solid #355269;background:#182c3e;color:var(--bright);cursor:pointer}
+.tc-icon-btn{background:#1c3144;color:var(--bright);border:1px solid #355269;border-radius:7px;padding:5px 9px;font-size:12.5px;font-weight:700;cursor:pointer;line-height:1.2}
+.tc-icon-btn:hover{background:#25425b;border-color:var(--cyan)}
+.tc-action-btn{background:#1c3144;color:var(--bright);border:1px solid #355269;border-radius:7px;padding:5px 10px;font-size:13px;font-weight:600;cursor:pointer}
+.tc-action-btn:hover{background:#25425b;border-color:var(--cyan)}
+.tc-action-btn[data-active="yes"]{background:#f4ca89;color:#1d1607;border-color:#c59b52}
+.tc-readout-bar{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
+.tc-readout-pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:#132334;border:1px solid #263d52;font-size:12.5px;font-variant-numeric:tabular-nums}
+.tc-dot{width:9px;height:9px;border-radius:50%;flex:0 0 auto}
+.tc-readout-label{color:var(--soft)}
+.tc-readout-val{color:var(--bright);font-weight:700}
+.tc-canvas-wrap{position:relative;width:100%;height:310px;border-radius:10px;overflow:hidden;border:1px solid #263d52;background:#0b1521}
+.tc-canvas{display:block;width:100%;height:100%}
+.tc-legend{display:flex;flex-direction:column;gap:7px;padding:9px 12px;border:1px solid #22384c;border-radius:9px;background:#111f2e;font-size:13px}
+.tc-legend-row{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap}
+.tc-legend-title{color:var(--soft);font-weight:600}
+.tc-finger-chip{display:inline-flex;align-items:center;gap:7px;padding:4px 10px;border-radius:999px;border:1px solid #2d465b;background:#16283a;color:var(--bright);font-size:13px;font-weight:600;cursor:pointer;transition:opacity .12s ease,border-color .12s ease,background .12s ease}
+.tc-finger-chip:hover{border-color:var(--cyan);background:#1c344a}
+.tc-finger-chip[data-selected="yes"]{border-color:var(--cyan);background:#1f3b52}
+.tc-finger-chip[data-dim="yes"]{opacity:.38}
+.tc-legend-item{display:inline-flex;align-items:center;gap:7px;color:#d6e7f0;font-size:12.5px}
+.tc-line-swatch{display:inline-block;width:22px;height:0;border-top:3px solid #86deed;border-radius:2px;flex:0 0 auto}
+.tc-line-swatch.dashed{border-top-style:dashed}
+.tc-line-swatch.dotted{border-top-style:dotted}
+.tc-legend-styles{border-top:1px solid #1d3144;padding-top:6px}
+.tc-legend-hint{color:var(--soft);font-size:12.5px;margin-left:auto}
 </style>
 <main>
 <header>
@@ -196,12 +231,23 @@ th:nth-child(2),td:nth-child(2){text-align:left}tbody tr:hover{background:#1b304
   </div>
 </div>
 <div class="g4-meta"><span id="calibration-state"></span><span id="timing"></span><span id="command-message"></span></div>
-<div class="g4-table">
+<div class="telemetry-view-bar">
+  <label class="telemetry-view-control">
+    <span data-i18n="telemetry.view_label">Display Mode</span>
+    <select id="telemetry-view-select" class="telemetry-view-select" data-i18n-aria="telemetry.view_aria" aria-label="Select telemetry display mode">
+      <option value="table" data-i18n="telemetry.mode_table">Table View</option>
+      <option value="angles" data-i18n="telemetry.mode_angles">Angle Curves</option>
+      <option value="force" data-i18n="telemetry.mode_force">Force Feedback Curves</option>
+    </select>
+  </label>
+</div>
+<div class="g4-table" id="g4-table-wrap">
 <table>
-<thead><tr><th data-i18n="g4.th_axis">Axis</th><th data-i18n="g4.th_motor">Model Motor</th><th data-i18n="g4.th_encoder">Encoder °</th><th data-i18n="g4.th_input" data-i18n-title="g4.th_input_title" title="Latest encoder angle converted and clamped to joint travel">Input rad</th><th data-i18n="g4.th_frame_input" data-i18n-title="g4.th_frame_input_title" title="Input angle actually driving this physics step">Frame Input rad</th><th data-i18n="g4.th_sim">Sim rad</th><th data-i18n="g4.th_err" data-i18n-title="g4.th_err_title" title="Simulation angle minus input angle within the same physics frame">Frame Err rad</th><th data-i18n="g4.th_contact" data-i18n-title="g4.th_contact_title" title="Simulated contact force projected to motor axis">Contact Proj N·m</th><th data-i18n="g4.th_pos" data-i18n-title="g4.th_pos_title" title="Position error compensation during aligned contact">Pos Comp N·m</th><th data-i18n="g4.th_nominal" data-i18n-title="g4.th_nominal_title" title="Filtered and clamped contact + position torque">Nominal N·m</th><th data-i18n="g4.th_sent" data-i18n-title="g4.th_sent_title" title="Feedforward motor torque submitted via MIT command">Sent N·m</th><th data-i18n="g4.th_current">Motor A</th><th data-i18n="g4.th_age">Age ms</th><th data-i18n="g4.th_state">State</th></tr></thead>
+<thead><tr><th data-i18n="g4.th_axis">Axis</th><th data-i18n="g4.th_motor">Model Motor</th><th data-i18n="g4.th_encoder">Encoder °</th><th data-i18n="g4.th_input" data-i18n-title="g4.th_input_title" title="Latest encoder angle converted and clamped to joint travel">Input rad</th><th data-i18n="g4.th_frame_input" data-i18n-title="g4.th_frame_input_title" title="Input angle actually driving this physics step">Frame Input rad</th><th data-i18n="g4.th_sim">Sim rad</th><th data-i18n="g4.th_err" data-i18n-title="g4.th_err_title" title="Simulation angle minus input angle within the same physics frame">Frame Err rad</th><th data-i18n="g4.th_contact" data-i18n-title="g4.th_contact_title" title="Simulated contact force projected to motor axis">Contact Proj N·m</th><th data-i18n="g4.th_pos" data-i18n-title="g4.th_pos_title" title="Position error compensation during aligned contact (10 mN·m / MIT unit)">Pos Comp mN·m</th><th data-i18n="g4.th_nominal" data-i18n-title="g4.th_nominal_title" title="Filtered and clamped contact + position torque (10 mN·m / MIT unit)">Nominal mN·m</th><th data-i18n="g4.th_sent" data-i18n-title="g4.th_sent_title" title="Feedforward motor torque submitted via MIT command (10 mN·m / MIT unit)">Sent mN·m</th><th data-i18n="g4.th_current">Motor A</th><th data-i18n="g4.th_age">Age ms</th><th data-i18n="g4.th_state">State</th></tr></thead>
 <tbody id="axes-body"></tbody>
 </table>
 </div>
+<div id="g4-chart-wrap" hidden></div>
 </section>
 <dialog id="vr-connect-modal" class="vr-modal" data-i18n-aria="vr.modal_aria" aria-label="Connect Meta Quest VR Headset">
   <div class="vr-modal-head">

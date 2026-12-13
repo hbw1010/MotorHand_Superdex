@@ -2,6 +2,12 @@ import {RotationControl} from './rotation-control.mjs';
 import {sizePreview} from './size-preview.mjs';
 import {updateVrButtonState} from './vr-connect.js';
 import {
+  TelemetryChartPanel,
+  extractWristFrame,
+  loadSavedViewMode,
+  saveViewMode,
+} from './telemetry-charts.mjs';
+import {
   graspAssetLabel,
   jointLabel,
   onLangChange,
@@ -12,6 +18,9 @@ import {
 
 const panel = document.querySelector('#g4-control');
 const rows = document.querySelector('#axes-body');
+const tableWrap = document.querySelector('#g4-table-wrap');
+const chartWrap = document.querySelector('#g4-chart-wrap');
+const viewSelect = document.querySelector('#telemetry-view-select');
 const feedbackStatus = document.querySelector('#feedback-state');
 const timing = document.querySelector('#timing');
 const calibration = document.querySelector('#calibration-state');
@@ -64,11 +73,36 @@ let sizeCancelled = false;
 let sizeCommit = Promise.resolve();
 let lastControlState = null;
 let lastSceneNotice = null;
+let telemetryViewMode = loadSavedViewMode();
+const chartPanel = chartWrap ? new TelemetryChartPanel(chartWrap) : null;
+
+function applyTelemetryViewMode(mode, {persist = true} = {}) {
+  const next = (mode === 'angles' || mode === 'force') ? mode : 'table';
+  telemetryViewMode = next;
+  if (persist) saveViewMode(next);
+  if (viewSelect && viewSelect.value !== next) viewSelect.value = next;
+  const showChart = next !== 'table';
+  if (tableWrap) tableWrap.hidden = showChart;
+  if (chartWrap) chartWrap.hidden = !showChart;
+  if (chartPanel && showChart) {
+    chartPanel.setMode(next);
+  } else if (lastControlState) {
+    show(lastControlState, {recordSample: false});
+  }
+}
+
+if (viewSelect) {
+  viewSelect.addEventListener('change', () => applyTelemetryViewMode(viewSelect.value));
+}
+applyTelemetryViewMode(telemetryViewMode, {persist: false});
 
 const rotation = new RotationControl((kind, angle) => postCommand(
   {action: 'configure_grasp', expected_kind: kind, values: {angle_deg: angle}}, graspMessage));
 
 const number = (value, digits) => Number.isFinite(value) ? value.toFixed(digits) : '—';
+// 仅用于表格显示换算（不改动底层控制）：1 MIT 名义单位 ≈ 0.01 N·m = 10 mN·m。
+const NOMINAL_TO_MNM = 10;
+const nominalMnm = (value, digits = 1) => Number.isFinite(value) ? (value * NOMINAL_TO_MNM).toFixed(digits) : '—';
 
 function renderSceneNotice() {
   if (!sceneMessage || !lastSceneNotice) return;
@@ -120,7 +154,11 @@ onLangChange(() => {
   refreshTabletopTaskLabels();
   refreshDemoAxisLabels();
   renderSceneNotice();
-  if (lastControlState) show(lastControlState);
+  if (chartPanel) {
+    chartPanel.updateLabels();
+    chartPanel.render();
+  }
+  if (lastControlState) show(lastControlState, {recordSample: false});
 });
 
 function tracks(state) {
@@ -421,7 +459,7 @@ function showTabletopTasks(state) {
   }
 }
 
-function show(state) {
+function show(state, {recordSample = true} = {}) {
   lastControlState = state;
   showTaskTabs(state);
   showHandModelTabs(state);
@@ -483,24 +521,34 @@ function show(state) {
             ? t('g4.cal_done')
             : t('g4.cal_pending');
   calibration.title = state.zero_path ?? '';
-  const contents = (state.rows ?? []).map(row => {
-    const tr = document.createElement('tr');
-    const cells = [
-      row.id, row.joint, number(row.raw_deg, 2), number(row.input_rad, 4),
-      number(row.contact_input_rad, 4), number(row.sim_rad, 4), number(row.sim_minus_input_rad, 4),
-      number(row.contact_motor_nm, 3), number(row.position_motor_nm, 3),
-      number(row.nominal_nm, 3),
-      number(row.sent_motor_nm, 3), number(row.current_a, 3),
-      number(row.age_ms, 1), translateBackendText(row.state),
-    ];
-    for (const value of cells) {
-      const td = document.createElement('td');
-      td.textContent = value;
-      tr.append(td);
+  if (telemetryViewMode === 'table') {
+    const contents = (state.rows ?? []).map(row => {
+      const tr = document.createElement('tr');
+      const cells = [
+        row.id, row.joint, number(row.raw_deg, 2), number(row.input_rad, 4),
+        number(row.contact_input_rad, 4), number(row.sim_rad, 4), number(row.sim_minus_input_rad, 4),
+        number(row.contact_motor_nm, 3), nominalMnm(row.position_motor_nm, 1),
+        nominalMnm(row.nominal_nm, 1),
+        nominalMnm(row.sent_motor_nm, 1), number(row.current_a, 3),
+        number(row.age_ms, 1), translateBackendText(row.state),
+      ];
+      for (const value of cells) {
+        const td = document.createElement('td');
+        td.textContent = value;
+        tr.append(td);
+      }
+      return tr;
+    });
+    rows.replaceChildren(...contents);
+  }
+  if (chartPanel && Array.isArray(state.rows) && state.rows.length) {
+    if (recordSample) {
+      chartPanel.pushSample(performance.now(), extractWristFrame(state));
     }
-    return tr;
-  });
-  rows.replaceChildren(...contents);
+    if (telemetryViewMode !== 'table') {
+      chartPanel.render();
+    }
+  }
   for (const button of buttons) {
     const action = button.dataset.control;
     if (action === 'align') {
@@ -542,7 +590,10 @@ async function poll() {
     cubeMode.disabled = resetScene.disabled = true;
     for (const input of graspInputs) input.disabled = true;
   } finally {
-    timer = setTimeout(poll, (switchingToTask || switchingToHandModel) ? 220 : (document.visibilityState === 'hidden' ? 650 : 220));
+    const pollMs = (switchingToTask || switchingToHandModel)
+      ? 220
+      : (document.visibilityState === 'hidden' ? 650 : (telemetryViewMode === 'table' ? 220 : 80));
+    timer = setTimeout(poll, pollMs);
   }
 }
 

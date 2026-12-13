@@ -10,7 +10,7 @@
 namespace motorhand::native {
 namespace {
 constexpr double pi = 3.14159265358979323846;
-bool fresh(std::uint64_t stamp, std::uint64_t now) { return stamp && stamp <= now && now - stamp < 100'000'000; }
+bool fresh(std::uint64_t stamp, std::uint64_t now) { return stamp && stamp <= now && now - stamp < 250'000'000; }
 void nonnegative(double x) { if (!std::isfinite(x) || x < 0) throw std::invalid_argument("驱动阻抗参数必须为有限非负数"); }
 }
 
@@ -77,7 +77,7 @@ GloveVec<G> MotorVelocityEstimatorT<G>::update(const GloveFrameT<G>& g, std::uin
         const auto t = g.received_ns[i];
         if (!fresh(t, now) || !std::isfinite(g.motor_rad[i])) { stamps_[i] = 0; velocity_[i] = 0; continue; }
         if (t == stamps_[i]) continue;
-        if (!stamps_[i] || t < stamps_[i] || t - stamps_[i] >= 100'000'000) velocity_[i] = 0;
+        if (!stamps_[i] || t < stamps_[i] || t - stamps_[i] >= 250'000'000) velocity_[i] = 0;
         else {
             double dt = (t - stamps_[i]) * 1e-9; double raw = (g.motor_rad[i] - q_[i]) / dt;
             velocity_[i] += -std::expm1(-2 * pi * cutoff_ * dt) * (raw - velocity_[i]);

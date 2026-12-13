@@ -1389,9 +1389,29 @@ def run_sharpa_web_host(port: int, web_control, glove_port: str | None,
                 if not script.is_file():
                     return self.send_error(404)
                 i18n_file = tools_dir / "quest_view/i18n.mjs"
+                tc_file = tools_dir / "quest_view/telemetry-charts.mjs"
                 iver = i18n_file.stat().st_mtime_ns if i18n_file.is_file() else 0
-                js_text = script.read_text(encoding="utf-8").replace('"/i18n.mjs"', f'"/i18n.mjs?v={iver}"').replace("'/i18n.mjs'", f"'/i18n.mjs?v={iver}'")
+                tcver = tc_file.stat().st_mtime_ns if tc_file.is_file() else 0
+                js_text = (
+                    script.read_text(encoding="utf-8")
+                    .replace('"/i18n.mjs"', f'"/i18n.mjs?v={iver}"')
+                    .replace("'/i18n.mjs'", f"'/i18n.mjs?v={iver}'")
+                    .replace('"/telemetry-charts.mjs"', f'"/telemetry-charts.mjs?v={tcver}"')
+                    .replace("'/telemetry-charts.mjs'", f"'/telemetry-charts.mjs?v={tcver}'")
+                )
                 self.reply(200, js_text.encode("utf-8"), "text/javascript; charset=utf-8")
+            elif path == "/telemetry-charts.mjs":
+                tc_file = tools_dir / "quest_view/telemetry-charts.mjs"
+                if not tc_file.is_file():
+                    return self.send_error(404)
+                i18n_file = tools_dir / "quest_view/i18n.mjs"
+                iver = i18n_file.stat().st_mtime_ns if i18n_file.is_file() else 0
+                tc_text = (
+                    tc_file.read_text(encoding="utf-8")
+                    .replace("'./i18n.mjs'", f"'/i18n.mjs?v={iver}'")
+                    .replace('"./i18n.mjs"', f'"/i18n.mjs?v={iver}"')
+                )
+                self.reply(200, tc_text.encode("utf-8"), "text/javascript; charset=utf-8")
             elif path == "/i18n.mjs":
                 i18n_file = tools_dir / "quest_view/i18n.mjs"
                 if not i18n_file.is_file():

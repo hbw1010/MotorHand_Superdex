@@ -7,6 +7,12 @@ import {
   translateBackendText,
   translateDemoStage,
 } from '/i18n.mjs';
+import {
+  TelemetryChartPanel,
+  extractSharpaFrame,
+  loadSavedViewMode,
+  saveViewMode,
+} from '/telemetry-charts.mjs';
 
 initLangToggle();
 
@@ -43,6 +49,11 @@ const logsHeading = document.querySelector('#sharpa-logs-heading');
 const jointsBody = document.querySelector('#sharpa-joints-body');
 const gloveBody = document.querySelector('#sharpa-glove-body');
 const logsPre = document.querySelector('#sharpa-logs');
+const telemetryDrawer = document.querySelector('#sharpa-telemetry-drawer');
+const viewControl = document.querySelector('#sharpa-view-control');
+const viewSelect = document.querySelector('#telemetry-view-select');
+const tableWrap = document.querySelector('#sharpa-table-wrap');
+const chartWrap = document.querySelector('#sharpa-chart-wrap');
 
 const WUJI_UI = {
   label: 'WujiHand2 (20-DOF)',
@@ -73,6 +84,44 @@ let discoveredList = [];
 let defaultRateHz = 50;
 let defaultHardness = 1.0;
 let timer = 0;
+let telemetryViewMode = loadSavedViewMode();
+const chartPanel = chartWrap ? new TelemetryChartPanel(chartWrap, {showDeviceToggle: true}) : null;
+
+function applyTelemetryViewMode(mode, {persist = true, autoOpen = false} = {}) {
+  const next = (mode === 'angles' || mode === 'force') ? mode : 'table';
+  telemetryViewMode = next;
+  if (persist) saveViewMode(next);
+  if (viewSelect && viewSelect.value !== next) viewSelect.value = next;
+  const showChart = next !== 'table';
+  if (tableWrap) tableWrap.hidden = showChart;
+  if (chartWrap) chartWrap.hidden = !showChart;
+  if (autoOpen && showChart && telemetryDrawer) {
+    telemetryDrawer.open = true;
+  }
+  if (chartPanel && showChart) {
+    chartPanel.setMode(next);
+  } else if (lastState) {
+    render(lastState, {recordSample: false});
+  }
+}
+
+if (viewControl) {
+  viewControl.addEventListener('click', (event) => event.stopPropagation());
+  viewControl.addEventListener('keydown', (event) => {
+    if (event.code === 'Space' || event.key === 'Enter') event.stopPropagation();
+  });
+}
+if (viewSelect) {
+  viewSelect.addEventListener('change', () => applyTelemetryViewMode(viewSelect.value, {autoOpen: true}));
+}
+if (telemetryDrawer) {
+  telemetryDrawer.addEventListener('toggle', () => {
+    if (telemetryDrawer.open && chartPanel && telemetryViewMode !== 'table') {
+      chartPanel.render();
+    }
+  });
+}
+applyTelemetryViewMode(telemetryViewMode, {persist: false, autoOpen: telemetryViewMode !== 'table'});
 
 function fmt(value, digits = 3) {
   return Number.isFinite(value) ? value.toFixed(digits) : '—';
@@ -311,7 +360,9 @@ function renderGloveRows(frame, jointKeys, running) {
       : (isTorqueMode && Number.isFinite(nmVal) && Math.abs(nmVal) > 0.15);
     const key = jointKeys[i] || '';
     const label = key ? `J${i + 1} ${jointLabel(key, {compact: true, lang})}` : `J${i + 1}`;
-    const cells = [label, fmt(ang, 3), fmt(gTgt[i], 3), fmt(gKp[i], 1), fmt(gKd[i], 2), fmt(gNm[i], 2)];
+    // 仅作显示换算（不改动底层控制逻辑）：1 MIT 单位 ≈ 10 mN·m。
+    const estMnm = Number.isFinite(nmVal) ? nmVal * 10 : gNm[i];
+    const cells = [label, fmt(ang, 3), fmt(gTgt[i], 3), fmt(gKp[i], 1), fmt(gKd[i], 2), fmt(estMnm, 1)];
     cells.forEach((text, colIdx) => {
       const td = document.createElement('td');
       td.textContent = text;
@@ -325,7 +376,7 @@ function renderGloveRows(frame, jointKeys, running) {
   gloveBody.replaceChildren(...trs);
 }
 
-function render(s, {forceLists = false} = {}) {
+function render(s, {forceLists = false, recordSample = true} = {}) {
   if (!s) return;
   lastState = s;
   const ui = WUJI_UI;
@@ -443,8 +494,19 @@ function render(s, {forceLists = false} = {}) {
   takeoverBtn.dataset.active = taken ? 'yes' : 'no';
   takeoverBtn.textContent = resolveTakeoverLabel(canTakeover, taken, demoRunning, paused, homedHold, homingToTakeover);
 
-  renderJointRows(frame, running);
-  renderGloveRows(frame, Array.isArray(s.demo_axes_joints) ? s.demo_axes_joints : [], running);
+  const gloveJoints = Array.isArray(s.demo_axes_joints) ? s.demo_axes_joints : [];
+  if (telemetryViewMode === 'table') {
+    renderJointRows(frame, running);
+    renderGloveRows(frame, gloveJoints, running);
+  }
+  if (chartPanel && frame) {
+    if (recordSample) {
+      chartPanel.pushSample(performance.now(), extractSharpaFrame(s, gloveJoints));
+    }
+    if (telemetryViewMode !== 'table' && telemetryDrawer?.open) {
+      chartPanel.render();
+    }
+  }
 
   if (Array.isArray(s.logs)) {
     logsPre.textContent = s.logs.length ? s.logs.join('\n') : t('sharpa.logs_empty');
@@ -454,8 +516,12 @@ function render(s, {forceLists = false} = {}) {
 
 onLangChange(() => {
   renderStaticHeadings();
+  if (chartPanel) {
+    chartPanel.updateLabels();
+    chartPanel.render();
+  }
   if (lastState) {
-    render(lastState, {forceLists: true});
+    render(lastState, {forceLists: true, recordSample: false});
   } else if (trajSel && trajSel.options.length === 1 && !trajSel.options[0].value) {
     trajSel.options[0].textContent = t('sharpa.no_traj_generic');
   }
@@ -565,7 +631,11 @@ async function poll() {
       taskSwitchStatus.textContent = t(switchingToHandModel ? 'sharpa.msg_switching_model' : 'sharpa.msg_switching_task_generic');
     }
   } finally {
-    timer = setTimeout(poll, (switchingToTask || switchingToHandModel) ? 220 : (document.visibilityState === 'hidden' ? 650 : 200));
+    const fastChart = telemetryViewMode !== 'table' && Boolean(telemetryDrawer?.open);
+    const pollMs = (switchingToTask || switchingToHandModel)
+      ? 220
+      : (document.visibilityState === 'hidden' ? 650 : (fastChart ? 90 : 200));
+    timer = setTimeout(poll, pollMs);
   }
 }
 
