@@ -129,6 +129,18 @@ struct Model::Impl {
     solve_lower[i]=solve_upper[i]=value;
    }
   }
+  if(const auto margin_node=cfg["retarget"]["joint_bound_margins"]; margin_node && margin_node.IsMap()) {
+   for(const auto& item:margin_node) {
+    const std::string n=item.first.as<std::string>();auto it=std::find(names.begin(),names.end(),n);
+    if(it==names.end())fail("非法限位裕度轴 "+n);
+    if(fixed.count(n))continue;
+    const int i=std::distance(names.begin(),it);
+    const auto vals=item.second.as<std::vector<double>>();
+    if(vals.size()!=2 || !std::isfinite(vals[0]) || !std::isfinite(vals[1]) || vals[0]<0 || vals[1]<0)fail("非法限位裕度参数 "+n);
+    solve_lower[i]+=vals[0];solve_upper[i]-=vals[1];
+    if(solve_lower[i]>0 || solve_upper[i]<0 || solve_lower[i]>=solve_upper[i])fail("限位裕度导致零位或区间无效 "+n);
+   }
+  }
   const bool allow_free_aa = cfg["retarget"]["allow_free_finger_aa"] &&
       cfg["retarget"]["allow_free_finger_aa"].as<bool>();
   if(!allow_free_aa) {

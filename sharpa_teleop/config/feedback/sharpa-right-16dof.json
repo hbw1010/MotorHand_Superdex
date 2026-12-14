@@ -8,11 +8,11 @@
   "estimate_acknowledged": true,
   "notes": "16-DOF 右手手套对应 Sharpa 22 轴反馈配置（含 J13-J16 四指侧摆力反馈通道）。",
   "joint_load_reference_nm": [
-    1.05, 1.15, 0.80, 0.75, 0.36,
-    1.864, 1.864, 0.638, 0.189369,
-    1.864, 1.864, 0.638, 0.189369,
-    1.864, 1.864, 0.638, 0.189369,
-    0.5285, 1.864, 1.864, 0.638, 0.189369
+    2.30, 2.50, 1.45, 1.864, 0.55,
+    1.864, 0.95, 0.638, 0.38,
+    1.864, 0.95, 0.638, 0.38,
+    1.864, 0.95, 0.638, 0.38,
+    0.5285, 1.864, 0.95, 0.638, 0.38
   ],
   "joint_torque_bias_nm": [
     0.0, 0.0, 0.0, 0.0, 0.0,
@@ -32,19 +32,19 @@
     11.0, 10.5, 10.0, 8.0,
     8.5, 8.5, 8.5, 8.5,
     8.5, 8.5, 8.5, 8.5,
-    5.0, 5.0, 5.0, 5.0
+    8.5, 8.5, 8.5, 8.5
   ],
   "motor_gain": [
-    1.45, 1.60, 1.35, 1.05,
+    2.55, 2.65, 2.05, 1.65,
     1.0, 1.0, 1.0, 1.0,
     1.0, 1.0, 1.0, 1.0,
-    1.0, 1.0, 1.0, 1.0
+    2.20, 2.20, 2.20, 2.20
   ],
   "max_torque_slew_nm_s": [
     75.0, 70.0, 70.0, 60.0,
     55.0, 55.0, 55.0, 55.0,
     55.0, 55.0, 55.0, 55.0,
-    45.0, 45.0, 45.0, 45.0
+    60.0, 60.0, 60.0, 60.0
   ],
   "gain": 0.78,
   "reflection_gain": 1.0,
@@ -56,14 +56,14 @@
     "baseline_frames": 10,
     "baseline_max_load": 0.16,
     "deadband_fraction": 0.035,
-    "deadband_min_load": 0.025,
-    "deadband_max_load": 0.035,
-    "onset_span_fraction": 0.04,
+    "deadband_min_load": 0.042,
+    "deadband_max_load": 0.095,
+    "onset_span_fraction": 0.05,
     "reverse_brake_off_rad": -0.018,
     "reverse_brake_on_rad": -0.003,
-    "free_speed_start_rad_s": 1.20,
-    "free_speed_end_rad_s": 2.40,
-    "free_speed_load_exempt": 0.28,
+    "free_speed_start_rad_s": 0.36,
+    "free_speed_end_rad_s": 1.05,
+    "free_speed_load_exempt": 2.0,
     "capacity_floor": 0.65,
     "finger_local_projection": true,
     "l2_capacity_norm": true,
@@ -76,7 +76,29 @@
     "unload_slew_multiplier": 5.5,
     "output_filter_hz": 30.0,
     "local_kd_max": 0.36,
-    "local_kd_full_nm": 0.90
+    "local_kd_full_nm": 0.90,
+    "contact_display_fraction": 0.14
+  },
+  "friction_comp": {
+    "enabled": true,
+    "coulomb_nm": [
+      0.55, 0.28, 0.55, 0.55,
+      0.55, 0.55, 0.55, 0.55,
+      0.55, 0.55, 0.55, 0.55,
+      0.45, 0.45, 0.45, 0.45
+    ],
+    "viscous_nm_s_per_rad": 0.06,
+    "velocity_scale_rad_s": 0.08,
+    "velocity_deadband_rad_s": 0.03,
+    "gain": 0.90,
+    "max_nm": [
+      0.75, 0.42, 0.75, 0.75,
+      0.75, 0.75, 0.75, 0.75,
+      0.75, 0.75, 0.75, 0.75,
+      0.60, 0.60, 0.60, 0.60
+    ],
+    "contact_fade_load_fraction": 0.06,
+    "soft_limit_taper_rad": 0.08
   },
   "feedback_max_age_s": 0.2,
   "jacobian_max_age_s": 0.5,

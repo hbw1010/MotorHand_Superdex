@@ -416,6 +416,317 @@ void thumb_16dof_pinch_sensitivity_and_zero_limit_window() {
   auto r_clamped = step_once();
   assert(r_clamped.model_motor_nm[0] == 0.0);
 }
+
+void free_space_friction_comp_16dof_assists_motion_and_fades_on_contact() {
+  std::array<EncosMotorCalibration, 16> cal{};
+  for (int i = 0; i < 16; ++i) {
+    cal[i].raw_motor_id = i + 1;
+    cal[i].sign = 1.0;
+    cal[i].scale = 1.0;
+    cal[i].raw_torque_limit_nm = 15.0;
+    cal[i].has_torque_limit = true;
+  }
+  Feedback16 f("config/feedback/sharpa-right-16dof.json", wuji_config_dir, true, cal);
+  GloveVec<16> lo{}, hi{};
+  lo.fill(0.0);
+  hi.fill(1.5);
+  f.set_motor_limits(lo, hi);
+  f.reset(stamp - 1'000'000'000ULL);
+
+  HandState<22> h{};
+  GloveFrameT<16> g{};
+  GlovePoseT<16> p{};
+  RetargetJacobian<22, 16> jac{};
+  JointArray<22> target{};
+  GloveVec<16> ref{};
+  std::uint64_t now = stamp;
+  h.connected = true;
+  h.enabled.fill(true);
+  h.online.fill(true);
+  h.has_load = h.has_velocity = true;
+  h.load_unit = HandLoadUnit::newton_metre;
+  h.load_source = torque_source;
+  for (int i = 0; i < 16; ++i) p.motor_jacobian[i * 16 + i] = 1.0;
+  jac[5 * 16 + 4] = 1.0;
+
+  auto step_once = [&]() {
+    h.received_ns = g.oldest_ns = now;
+    g.received_ns.fill(now);
+    auto res = f.step(target, h, g, p, jac, ref, now, now);
+    f.acknowledge_torque(res.model_motor_nm);
+    return res;
+  };
+
+  // 1) Stationary in free air -> strictly 0 Nm, 0 Kd.
+  g.motor_rad[4] = p.motor_rad[4] = 0.50;
+  h.load[5] = 0.04;
+  FeedbackResult<22, 16> r{};
+  for (int k = 0; k < 10; ++k) {
+    now += 20'000'000ULL;
+    r = step_once();
+  }
+  assert(r.model_motor_nm[4] == 0.0);
+  assert(r.model_motor_kd[4] == 0.0);
+
+  // 2) Free-space flexion (dq > 0) -> positive assistive torque bounded by 0.75 Nm, Kd == 0,
+  //    while pure contact torque & contact flags remain strictly 0 (no false 3D orange glow).
+  for (int k = 0; k < 4; ++k) {
+    now += 20'000'000ULL;
+    g.motor_rad[4] += 0.012;  // +0.6 rad/s
+    p.motor_rad[4] = g.motor_rad[4];
+    r = step_once();
+  }
+  assert(r.model_motor_nm[4] > 0.35 && r.model_motor_nm[4] <= 0.75);
+  assert(r.model_contact_nm[4] == 0.0);
+  assert(std::abs(r.model_friction_nm[4] - r.model_motor_nm[4]) < 1e-12);
+  assert(r.model_motor_kd[4] == 0.0);
+  for (bool c : r.contact) assert(!c);
+
+  // 3) Free-space extension (dq < 0) -> negative assistive torque, Kd == 0, contact torque == 0.
+  for (int k = 0; k < 5; ++k) {
+    now += 20'000'000ULL;
+    g.motor_rad[4] -= 0.012;  // -0.6 rad/s
+    p.motor_rad[4] = g.motor_rad[4];
+    r = step_once();
+  }
+  assert(r.model_motor_nm[4] < -0.35 && r.model_motor_nm[4] >= -0.75);
+  assert(r.model_contact_nm[4] == 0.0);
+  assert(std::abs(r.model_friction_nm[4] - r.model_motor_nm[4]) < 1e-12);
+  assert(r.model_motor_kd[4] == 0.0);
+  for (bool c : r.contact) assert(!c);
+
+  // 4) Soft-limit stop at lower_[4] == 0.0 -> extension friction assist clamped to 0.
+  now += 20'000'000ULL;
+  g.motor_rad[4] = p.motor_rad[4] = 0.0;
+  r = step_once();
+  assert(r.model_motor_nm[4] == 0.0);
+  assert(r.model_contact_nm[4] == 0.0);
+  assert(r.model_friction_nm[4] == 0.0);
+
+  // 5) Contact load rises while flexing -> friction assist fades out and opposing resistance + local Kd appear.
+  g.motor_rad[4] = p.motor_rad[4] = 0.50;
+  for (int k = 0; k < 5; ++k) {
+    now += 20'000'000ULL;
+    g.motor_rad[4] += 0.006;
+    p.motor_rad[4] = g.motor_rad[4];
+    target[5] = h.position_rad[5] = g.motor_rad[4];
+    h.load[5] = 0.04 + 0.40;
+    r = step_once();
+  }
+  assert(r.contact[5]);
+  assert(r.model_friction_nm[4] == 0.0);
+  assert(r.model_contact_nm[4] == r.model_motor_nm[4]);
+  assert(r.model_motor_nm[4] < -0.5);
+  assert(r.model_motor_kd[4] > 0.10);
+}
+
+void phantom_baseline_and_fast_free_air_chasing_never_trigger_false_contact() {
+  std::array<EncosMotorCalibration, 16> cal{};
+  for (int i = 0; i < 16; ++i) {
+    cal[i].raw_motor_id = i + 1;
+    cal[i].sign = 1.0;
+    cal[i].scale = 1.0;
+    cal[i].raw_torque_limit_nm = 15.0;
+    cal[i].has_torque_limit = true;
+  }
+  Feedback16 f("config/feedback/sharpa-right-16dof.json", wuji_config_dir, true, cal);
+  GloveVec<16> lo{}, hi{};
+  lo.fill(-2.0);
+  hi.fill(2.0);
+  f.set_motor_limits(lo, hi);
+  f.reset(stamp - 1'000'000'000ULL);
+
+  HandState<22> h{};
+  GloveFrameT<16> g{};
+  GlovePoseT<16> p{};
+  RetargetJacobian<22, 16> jac{};
+  JointArray<22> target{};
+  GloveVec<16> ref{};
+  std::uint64_t now = stamp;
+  h.connected = true;
+  h.enabled.fill(true);
+  h.online.fill(true);
+  h.has_load = h.has_velocity = true;
+  h.load_unit = HandLoadUnit::newton_metre;
+  h.load_source = torque_source;
+  for (int i = 0; i < 16; ++i) p.motor_jacobian[i * 16 + i] = 1.0;
+  jac[2 * 16 + 2] = 1.0;   // right_thumb_MCP_FE -> J3
+  jac[8 * 16 + 5] = 1.0;   // right_index_DIP -> J6
+  jac[16 * 16 + 9] = 1.0;  // right_ring_DIP -> J10
+
+  auto step_once = [&]() {
+    h.received_ns = g.oldest_ns = now;
+    g.received_ns.fill(now);
+    auto res = f.step(target, h, g, p, jac, ref, now, now);
+    f.acknowledge_torque(res.model_motor_nm);
+    return res;
+  };
+
+  // 1) Startup transient load (+0.065 Nm on thumb_MCP_FE, -0.045 Nm on ring_DIP),
+  //    then Sharpa settles to 0.000 Nm -> must NEVER produce phantom opposite-sign load_fraction!
+  h.load[2] = 0.065;
+  h.load[16] = -0.045;
+  for (int k = 0; k < 10; ++k) {
+    now += 20'000'000ULL;
+    step_once();
+  }
+  h.load[2] = 0.0;
+  h.load[16] = 0.0;
+  h.load[8] = -0.038;  // Resting DIP tendon tension observed on live WaveSE
+  FeedbackResult<22, 16> r{};
+  for (int k = 0; k < 6; ++k) {
+    now += 20'000'000ULL;
+    r = step_once();
+  }
+  assert(r.load_fraction[2] == 0.0);
+  assert(r.load_fraction[16] == 0.0);
+  assert(r.load_fraction[8] == 0.0);
+  assert(r.model_contact_nm[2] == 0.0);
+  assert(r.model_contact_nm[9] == 0.0);
+  for (bool c : r.contact) assert(!c);
+
+  // 2) Fast empty-air curl on index DIP (velocity=1.35 rad/s, chasing PID load=0.18 Nm = 95% ref)
+  //    followed by abrupt mid-air stop (velocity=0.0, load=0.02 Nm) -> zero false contact & zero stop flash!
+  h.load[8] = 0.18;
+  h.velocity_rad_s[8] = 1.35;
+  target[8] = 0.49;
+  h.position_rad[8] = 0.40;
+  for (int k = 0; k < 5; ++k) {
+    now += 20'000'000ULL;
+    r = step_once();
+    assert(!r.contact[8]);
+    assert(r.model_contact_nm[5] == 0.0);
+  }
+  h.velocity_rad_s[8] = 0.0;
+  h.load[8] = 0.02;
+  target[8] = h.position_rad[8] = 0.50;
+  now += 20'000'000ULL;
+  r = step_once();
+  assert(!r.contact[8]);
+  assert(r.model_contact_nm[5] == 0.0);
+
+  // 3) Curled mid-air passive DIP tendon tension (0.085 Nm at rest) stays below 0.14 (< 0.18 scene gate),
+  //    while genuine fingertip pinch (0.28 Nm) clearly exceeds 0.50 and sets contact[8].
+  h.velocity_rad_s[8] = 0.0;
+  h.load[8] = 0.085;
+  for (int k = 0; k < 5; ++k) {
+    now += 20'000'000ULL;
+    r = step_once();
+  }
+  assert(std::abs(r.load_fraction[8]) < 0.14);
+  assert(!r.contact[8]);
+
+  h.load[8] = 0.28;
+  for (int k = 0; k < 5; ++k) {
+    now += 20'000'000ULL;
+    r = step_once();
+  }
+  assert(r.load_fraction[8] > 0.50);
+  assert(r.contact[8]);
+
+  // 4) Thumb empty-air gravity/opposition/end-stop loads must stay below 0.16 (< 0.18 3D scene gate):
+  //    mid-range CMC_FE=0.35 Nm, CMC_AA=0.42 Nm, passive twist MCP_AA=0.80 Nm,
+  //    CMC_AA upper saddle stop (+0.34 rad, 0.90 Nm), and CMC_FE opening stop (-0.17 rad, -0.60 Nm).
+  h.load.fill(0.0);
+  h.velocity_rad_s.fill(0.0);
+  target.fill(0.0);
+  h.position_rad.fill(0.0);
+  h.load[0] = 0.35;
+  h.load[1] = 0.42;
+  h.load[3] = 0.80;
+  for (int k = 0; k < 6; ++k) {
+    now += 20'000'000ULL;
+    r = step_once();
+  }
+  assert(std::abs(r.load_fraction[0]) < 0.16);
+  assert(std::abs(r.load_fraction[1]) < 0.16);
+  assert(std::abs(r.load_fraction[3]) < 0.16);
+
+  target[1] = h.position_rad[1] = 0.34;
+  h.load[1] = 0.90;
+  target[0] = h.position_rad[0] = -0.17;
+  h.load[0] = -0.60;
+  for (int k = 0; k < 6; ++k) {
+    now += 20'000'000ULL;
+    r = step_once();
+  }
+  assert(std::abs(r.load_fraction[0]) < 0.02);
+  assert(std::abs(r.load_fraction[1]) < 0.02);
+}
+
+void abduction_16dof_j13_to_j16_amplifies_lateral_force_without_flexion_dilution() {
+  std::array<EncosMotorCalibration, 16> cal{};
+  for (int i = 0; i < 16; ++i) {
+    cal[i].raw_motor_id = i + 1;
+    cal[i].sign = 1.0;
+    cal[i].scale = 1.0;
+    cal[i].raw_torque_limit_nm = 15.0;
+    cal[i].has_torque_limit = true;
+  }
+  Feedback16 f("config/feedback/sharpa-right-16dof.json", wuji_config_dir, true, cal);
+  GloveVec<16> lo{}, hi{};
+  lo.fill(-0.20);
+  hi.fill(0.20);
+  f.set_motor_limits(lo, hi);
+  f.reset(stamp - 1'000'000'000ULL);
+
+  HandState<22> h{};
+  GloveFrameT<16> g{};
+  GlovePoseT<16> p{};
+  RetargetJacobian<22, 16> jac{};
+  JointArray<22> target{};
+  GloveVec<16> ref{};
+  std::uint64_t now = stamp;
+  h.connected = true;
+  h.enabled.fill(true);
+  h.online.fill(true);
+  h.has_load = h.has_velocity = true;
+  h.load_unit = HandLoadUnit::newton_metre;
+  h.load_source = torque_source;
+  for (int i = 0; i < 16; ++i) p.motor_jacobian[i * 16 + i] = 1.0;
+  // Realistic 4-bar abduction ratio (0.45) + flexion cross-talk (0.35) on J13 (row=12)
+  jac[6 * 16 + 12] = 0.45;  // right_index_MCP_AA <-> J13
+  jac[5 * 16 + 12] = 0.35;  // right_index_MCP_FE cross-talk
+
+  auto step_once = [&]() {
+    h.received_ns = g.oldest_ns = now;
+    g.received_ns.fill(now);
+    auto res = f.step(target, h, g, p, jac, ref, now, now);
+    f.acknowledge_torque(res.model_motor_nm);
+    return res;
+  };
+
+  for (int k = 0; k < 10; ++k) {
+    now += 20'000'000ULL;
+    step_once();
+  }
+
+  // 1) Free-air splay noise (0.035 Nm) stays strictly 0 with no false contact.
+  h.load[6] = 0.035;
+  FeedbackResult<22, 16> r{};
+  for (int k = 0; k < 5; ++k) {
+    now += 20'000'000ULL;
+    r = step_once();
+  }
+  assert(r.model_contact_nm[12] == 0.0);
+  assert(!r.contact[6]);
+
+  // 2) Moderate lateral push (~3 N -> 0.25 Nm on index_MCP_AA) produces clear > 3.0 MIT torque on J13.
+  h.load[6] = 0.25;
+  for (int k = 0; k < 6; ++k) {
+    now += 20'000'000ULL;
+    r = step_once();
+  }
+  assert(r.model_contact_nm[12] < -3.0);
+
+  // 3) Firm lateral push (~5.5 N -> 0.48 Nm) ramps cleanly above 6.5 MIT (up to 8.5 MIT cap).
+  h.load[6] = 0.48;
+  for (int k = 0; k < 8; ++k) {
+    now += 20'000'000ULL;
+    r = step_once();
+  }
+  assert(r.model_contact_nm[12] < -6.5);
+}
 } // namespace
 int main(int argc, char **argv) {
   const std::string path =
@@ -431,5 +742,8 @@ int main(int argc, char **argv) {
   absolute_start_waits_for_position_transition(path);
   anti_rebound_16dof_suppresses_rebound_and_free_space_bias();
   thumb_16dof_pinch_sensitivity_and_zero_limit_window();
+  free_space_friction_comp_16dof_assists_motion_and_fades_on_contact();
+  phantom_baseline_and_fast_free_air_chasing_never_trigger_false_contact();
+  abduction_16dof_j13_to_j16_amplifies_lateral_force_without_flexion_dilution();
   std::cout << "Sharpa 22轴Nm反馈数学通过\n";
 }

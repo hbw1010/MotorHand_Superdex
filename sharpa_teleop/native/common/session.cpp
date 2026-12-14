@@ -614,6 +614,8 @@ ControlTick<N, G> ControlSession<N, G>::step_takeover() {
             tick.glove_driver_velocity_received_ns = completed->impedance.command.velocity_received_ns;
         } else if (completed) {
             tick.glove_driver_kd = feedback.model_motor_kd;
+            tick.glove_friction_nm = feedback.model_friction_nm;
+            tick.glove_driver_pd_nm = feedback.model_contact_nm;
         }
         tick.filtered_load = feedback.filtered_load;
         tick.contact_reflection_gain = feedback.reflection_gain;

@@ -90,3 +90,8 @@ retarget:
   pinch_close_gain: 0.25
   allow_free_finger_aa: true
   w_pad_oppose: 6.0
+  joint_bound_margins:
+    right_thumb_CMC_FE: [0.035, 0.035]
+    right_thumb_CMC_AA: [0.035, 0.035]
+    right_thumb_MCP_FE: [0.035, 0.035]
+    right_thumb_MCP_AA: [0.045, 0.045]

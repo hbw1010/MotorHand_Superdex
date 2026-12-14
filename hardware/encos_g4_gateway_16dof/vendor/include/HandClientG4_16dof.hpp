@@ -8,6 +8,8 @@
 #include <atomic>
 #include <cerrno>
 #include <chrono>
+#include <condition_variable>
+#include <cstring>
 #include <map>
 #include <mutex>
 #include <thread>
@@ -53,14 +55,28 @@ public:
             snap_count_ = 0;
         }
         transport_lost_ = false;
+        gateway_mismatch_ = false;
         last_reply_us_ = 0;
         query_only_ = query_only;
         if (hz < 50) target_hz_ = kDefaultHz;
         else if (hz > kMaxHz) target_hz_ = kMaxHz;
         else target_hz_ = hz;
+        {
+            std::lock_guard<std::mutex> lock(init_mutex_);
+            init_done_ = false;
+        }
         running_ = true;
         io_thread_ = std::thread(&HandClientG4_16dof::IoLoop, this);
-        if (wait_for_first_packets) std::this_thread::sleep_for(std::chrono::milliseconds(350));
+        if (wait_for_first_packets) {
+            std::unique_lock<std::mutex> lock(init_mutex_);
+            init_cv_.wait_for(lock, std::chrono::milliseconds(950), [&] { return init_done_; });
+            lock.unlock();
+            if (gateway_mismatch_.load(std::memory_order_acquire)) {
+                Disconnect();
+                return false;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
         return true;
     }
 
@@ -196,32 +212,29 @@ private:
     std::array<TimedHandSnapshot, kSlotCount> snap_buf_{};
     size_t snap_count_ = 0;
     std::array<std::atomic<uint8_t>, kAxisCount> bus_for_id_{};
+    std::mutex init_mutex_;
+    std::condition_variable init_cv_;
+    bool init_done_ = false;
+    std::atomic<bool> gateway_mismatch_{false};
 
-    void ResetDefaultBuses() {
-        // 实测 16-DOF GW02 物理总线拓扑（CAN 1–3）：
-        // CAN3: 1..4 (拇指); CAN2: 5..8, 13..14 (食指/中指屈伸+侧摆); CAN1: 9..12, 15..16 (无名指/小指屈伸+侧摆)
-        for (uint16_t id = 1; id <= 12; ++id) {
-            bus_for_id_[id - 1].store(static_cast<uint8_t>(3 - (id - 1) / 4), std::memory_order_relaxed);
-        }
-        bus_for_id_[12].store(2, std::memory_order_relaxed);
-        bus_for_id_[13].store(2, std::memory_order_relaxed);
-        bus_for_id_[14].store(1, std::memory_order_relaxed);
-        bus_for_id_[15].store(1, std::memory_order_relaxed);
+    static constexpr uint8_t DefaultBusForId(uint16_t id) {
+        // PROTOCOL_16DOF_SPEC §1.3.1 默认 4-4-8 硬件拓扑：
+        // CAN-1: 1..4 (拇指), 13..16 (四指侧摆); CAN-2: 9..12 (无名指/小指屈伸); CAN-3: 5..8 (食指/中指屈伸)
+        return (id <= 4 || id >= 13) ? 1 : (id <= 8 ? 3 : 2);
     }
 
-    void SendStopPeriodicOnce(uint16_t& sequence) {
-        std::array<GatewayWireFrame, 2> ctrl{};
-        ctrl[0] = gateway::Frame(8);
-        ctrl[0].auxiliary = 0;
-        ctrl[0].sequence = ++sequence;
-        gateway::Seal(ctrl[0]);
-        ctrl[1] = gateway::Frame(8);
-        ctrl[1].auxiliary = 2;
-        ctrl[1].sequence = ++sequence;
-        gateway::Seal(ctrl[1]);
-        bool term_err = false;
-        serial_.WriteAll(ctrl.data(), ctrl.size() * sizeof(GatewayWireFrame), 1'500'000, 3'500'000, term_err);
-        if (term_err) transport_lost_ = true;
+    void ResetDefaultBuses() {
+        for (uint16_t id = 1; id <= kAxisCount; ++id) {
+            bus_for_id_[id - 1].store(DefaultBusForId(id), std::memory_order_relaxed);
+        }
+    }
+
+    void SignalInitDone() {
+        {
+            std::lock_guard<std::mutex> lock(init_mutex_);
+            init_done_ = true;
+        }
+        init_cv_.notify_all();
     }
 
     void SendReleaseBatchAll() {
@@ -272,10 +285,6 @@ private:
 
         const auto cycle = std::chrono::microseconds(1000000 / target_hz_);
         uint16_t sequence = 0;
-        uint32_t tick_count = 0;
-
-        SendStopPeriodicOnce(sequence);
-        if (transport_lost_.load()) return;
 
         auto publish_snapshots = [&]() {
             const auto snapshot_us = gateway::NowUs();
@@ -289,40 +298,216 @@ private:
             snap_count_ = count;
         };
 
+        auto accept_motor_frame = [&](const GatewayWireFrame& f, uint64_t now) -> bool {
+            if (f.kind != 0x90 || f.bus < 1 || f.bus > kMaxBus || f.can_id < 1 || f.can_id > kAxisCount) return false;
+            const size_t slot = SlotIndex(f.bus, f.can_id);
+            if (!active[slot]) {
+                for (uint8_t ob = 1; ob <= kMaxBus; ++ob) {
+                    if (ob == f.bus) continue;
+                    const size_t oslot = SlotIndex(ob, f.can_id);
+                    if (!active[oslot]) continue;
+                    const bool old_online = (routes[oslot].feedback.valid & gateway::Position) &&
+                        now >= routes[oslot].feedback.position_time &&
+                        now - routes[oslot].feedback.position_time <= 300'000;
+                    if (!old_online) {
+                        {
+                            std::lock_guard<std::mutex> lock(cmd_mutex_);
+                            if (cmd_present_[oslot] && !cmd_present_[slot]) {
+                                commands_[slot] = commands_[oslot];
+                                cmd_present_[slot] = true;
+                            }
+                            cmd_present_[oslot] = false;
+                        }
+                        active[oslot] = false;
+                        routes[oslot] = gateway::RouteState(ob, f.can_id);
+                    }
+                }
+                routes[slot] = gateway::RouteState(f.bus, f.can_id);
+                active[slot] = true;
+                bus_for_id_[f.can_id - 1].store(f.bus, std::memory_order_relaxed);
+            }
+            if (routes[slot].Accept(f, now)) {
+                last_reply_us_.store(now, std::memory_order_relaxed);
+                return true;
+            }
+            return false;
+        };
+
+        auto quiet_drain_ms = [&](int ms) -> bool {
+            const auto end_tp = std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
+            while (running_) {
+                const auto now_tp = std::chrono::steady_clock::now();
+                if (now_tp >= end_tp) break;
+                const auto rem_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(end_tp - now_tp).count();
+                bool hangup = false;
+                const bool readable = serial_.WaitReadableNs(std::min<int64_t>(rem_ns, 2'000'000), hangup);
+                if (readable) {
+                    while (running_) {
+                        const int n = serial_.Read(rx, sizeof(rx));
+                        if (n > 0) {
+                            parser.Feed(rx, static_cast<size_t>(n), [&](const GatewayWireFrame& f) {
+                                (void)accept_motor_frame(f, gateway::NowUs());
+                            });
+                            continue;
+                        }
+                        if (n < 0 && errno == EINTR) continue;
+                        if ((n < 0 && PosixSerial::IsTerminalErrno(errno)) || serial_.HasHangup()) {
+                            transport_lost_ = true;
+                            return false;
+                        }
+                        break;
+                    }
+                } else if (hangup) {
+                    transport_lost_ = true;
+                    return false;
+                }
+            }
+            return !transport_lost_.load();
+        };
+
+        auto send_and_wait_rpc = [&](GatewayWireFrame req, uint8_t expected_kind, int64_t timeout_ns,
+                                     GatewayWireFrame& reply_out) -> bool {
+            req.sequence = ++sequence;
+            gateway::Seal(req);
+            bool term_err = false;
+            const int w = serial_.WriteAll(&req, sizeof(req), 2'000'000, 5'000'000, term_err);
+            if (term_err || w < static_cast<int>(sizeof(req))) {
+                if (term_err) transport_lost_ = true;
+                return false;
+            }
+            bool matched = false;
+            const auto end_tp = std::chrono::steady_clock::now() + std::chrono::nanoseconds(timeout_ns);
+            while (running_ && !matched) {
+                const auto now_tp = std::chrono::steady_clock::now();
+                if (now_tp >= end_tp) break;
+                const auto rem_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(end_tp - now_tp).count();
+                bool hangup = false;
+                const bool readable = serial_.WaitReadableNs(std::min<int64_t>(rem_ns, 2'000'000), hangup);
+                if (readable) {
+                    while (running_) {
+                        const int n = serial_.Read(rx, sizeof(rx));
+                        if (n > 0) {
+                            parser.Feed(rx, static_cast<size_t>(n), [&](const GatewayWireFrame& f) {
+                                if (f.kind == expected_kind && f.sequence == req.sequence) {
+                                    reply_out = f;
+                                    matched = true;
+                                } else {
+                                    (void)accept_motor_frame(f, gateway::NowUs());
+                                }
+                            });
+                            continue;
+                        }
+                        if (n < 0 && errno == EINTR) continue;
+                        if ((n < 0 && PosixSerial::IsTerminalErrno(errno)) || serial_.HasHangup()) {
+                            transport_lost_ = true;
+                            return false;
+                        }
+                        break;
+                    }
+                } else if (hangup) {
+                    transport_lost_ = true;
+                    return false;
+                }
+            }
+            return matched;
+        };
+
+        // Phase A (PROTOCOL_16DOF_SPEC §1.2): PING + POLL_CONTROL(0) + POLL_CONTROL(2) 含 flags==3 12ms 静默重试
+        {
+            GatewayWireFrame ping_reply{};
+            if (send_and_wait_rpc(gateway::Frame(1), 0x81, 25'000'000, ping_reply)) {
+                if (std::memcmp(ping_reply.data, "LQS-GW02", 8) != 0) {
+                    gateway_mismatch_.store(true, std::memory_order_release);
+                    transport_lost_ = true;
+                    SignalInitDone();
+                    return;
+                }
+            }
+            if (transport_lost_.load() || !running_) {
+                SignalInitDone();
+                return;
+            }
+            for (const uint32_t aux_val : {0u, 2u}) {
+                for (int attempt = 0; attempt < 3 && running_ && !transport_lost_.load(); ++attempt) {
+                    GatewayWireFrame req = gateway::Frame(8);
+                    req.auxiliary = aux_val;
+                    GatewayWireFrame rep{};
+                    const bool got = send_and_wait_rpc(req, 0x88, 25'000'000, rep);
+                    if (!got || rep.flags == 0) break;
+                    if (rep.flags == 3) {
+                        if (!quiet_drain_ms(12)) break;
+                    }
+                }
+            }
+            if (transport_lost_.load() || !running_) {
+                SignalInitDone();
+                return;
+            }
+        }
+
+        // Phase B (PROTOCOL_16DOF_SPEC §1.3.2): 启动逐轴单包扫描 bus=1..3, id=1..16 (2x8ms)
+        {
+            std::array<uint8_t, kAxisCount> discovered{};
+            for (uint8_t bus = 1; bus <= kMaxBus && running_ && !transport_lost_.load(); ++bus) {
+                for (uint16_t id = 1; id <= kAxisCount && running_ && !transport_lost_.load(); ++id) {
+                    if (discovered[id - 1] != 0) continue;
+                    for (int attempt = 0; attempt < 2 && running_ && !discovered[id - 1] && !transport_lost_.load(); ++attempt) {
+                        auto q = gateway::Query(bus, id);
+                        q.sequence = ++sequence;
+                        gateway::Seal(q);
+                        bool term_err = false;
+                        const int w = serial_.WriteAll(&q, sizeof(q), 2'000'000, 4'000'000, term_err);
+                        if (term_err) {
+                            transport_lost_ = true;
+                            break;
+                        }
+                        if (w < static_cast<int>(sizeof(q))) continue;
+                        const auto end_tp = std::chrono::steady_clock::now() + std::chrono::microseconds(8000);
+                        while (running_ && !discovered[id - 1]) {
+                            const auto now_tp = std::chrono::steady_clock::now();
+                            if (now_tp >= end_tp) break;
+                            const auto rem_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(end_tp - now_tp).count();
+                            bool hangup = false;
+                            const bool readable = serial_.WaitReadableNs(std::min<int64_t>(rem_ns, 1'000'000), hangup);
+                            if (readable) {
+                                while (running_) {
+                                    const int n = serial_.Read(rx, sizeof(rx));
+                                    if (n > 0) {
+                                        parser.Feed(rx, static_cast<size_t>(n), [&](const GatewayWireFrame& f) {
+                                            if (accept_motor_frame(f, gateway::NowUs())) {
+                                                discovered[f.can_id - 1] = f.bus;
+                                            }
+                                        });
+                                        continue;
+                                    }
+                                    if (n < 0 && errno == EINTR) continue;
+                                    if ((n < 0 && PosixSerial::IsTerminalErrno(errno)) || serial_.HasHangup()) {
+                                        transport_lost_ = true;
+                                        break;
+                                    }
+                                    break;
+                                }
+                            } else if (hangup) {
+                                transport_lost_ = true;
+                                break;
+                            }
+                            if (transport_lost_.load()) break;
+                        }
+                    }
+                }
+            }
+            publish_snapshots();
+            SignalInitDone();
+            if (transport_lost_.load() || !running_) return;
+        }
+
         auto drain_rx = [&](bool& published) -> bool {
             bool got_frame = false;
             while (running_) {
                 const int n = serial_.Read(rx, sizeof(rx));
                 if (n > 0) {
                     parser.Feed(rx, static_cast<size_t>(n), [&](const GatewayWireFrame& f) {
-                        if (f.kind != 0x90 || f.bus < 1 || f.bus > kMaxBus || f.can_id < 1 || f.can_id > kAxisCount) return;
-                        const size_t slot = SlotIndex(f.bus, f.can_id);
-                        const auto now = gateway::NowUs();
-                        if (!active[slot]) {
-                            for (uint8_t ob = 1; ob <= kMaxBus; ++ob) {
-                                if (ob == f.bus) continue;
-                                const size_t oslot = SlotIndex(ob, f.can_id);
-                                if (!active[oslot]) continue;
-                                const bool old_online = (routes[oslot].feedback.valid & gateway::Position) &&
-                                    now >= routes[oslot].feedback.position_time &&
-                                    now - routes[oslot].feedback.position_time <= 300'000;
-                                if (!old_online) {
-                                    {
-                                        std::lock_guard<std::mutex> lock(cmd_mutex_);
-                                        cmd_present_[oslot] = false;
-                                    }
-                                    active[oslot] = false;
-                                    routes[oslot] = gateway::RouteState(ob, f.can_id);
-                                }
-                            }
-                            routes[slot] = gateway::RouteState(f.bus, f.can_id);
-                            active[slot] = true;
-                            bus_for_id_[f.can_id - 1].store(f.bus, std::memory_order_relaxed);
-                        }
-                        if (routes[slot].Accept(f, now)) {
-                            last_reply_us_.store(now, std::memory_order_relaxed);
-                            got_frame = true;
-                        }
+                        if (accept_motor_frame(f, gateway::NowUs())) got_frame = true;
                     });
                     continue;
                 }
@@ -339,6 +524,9 @@ private:
             }
             return true;
         };
+
+        uint32_t probe_round = 0;
+        size_t probe_idx = 0;
 
         while (running_) {
             const auto t0 = std::chrono::steady_clock::now();
@@ -359,41 +547,103 @@ private:
                 }
             }
             if (tail_len == 0) {
-                std::array<GatewayWireFrame, kAxisCount> tx_batch;
-                size_t tx_count = 0;
+                std::array<std::array<GatewayWireFrame, kAxisCount>, kMaxBus> bus_buckets{};
+                std::array<size_t, kMaxBus> bus_counts{};
+                std::array<uint16_t, kAxisCount> offline_ids{};
+                std::array<bool, kAxisCount> offline_seen{};
+                size_t offline_count = 0;
+                size_t total_queued = 0;
                 const auto now_us = gateway::NowUs();
-                const uint8_t probe_step = static_cast<uint8_t>((tick_count / 2) % kMaxBus);
-                ++tick_count;
                 {
                     std::lock_guard<std::mutex> lock(cmd_mutex_);
-                    for (size_t s = 0; s < kSlotCount && tx_count < tx_batch.size(); ++s) {
+                    for (size_t s = 0; s < kSlotCount; ++s) {
                         if (!active[s]) continue;
                         const auto& route = routes[s];
-                        MotorCommand c;
-                        if (!query_only_ && cmd_present_[s]) c = commands_[s];
-                        uint8_t tx_bus = route.bus;
-                        const bool online = (route.feedback.valid & gateway::Position) &&
+                        const bool online = (route.samples > 0) &&
+                            (route.feedback.valid & gateway::Position) &&
                             now_us >= route.feedback.position_time &&
                             now_us - route.feedback.position_time <= 300'000;
-                        if (!c.enabled && !online && probe_step > 0) {
-                            tx_bus = static_cast<uint8_t>(((route.bus - 1 + probe_step) % kMaxBus) + 1);
+                        if (online) {
+                            MotorCommand c;
+                            if (!query_only_ && cmd_present_[s]) c = commands_[s];
+                            const uint8_t b_idx = static_cast<uint8_t>(route.bus - 1);
+                            if (b_idx < kMaxBus && bus_counts[b_idx] < kAxisCount && total_queued < kAxisCount) {
+                                bus_buckets[b_idx][bus_counts[b_idx]++] = gateway::CommandFrame(route.bus, route.id, c);
+                                ++total_queued;
+                            }
+                        } else if (route.id >= 1 && route.id <= kAxisCount && !offline_seen[route.id - 1]) {
+                            offline_seen[route.id - 1] = true;
+                            offline_ids[offline_count++] = route.id;
                         }
-                        auto f = gateway::CommandFrame(tx_bus, route.id, c);
-                        f.sequence = ++sequence;
-                        gateway::Seal(f);
-                        tx_batch[tx_count++] = f;
                     }
                 }
-                const size_t total = tx_count * sizeof(GatewayWireFrame);
-                const int w = serial_.WriteAll(tx_batch.data(), total, 1'500'000, 4'500'000, term_err);
-                if (term_err) { transport_lost_ = true; break; }
-                if (w > 0 && static_cast<size_t>(w) < total) {
-                    const size_t sent = static_cast<size_t>(w);
-                    const size_t mod = sent % sizeof(GatewayWireFrame);
-                    if (mod != 0) {
-                        tail_len = sizeof(GatewayWireFrame) - mod;
-                        std::memcpy(pending_tail.data(),
-                                    reinterpret_cast<const uint8_t*>(tx_batch.data()) + sent, tail_len);
+                // Phase C (SPEC §1.3.3 & §3.2.1): 离线轴每拍每总线最多探测 1 帧 (仅发 E0 01 Query，严禁发控制帧)
+                if (offline_count > 0) {
+                    if (probe_idx >= offline_count) {
+                        probe_idx = 0;
+                        ++probe_round;
+                    }
+                    const size_t probe_limit = std::min<size_t>(offline_count, kMaxBus);
+                    for (size_t k = 0; k < probe_limit && total_queued < kAxisCount; ++k) {
+                        const uint16_t id = offline_ids[probe_idx];
+                        const uint8_t probe_bus = static_cast<uint8_t>(((probe_round + probe_idx) % kMaxBus) + 1);
+                        const uint8_t b_idx = static_cast<uint8_t>(probe_bus - 1);
+                        if (bus_counts[b_idx] < kAxisCount) {
+                            bus_buckets[b_idx][bus_counts[b_idx]++] = gateway::Query(probe_bus, id);
+                            ++total_queued;
+                        }
+                        ++probe_idx;
+                        if (probe_idx >= offline_count) {
+                            probe_idx = 0;
+                            ++probe_round;
+                            break;
+                        }
+                    }
+                }
+                // 按剩余帧数最多且不连续重复总线交错排布 tx_batch，4-4-8 下自动呈 1,2,1,3,... 避免挤爆 FDCAN1 3 槽队列
+                std::array<GatewayWireFrame, kAxisCount> tx_batch{};
+                std::array<size_t, kMaxBus> bus_read{};
+                size_t tx_count = 0;
+                uint8_t last_bus = 0;
+                while (tx_count < total_queued && tx_count < tx_batch.size()) {
+                    int best_b = -1;
+                    size_t best_rem = 0;
+                    for (uint8_t b = 0; b < kMaxBus; ++b) {
+                        const size_t rem = bus_counts[b] - bus_read[b];
+                        if (rem == 0 || static_cast<uint8_t>(b + 1) == last_bus) continue;
+                        if (rem > best_rem) {
+                            best_rem = rem;
+                            best_b = static_cast<int>(b);
+                        }
+                    }
+                    if (best_b < 0) {
+                        for (uint8_t b = 0; b < kMaxBus; ++b) {
+                            const size_t rem = bus_counts[b] - bus_read[b];
+                            if (rem > best_rem) {
+                                best_rem = rem;
+                                best_b = static_cast<int>(b);
+                            }
+                        }
+                    }
+                    if (best_b < 0) break;
+                    auto f = bus_buckets[best_b][bus_read[best_b]++];
+                    f.sequence = ++sequence;
+                    gateway::Seal(f);
+                    tx_batch[tx_count++] = f;
+                    last_bus = static_cast<uint8_t>(best_b + 1);
+                }
+                if (tx_count > 0) {
+                    const size_t total = tx_count * sizeof(GatewayWireFrame);
+                    const int w = serial_.WriteAll(tx_batch.data(), total, 1'500'000, 4'500'000, term_err);
+                    if (term_err) { transport_lost_ = true; break; }
+                    if (w > 0 && static_cast<size_t>(w) < total) {
+                        const size_t sent = static_cast<size_t>(w);
+                        const size_t mod = sent % sizeof(GatewayWireFrame);
+                        if (mod != 0) {
+                            tail_len = sizeof(GatewayWireFrame) - mod;
+                            std::memcpy(pending_tail.data(),
+                                        reinterpret_cast<const uint8_t*>(tx_batch.data()) + sent, tail_len);
+                        }
                     }
                 }
             }

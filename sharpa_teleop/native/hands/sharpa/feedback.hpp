@@ -32,6 +32,17 @@ struct LinearAntiReboundConfig {
     double output_filter_hz = 30.0;
     double local_kd_max = 0.36;
     double local_kd_full_nm = 0.90;
+    double contact_display_fraction = 0.12;
+};
+
+struct LinearFrictionCompConfig {
+    bool enabled = false;
+    double viscous_nm_s_per_rad = 0.06;
+    double velocity_scale_rad_s = 0.08;
+    double velocity_deadband_rad_s = 0.03;
+    double gain = 0.90;
+    double contact_fade_load_fraction = 0.06;
+    double soft_limit_taper_rad = 0.08;
 };
 
 template <std::size_t G = 12>
@@ -63,9 +74,11 @@ private:
     std::array<int, 22> direction_{}, candidate_direction_{};
     std::array<std::uint64_t, 22> candidate_ns_{}, release_ns_{};
     VecG cap_{}, ack_cap_{}, slew_{}, motor_gain_{}, lower_{}, upper_{}, history_{}, pending_output_{};
+    VecG friction_coulomb_model_{}, friction_max_model_{}, contact_history_{}, pending_contact_{};
     VecG glove_vel_{}, glove_prev_pos_{};
     std::array<std::uint64_t, G> glove_stamp_{};
     LinearAntiReboundConfig anti_rebound_{};
+    LinearFrictionCompConfig friction_comp_{};
     double hardness_{1.0};
     double gain_{}, reflection_{}, ramp_{}, dwell_{}, release_dwell_{},
         filter_hz_{}, feedback_age_{}, jac_age_{}, jac_pose_delta_{},

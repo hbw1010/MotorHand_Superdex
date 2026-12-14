@@ -5,6 +5,8 @@ template <std::size_t N, std::size_t G = 12> struct FeedbackResult {
     JointArray<N> virtual_hand_nm{}; // Software impedance, not measured actuator torque.
     JointArray<N> load_fraction{}; // Device-normalized proxy, not contact force.
     GloveVec<G> model_motor_nm{};  // Nominal model-axis torque.
+    GloveVec<G> model_contact_nm{};   // Pure contact reaction model torque (excludes free-space friction assist).
+    GloveVec<G> model_friction_nm{};  // Free-space friction compensation model torque.
     GloveVec<G> model_motor_kd{};  // Local driver MIT micro-damping on loaded axes (Kp=0).
     std::array<bool, N> contact{};
     // contact含释放迟滞；只有此逐轴mask允许施加阻抗。回开/释放立即撤销。

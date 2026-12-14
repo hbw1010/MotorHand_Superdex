@@ -9,6 +9,7 @@
 #include <fcntl.h>
 #include <poll.h>
 #include <string>
+#include <sys/ioctl.h>
 #include <termios.h>
 #include <unistd.h>
 
@@ -35,13 +36,15 @@ public:
         cfsetospeed(&tty, speed);
         cfsetispeed(&tty, speed);
         tty.c_cflag = (tty.c_cflag & ~CSIZE) | CS8 | CLOCAL | CREAD;
-        tty.c_cflag &= ~(PARENB | CSTOPB | CRTSCTS);
+        tty.c_cflag &= ~(PARENB | CSTOPB | CRTSCTS | HUPCL);
         tty.c_lflag &= ~(ICANON | ECHO | ECHOE | ISIG);
         tty.c_iflag &= ~(IXON | IXOFF | IXANY | IGNBRK | BRKINT | PARMRK | ISTRIP | INLCR | IGNCR | ICRNL);
         tty.c_oflag &= ~OPOST;
         tty.c_cc[VMIN] = 0;
         tty.c_cc[VTIME] = 0;
         if (tcsetattr(fd_, TCSANOW, &tty) != 0) { Close(); return false; }
+        int modem_bits = TIOCM_DTR | TIOCM_RTS;
+        (void)ioctl(fd_, TIOCMBIC, &modem_bits);
         tcflush(fd_, TCIOFLUSH);
         return true;
     }

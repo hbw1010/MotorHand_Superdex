@@ -89,7 +89,8 @@ struct FeedbackWindowT {
             const auto& axis = calibration[i];
             const auto raw = axis.raw_motor_id - 1;
             if (tick.force_commanded) {
-                peak_nm[raw] = std::max(peak_nm[raw], std::abs(tick.glove_target[i] * axis.sign * axis.scale));
+                const double contact_nm = tick.linear_force ? tick.glove_driver_pd_nm[i] : tick.glove_target[i];
+                peak_nm[raw] = std::max(peak_nm[raw], std::abs(contact_nm * axis.sign * axis.scale));
                 if (tick.glove_driver_kp[i] > 0) ++impedance_ticks[raw];
             }
             const auto received = tick.glove.current_received_ns[i];
@@ -387,7 +388,38 @@ int run_for_glove(const sh::EntryOptions& a) {
             j["glove_tree_order"] = is_16dof ? "hand16_closure_independent_dependent" : "ve33_closure_independent_dependent";
             j["glove_tree_rad"] = tick.glove_pose.tree_rad;
             j["glove_received_ns"] = tick.glove.oldest_ns;
-            j["glove_nominal_nm"] = tick.takeover && tick.force_commanded ? Json(tick.glove_target) : Json(nullptr);
+            if (tick.takeover && tick.force_commanded) {
+                if (o.linear_force_feedback) {
+                    j["glove_applied_nm"] = tick.glove_driver_pd_nm;
+                    auto sharpa_finger = [](int col) {
+                        return col < 5 ? 0 : (col < 9 ? 1 : (col < 13 ? 2 : (col < 17 ? 3 : 4)));
+                    };
+                    auto glove_finger = [](std::size_t row) {
+                        if (row < 4) return 0;
+                        if (row < 12) return static_cast<int>((row - 4) / 2 + 1);
+                        return static_cast<int>(row - 11);
+                    };
+                    std::array<double, 5> finger_peak{};
+                    for (int col = 0; col < 22; ++col) {
+                        const int f = sharpa_finger(col);
+                        finger_peak[f] = std::max(finger_peak[f], std::abs(tick.load_fraction[col]));
+                    }
+                    GloveVec<G> scene_nom{};
+                    for (std::size_t row = 0; row < G; ++row) {
+                        const double scale = is_16dof ? ((row < 4 || row >= 12) ? (2.5 / 15.0) : (2.5 / 10.0)) : 1.0;
+                        scene_nom[row] = (finger_peak[glove_finger(row)] >= 0.18)
+                            ? (tick.glove_driver_pd_nm[row] * scale)
+                            : 0.0;
+                    }
+                    j["glove_nominal_nm"] = scene_nom;
+                } else {
+                    j["glove_nominal_nm"] = tick.glove_target;
+                }
+                j["glove_friction_nm"] = tick.glove_friction_nm;
+            } else {
+                j["glove_nominal_nm"] = nullptr;
+                j["glove_friction_nm"] = nullptr;
+            }
             j["glove_driver_target_rad"] = tick.takeover && tick.force_commanded && o.driver_impedance_feedback ? Json(tick.glove_driver_target_rad) : Json(nullptr);
             j["glove_driver_kp"] = tick.takeover && tick.force_commanded && o.driver_impedance_feedback ? Json(tick.glove_driver_kp) : Json(nullptr);
             j["glove_driver_kd"] = tick.takeover && tick.force_commanded && (o.driver_impedance_feedback || o.linear_force_feedback) ? Json(tick.glove_driver_kd) : Json(nullptr);
@@ -398,7 +430,7 @@ int run_for_glove(const sh::EntryOptions& a) {
             j["hand_submit_ns"] = tick.hand_submit_ns; j["glove_submit_ns"] = tick.glove_submit_ns;
             j["jacobian_source_ns"] = tick.jacobian_source_ns;
             j["force_commanded"] = tick.force_commanded; j["force_geometry_valid"] = tick.force_geometry_valid;
-            j["contact"] = tick.contact; j["scene_path"] = scene_path.string(); j["simulated"] = a.simulation;
+            j["contact"] = o.linear_force_feedback ? decltype(tick.contact){} : tick.contact; j["scene_path"] = scene_path.string(); j["simulated"] = a.simulation;
             j["mode"] = replay ? (takeover ? "takeover" : "replay") : a.command; j["can_takeover"] = replay;
             j["demo_axes_active"] = manual_demo_axes_active;
             if (simulation) {

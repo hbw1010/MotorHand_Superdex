@@ -526,7 +526,7 @@ struct EncosDriverT<G>::Impl {
     }
     std::uint8_t gateway_bus(int id) const {
         return gateway ? gateway->BusForId(static_cast<uint16_t>(id))
-                       : static_cast<std::uint8_t>(id >= 15 ? 1 : id >= 13 ? 2 : id >= 9 ? 1 : id >= 5 ? 2 : 3);
+                       : static_cast<std::uint8_t>((id <= 4 || id >= 13) ? 1 : (id <= 8 ? 3 : 2));
     }
     void run_gateway() {
         try {
