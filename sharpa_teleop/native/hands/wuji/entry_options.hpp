@@ -76,8 +76,8 @@ inline EntryOptions parse_options(const std::vector<std::string>& args) {
         !std::isfinite(o.duration_s) || o.duration_s < 0 || !std::isfinite(o.hardness) || o.hardness < 0 || o.hardness > 1)
         throw std::invalid_argument("Wuji频率、端口、时长或硬度非法");
     if (o.fake_glove && !o.simulation) throw std::invalid_argument("假手套仅用于仿真");
-    if (o.feedback_mode != "driver-impedance" && o.feedback_mode != "torque")
-        throw std::invalid_argument("反馈模式必须是driver-impedance或torque");
+    if (o.feedback_mode != "driver-impedance" && o.feedback_mode != "torque" && o.feedback_mode != "linear")
+        throw std::invalid_argument("反馈模式必须是driver-impedance、torque或linear");
     if ((o.command == "replay" || o.command == "takeover") && o.trajectory.empty())
         throw std::invalid_argument("回放/接管必须提供20轴轨迹");
     return o;

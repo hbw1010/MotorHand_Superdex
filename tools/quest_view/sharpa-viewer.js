@@ -18,8 +18,8 @@ const statusEl = document.querySelector("#sharpa-3d-status");
 const resetBtn = document.querySelector("#sharpa-reset-cam");
 const padToggleBtn = document.querySelector("#wuji-pad-toggle");
 
-function robotDisplayName() {
-  return "WujiHand2 (20-DOF)";
+function robotDisplayName(robot) {
+  return robot === "sharpa" ? "Sharpa WaveSE (22-DOF)" : "WujiHand2 (20-DOF)";
 }
 
 function gloveDisplayName(gloveModel) {
@@ -120,8 +120,9 @@ if (container) {
   }
 
   function syncWujiPadUI() {
+    const isWuji = currentRobot === "wuji";
     if (padToggleBtn) {
-      padToggleBtn.hidden = false;
+      padToggleBtn.hidden = !isWuji;
       padToggleBtn.setAttribute("aria-pressed", showWujiPads ? "true" : "false");
       padToggleBtn.textContent = t(showWujiPads ? "sharpa.pads_on" : "sharpa.pads_off");
     }
@@ -320,7 +321,7 @@ if (container) {
       }
     });
     for (const [key, node] of bodyNodes.entries()) {
-      if (key.startsWith("wuji_")) {
+      if (key.startsWith("sharpa_") || key.startsWith("wuji_")) {
         rightStage.worldGroup.add(node);
       } else {
         leftStage.worldGroup.add(node);

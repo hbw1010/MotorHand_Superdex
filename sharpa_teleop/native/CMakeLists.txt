@@ -20,7 +20,69 @@ execute_process(COMMAND "${Python_EXECUTABLE}" -c "import pathlib,mujoco; print(
                 OUTPUT_VARIABLE MUJOCO_ROOT OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
 find_library(MUJOCO_LIBRARY NAMES mujoco libmujoco.so.4.0.0 PATHS "${MUJOCO_ROOT}" NO_DEFAULT_PATH REQUIRED)
 
-# 构建 WujiHand2 (20-DOF) 原生控制程序与回归单测（共用 common/ 控制核与 12/16-DOF 手套驱动）
+# 构建 Sharpa WaveSE (22-DOF) 原生控制程序与回归单测（共用 common/ 控制核与 12/16-DOF 手套驱动）
+option(MOTORHAND_SHARPA_HARDWARE "启用Sharpa官方SDK；关闭后仍可构建纯仿真" ON)
+set(SHARPA_SDK_ROOT "${TELEOP_ROOT}/.cache/hardware-sdk/sharpa/5.0.11" CACHE PATH "Sharpa SDK 5.0.11")
+
+add_library(sharpa_control_core STATIC
+  "${CONTROL_ROOT}/hands/sharpa/adaptive_retarget.cpp"
+  "${CONTROL_ROOT}/common/driver_impedance.cpp"
+  "${CONTROL_ROOT}/common/force_jacobian.cpp"
+  "${CONTROL_ROOT}/common/glove_output.cpp"
+  "${CONTROL_ROOT}/common/inverse_retarget.cpp"
+  "${CONTROL_ROOT}/common/inverse_worker.cpp"
+  "${CONTROL_ROOT}/common/jacobian_worker.cpp"
+  "${CONTROL_ROOT}/common/session.cpp"
+  "${CONTROL_ROOT}/ve33_model.cpp"
+  "${CONTROL_ROOT}/playback_control.cpp"
+  "${CONTROL_ROOT}/encos_driver.cpp"
+  "${CONTROL_ROOT}/simulation/fake_glove.cpp"
+  "${CONTROL_ROOT}/simulation/sharpa_device.cpp"
+  "${CONTROL_ROOT}/hands/sharpa/model.cpp"
+  "${CONTROL_ROOT}/hands/sharpa/device.cpp"
+  "${CONTROL_ROOT}/hands/sharpa/identity.cpp"
+  "${CONTROL_ROOT}/hands/sharpa/transport.cpp"
+  "${CONTROL_ROOT}/hands/sharpa/feedback.cpp")
+
+target_include_directories(sharpa_control_core PUBLIC
+  "${CONTROL_ROOT}"
+  "${CONTROL_ROOT}/hands/sharpa"
+  "${MUJOCO_ROOT}/include"
+  "${SUPERDEX_ROOT}/hardware/encos_g4_gateway_12dof/vendor/include"
+  "${SUPERDEX_ROOT}/hardware/encos_g4_gateway_16dof/vendor/include")
+
+target_link_libraries(sharpa_control_core PUBLIC
+  Eigen3::Eigen
+  NLopt::nlopt
+  pinocchio::pinocchio_default
+  pinocchio::pinocchio_parsers
+  tinyxml2::tinyxml2
+  yaml-cpp::yaml-cpp
+  nlohmann_json::nlohmann_json
+  Threads::Threads
+  "${MUJOCO_LIBRARY}")
+
+if(MOTORHAND_SHARPA_HARDWARE)
+  if(NOT EXISTS "${SHARPA_SDK_ROOT}/include/SharpaWaveSDK.h" OR NOT EXISTS "${SHARPA_SDK_ROOT}/lib/libsharpa-wave-sdk.so")
+    message(FATAL_ERROR "缺少Sharpa SDK 5.0.11；执行sharpa_teleop/tools/install_sharpa_sdk.py，或用-DMOTORHAND_SHARPA_HARDWARE=OFF构建纯仿真")
+  endif()
+  target_compile_definitions(sharpa_control_core PRIVATE MOTORHAND_WITH_SHARPA_SDK=1)
+  target_include_directories(sharpa_control_core PRIVATE "${SHARPA_SDK_ROOT}/include")
+  target_link_libraries(sharpa_control_core PUBLIC "${SHARPA_SDK_ROOT}/lib/libsharpa-wave-sdk.so")
+endif()
+
+set(SHARPA_RPATH "${MUJOCO_ROOT};${SHARPA_SDK_ROOT}/lib;${TELEOP_ROOT}/.pixi/envs/default/lib")
+add_executable(motorhand_sharpa "${CONTROL_ROOT}/hands/sharpa/main.cpp")
+target_compile_definitions(motorhand_sharpa PRIVATE MOTORHAND_PROJECT_ROOT="${TELEOP_ROOT}")
+target_link_libraries(motorhand_sharpa PRIVATE sharpa_control_core)
+set_target_properties(motorhand_sharpa PROPERTIES BUILD_RPATH "${SHARPA_RPATH}" INSTALL_RPATH "${SHARPA_RPATH}")
+
+add_executable(sharpa_retarget_probe "${CONTROL_ROOT}/hands/sharpa/retarget_probe.cpp")
+target_compile_definitions(sharpa_retarget_probe PRIVATE MOTORHAND_PROJECT_ROOT="${TELEOP_ROOT}")
+target_link_libraries(sharpa_retarget_probe PRIVATE sharpa_control_core)
+set_target_properties(sharpa_retarget_probe PROPERTIES BUILD_RPATH "${SHARPA_RPATH}" INSTALL_RPATH "${SHARPA_RPATH}")
+
+# 并列构建 WujiHand2 (20-DOF) 原生控制程序与回归单测（共用 common/ 控制核与 12/16-DOF 手套驱动）
 option(MOTORHAND_WUJI_HARDWARE "启用WujiHand2官方C SDK" ON)
 set(WUJI_SDK_ROOT "${TELEOP_ROOT}/.cache/hardware-sdk/wuji/2026.8.31" CACHE PATH "Wuji C SDK 2026.8.31")
 
@@ -85,6 +147,17 @@ target_link_libraries(wuji_retarget_probe PRIVATE wuji_control_core)
 set_target_properties(wuji_retarget_probe PROPERTIES BUILD_RPATH "${WUJI_RPATH}" INSTALL_RPATH "${WUJI_RPATH}")
 
 enable_testing()
+foreach(pair IN ITEMS "model" "device" "feedback" "simulation" "entry" "motion" "inverse" "16dof")
+  add_executable(sharpa_${pair}_native_test "${TELEOP_ROOT}/tests/test_sharpa_${pair}_native.cpp")
+  target_link_libraries(sharpa_${pair}_native_test PRIVATE sharpa_control_core)
+  target_compile_options(sharpa_${pair}_native_test PRIVATE -UNDEBUG)
+  target_include_directories(sharpa_${pair}_native_test PRIVATE "${CONTROL_ROOT}" "${CONTROL_ROOT}/hands/sharpa")
+  set_target_properties(sharpa_${pair}_native_test PROPERTIES BUILD_RPATH "${SHARPA_RPATH}")
+  add_test(NAME sharpa_${pair}_native_test COMMAND sharpa_${pair}_native_test)
+  set_tests_properties(sharpa_${pair}_native_test PROPERTIES WORKING_DIRECTORY "${TELEOP_ROOT}" TIMEOUT 60)
+endforeach()
+set_tests_properties(sharpa_inverse_native_test PROPERTIES WORKING_DIRECTORY "${SUPERDEX_ROOT}")
+
 add_executable(wuji_16dof_native_test "${TELEOP_ROOT}/tests/test_wuji_16dof_native.cpp")
 target_link_libraries(wuji_16dof_native_test PRIVATE wuji_control_core)
 target_compile_options(wuji_16dof_native_test PRIVATE -UNDEBUG)

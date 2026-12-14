@@ -1,5 +1,6 @@
 {
   "dof": 16,
+  "ignore_overtemp_motor_ids": [1],
   "driver_impedance": {
     "stiffness_nm_per_rad": [
       5.0,

@@ -233,6 +233,7 @@ struct EncosDriverT<G>::Impl {
     std::array<double, G> force_limits{};
     std::array<double, G> home_current{};
     bool has_force = false, calibrated = false, connected = false, homed = false, force = false;
+    std::uint32_t ignore_overtemp_mask = 0;
     std::array<Feedback, G> feedback{};
     std::array<Command, G> commands{};
     std::array<std::array<unsigned char, 8>, G> last_sent{};
@@ -263,6 +264,14 @@ struct EncosDriverT<G>::Impl {
         calibrated = cfg.value("calibrated", false) &&
                      cfg.value("id_order_confirmed", false) &&
                      cfg.value("direction_confirmed", false);
+        if (cfg.contains("ignore_overtemp_motor_ids") && cfg.at("ignore_overtemp_motor_ids").is_array()) {
+            for (const auto& item : cfg.at("ignore_overtemp_motor_ids")) {
+                if (item.is_number_integer()) {
+                    const int mid = item.get<int>();
+                    if (mid >= 1 && mid <= kDof) ignore_overtemp_mask |= (1u << (mid - 1));
+                }
+            }
+        }
         double default_current = cfg.value("home_current_a", 1.0);
         json overrides = cfg.value("home_current_a_by_motor", json::object());
         if (!overrides.is_object()) throw std::runtime_error("Encos homing current overrides must be an object");
@@ -454,7 +463,9 @@ struct EncosDriverT<G>::Impl {
                 std::find(ch.ids.begin(), ch.ids.end(), int(f.id)) == ch.ids.end()) continue;
             int i = f.id - 1;
             if (ch.has_sent[i] && f.data == ch.sent[i]) continue;
-            int type = f.data[0] >> 5; Feedback fb; fb.error = f.data[0] & 31; fb.stamp = fb.current_stamp = stamp;
+            int type = f.data[0] >> 5; Feedback fb; fb.error = f.data[0] & 31;
+            if (fb.error == 1 && (ignore_overtemp_mask & (1u << i))) fb.error = 0;
+            fb.stamp = fb.current_stamp = stamp;
             if (type == 2) {
                 std::uint32_t bits = (std::uint32_t(f.data[1]) << 24) | (std::uint32_t(f.data[2]) << 16) | (std::uint32_t(f.data[3]) << 8) | f.data[4];
                 float angle; std::memcpy(&angle, &bits, sizeof(angle)); fb.angle = angle;
@@ -536,7 +547,9 @@ struct EncosDriverT<G>::Impl {
                     if (!timed.position_received_us || timed.position_received_us > now_ns() / 1000)
                         throw std::runtime_error("Invalid G4 position receive timestamp");
                     Feedback fb; fb.stamp = timed.position_received_us * 1000;
-                    fb.error = int(snap.error); fb.angle = snap.angle_deg;
+                    fb.error = int(snap.error);
+                    if (fb.error == 1 && (ignore_overtemp_mask & (1u << i))) fb.error = 0;
+                    fb.angle = snap.angle_deg;
                     if ((snap.valid & ::gateway::Current) && timed.current_received_us) {
                         if (timed.current_received_us > now_ns() / 1000)
                             throw std::runtime_error("Invalid G4 current receive timestamp");
@@ -954,25 +967,38 @@ GloveVec<G> EncosDriverT<G>::write_position(const VecG& position, std::uint64_t 
 }
 template <std::size_t G>
 GloveVec<G> EncosDriverT<G>::write_torque(const VecG& torque, std::uint64_t deadline_ns) {
+    return write_torque_damped(torque, VecG{}, deadline_ns);
+}
+template <std::size_t G>
+GloveVec<G> EncosDriverT<G>::write_torque_damped(const VecG& torque, const VecG& damping_kd,
+                                                 std::uint64_t deadline_ns) {
     auto& d = *impl_; std::unique_lock<std::mutex> lock(d.mutex);
     d.require_calibrated(); d.require_unlatched(); d.frame_locked(); d.check_deadline(deadline_ns);
     if (!d.homed || !d.force || !d.has_force) throw std::runtime_error("Encos force mode not enabled");
     std::array<typename Impl::Command, G> next{}; VecG actual{};
     for (int i = 0; i < Impl::kDof; ++i) {
         const auto& m = d.motors[i]; double v = torque[m.index];
-        if (!std::isfinite(v)) throw std::invalid_argument("Non-finite Encos torque");
+        double kd_model = damping_kd[m.index];
+        if (!std::isfinite(v) || !std::isfinite(kd_model) || kd_model < 0.0)
+            throw std::invalid_argument("Non-finite Encos torque or damping");
         double cap = d.force_limits[i] - half_lsb;
         double raw = std::clamp(v * m.factor, -cap, cap);
-        if (d.feedback[i].angle <= m.min) raw = std::max(raw, half_lsb);
-        else if (d.feedback[i].angle >= m.max) raw = std::min(raw, -half_lsb);
+        // 位置控制维持严格 [m.min, m.max] 不允许背伸；纯力矩前馈 (Kp=0) 下，若某端软限位恰好落在标定零点
+        // （如 J1/J3/J4 大拇指屈伸轴零位即下限，而物理连杆仍有 >25° 余量），放宽 12° 零位反力窗口，
+        // 避免伸直拇指对捏时张开方向的力反馈在 0° 被硬截断为零（J13–J16 侧摆轴 ±11° 不受影响）。
+        const double torque_min = (std::abs(m.min - m.zero) < 0.5) ? (m.min - 12.0) : m.min;
+        const double torque_max = (std::abs(m.max - m.zero) < 0.5) ? (m.max + 12.0) : m.max;
+        if (d.feedback[i].angle <= torque_min) raw = std::max(raw, half_lsb);
+        else if (d.feedback[i].angle >= torque_max) raw = std::min(raw, -half_lsb);
         int code = static_cast<int>(std::lround((raw + 20.0) * 4095.0 / 40.0));
-        if (d.feedback[i].angle <= m.min) code = std::max(code, 2048);
-        if (d.feedback[i].angle >= m.max) code = std::min(code, 2047);
+        if (d.feedback[i].angle <= torque_min) code = std::max(code, 2048);
+        if (d.feedback[i].angle >= torque_max) code = std::min(code, 2047);
         code = std::clamp(code, 0, 4095);
         while (code > 0 && -20.0 + code * 40.0 / 4095.0 > d.force_limits[i]) --code;
         while (code < 4095 && -20.0 + code * 40.0 / 4095.0 < -d.force_limits[i]) ++code;
         actual[m.index] = (-20.0 + code * 40.0 / 4095.0) / m.factor;
-        next[i] = {mit(32768, 0.0, 0.0, code), deadline_ns, true};
+        const double kd_raw = std::clamp(kd_model * m.scale * m.scale, 0.0, 0.8);
+        next[i] = {mit(32768, 0.0, kd_raw, code), deadline_ns, true};
     }
     d.owned = true; d.submit_and_wait(next, deadline_ns, lock);
     return actual;

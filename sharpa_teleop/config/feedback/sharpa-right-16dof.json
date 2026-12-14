@@ -1,0 +1,86 @@
+{
+  "schema_version": 1,
+  "hand": "right",
+  "dof": 16,
+  "load_unit": "newton_metre",
+  "load_source": "sharpa-sdk-reported-joint-torque",
+  "load_reference_source": "urdf-effort-nominal-normalization",
+  "estimate_acknowledged": true,
+  "notes": "16-DOF 右手手套对应 Sharpa 22 轴反馈配置（含 J13-J16 四指侧摆力反馈通道）。",
+  "joint_load_reference_nm": [
+    1.05, 1.15, 0.80, 0.75, 0.36,
+    1.864, 1.864, 0.638, 0.189369,
+    1.864, 1.864, 0.638, 0.189369,
+    1.864, 1.864, 0.638, 0.189369,
+    0.5285, 1.864, 1.864, 0.638, 0.189369
+  ],
+  "joint_torque_bias_nm": [
+    0.0, 0.0, 0.0, 0.0, 0.0,
+    0.0, 0.0, 0.0, 0.0,
+    0.0, 0.0, 0.0, 0.0,
+    0.0, 0.0, 0.0, 0.0,
+    0.0, 0.0, 0.0, 0.0, 0.0
+  ],
+  "joint_torque_sign": [
+    1.0, 1.0, 1.0, 1.0, 1.0,
+    1.0, 1.0, 1.0, 1.0,
+    1.0, 1.0, 1.0, 1.0,
+    1.0, 1.0, 1.0, 1.0,
+    1.0, 1.0, 1.0, 1.0, 1.0
+  ],
+  "glove_max_output_torque_nm": [
+    11.0, 10.5, 10.0, 8.0,
+    8.5, 8.5, 8.5, 8.5,
+    8.5, 8.5, 8.5, 8.5,
+    5.0, 5.0, 5.0, 5.0
+  ],
+  "motor_gain": [
+    1.45, 1.60, 1.35, 1.05,
+    1.0, 1.0, 1.0, 1.0,
+    1.0, 1.0, 1.0, 1.0,
+    1.0, 1.0, 1.0, 1.0
+  ],
+  "max_torque_slew_nm_s": [
+    75.0, 70.0, 70.0, 60.0,
+    55.0, 55.0, 55.0, 55.0,
+    55.0, 55.0, 55.0, 55.0,
+    45.0, 45.0, 45.0, 45.0
+  ],
+  "gain": 0.78,
+  "reflection_gain": 1.0,
+  "ramp_duration_s": 0.2,
+  "torque_filter_hz": 18.0,
+  "anti_rebound": {
+    "enabled": true,
+    "auto_baseline": true,
+    "baseline_frames": 10,
+    "baseline_max_load": 0.16,
+    "deadband_fraction": 0.035,
+    "deadband_min_load": 0.025,
+    "deadband_max_load": 0.035,
+    "onset_span_fraction": 0.04,
+    "reverse_brake_off_rad": -0.018,
+    "reverse_brake_on_rad": -0.003,
+    "free_speed_start_rad_s": 1.20,
+    "free_speed_end_rad_s": 2.40,
+    "free_speed_load_exempt": 0.28,
+    "capacity_floor": 0.65,
+    "finger_local_projection": true,
+    "l2_capacity_norm": true,
+    "thumb_pinch_assist": true,
+    "zero_limit_margin_rad": 0.21,
+    "glove_velocity_filter_hz": 20.0,
+    "press_damping_nm_s_per_rad": 0.90,
+    "retreat_damping_nm_s_per_rad": 0.65,
+    "retreat_speed_scale_rad_s": 0.35,
+    "unload_slew_multiplier": 5.5,
+    "output_filter_hz": 30.0,
+    "local_kd_max": 0.36,
+    "local_kd_full_nm": 0.90
+  },
+  "feedback_max_age_s": 0.2,
+  "jacobian_max_age_s": 0.5,
+  "jacobian_max_pose_delta_rad": 0.25,
+  "jacobian_refresh_interval_s": 0.05,
+  "jacobian_step_rad": 0.01
+}

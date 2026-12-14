@@ -1420,6 +1420,7 @@ def main():
     parser.add_argument("--tabletop", action="store_true", help="使用桌面和单个刚性方块进行接触测试")
     parser.add_argument("--palm-test", action="store_true", help="本地固定腕部与 45 mm 掌心硬球测试")
     parser.add_argument("--local-grasp", action="store_true", help="本地固定腕部掌心与桌面抓握")
+    parser.add_argument("--sharpa-real", action="store_true", help="直接进入真机力反馈页（支持三标签切换）")
     parser.add_argument("--grasp-backend", choices=("cpp", "python"), help="遥操力反馈实时后端（默认 cpp）")
     parser.add_argument("--feedback-profile", choices=("identity", *CONFIG.get("feedback_profiles", {})), default="nominal-fingers",
                         help="接触力矩映射配置（默认 nominal-fingers）")
@@ -1446,18 +1447,21 @@ def main():
             parse_controller_to_hand(wrist_pose)
     except ValueError as exc:
         parser.error(f"--wrist-offset 无效：{exc}")
-    if args.demo and (not (args.local_grasp or args.tabletop) or args.port or args.zero or args.feedback):
-        parser.error("--demo 只用于 --local-grasp 或 --tabletop 的无串口预览")
+    if args.demo and (not (args.local_grasp or args.tabletop or args.sharpa_real) or args.port or args.zero or args.feedback):
+        parser.error("--demo 只用于 --local-grasp、--tabletop 或 --sharpa-real 的无串口预览")
     if not args.demo and args.port is None:
         parser.error("真机运行需要 --port")
     if not 25 <= args.ball_size_mm <= 200 or (args.ball_size_mm != 45. and not args.palm_test):
         parser.error("--ball-size-mm 只用于 --palm-test，直径应在 25–200 mm 内")
     fixed_wrist = args.palm_test or args.official_puzzle or args.local_grasp
-    if fixed_wrist and (args.headset or args.tabletop or args.debugger or sum((args.palm_test, args.official_puzzle, args.local_grasp)) > 1):
-        parser.error("本地固定腕部场景只能选择一项")
+    if (fixed_wrist or args.sharpa_real) and (
+        args.headset or args.tabletop or args.debugger
+        or sum((args.palm_test, args.official_puzzle, args.local_grasp, args.sharpa_real)) > 1
+    ):
+        parser.error("本地固定腕部或真机力反馈启动场景只能选择一项")
     if args.inspect_physics and not args.official_puzzle:
         parser.error("--inspect-physics 用于 --official-puzzle")
-    if args.headset or args.tabletop or fixed_wrist or not (args.debugger or args.zero):
+    if args.headset or args.tabletop or fixed_wrist or args.sharpa_real or not (args.debugger or args.zero):
         args.quest = True
     if args.grasp_backend and not args.quest:
         parser.error("--grasp-backend 仅用于 Quest 或本地抓握模式")
@@ -1465,7 +1469,7 @@ def main():
         parser.error("请先在 tools/quest_view 下执行 npm ci && npm run build")
     if (args.quest and args.debugger) or not 1 <= args.quest_port <= 65535:
         parser.error("Quest 模式需要材质视图和有效 TCP 端口")
-    if args.quest and not (args.tabletop or args.palm_test or args.local_grasp) and not (args.cube_dir / "render/puzzle_cube_corner1_shell.glb").is_file():
+    if args.quest and not (args.tabletop or args.palm_test or args.local_grasp or args.sharpa_real) and not (args.cube_dir / "render/puzzle_cube_corner1_shell.glb").is_file():
         parser.error("请用 --cube-dir 指定官方 main 分支的二阶魔方目录")
     if args.official_puzzle and not (args.cube_dir / "tuning/grip_lift.mochi_scene").is_file():
         parser.error("官方场景缺少 tuning/grip_lift.mochi_scene")
@@ -1510,8 +1514,16 @@ def main():
     pending = None if use_cpp else ctx.Array("d", 1 + len(solver.joint_names) + initial_runtime.spec.dof)
     displayed = None if use_cpp else ctx.Array("d", 1 + initial_runtime.spec.dof)
     stop = ctx.Event()
-    switchable_tasks = ("local_grasp", "tabletop", "sharpa_real") if (use_cpp and (args.local_grasp or args.tabletop)) else ()
-    initial_task = "local_grasp" if args.local_grasp else "tabletop" if args.tabletop else ""
+    switchable_tasks = (
+        ("local_grasp", "tabletop", "sharpa_real")
+        if (use_cpp and (args.local_grasp or args.tabletop or args.sharpa_real))
+        else ()
+    )
+    initial_task = (
+        "sharpa_real"
+        if args.sharpa_real
+        else ("local_grasp" if args.local_grasp else ("tabletop" if args.tabletop else ""))
+    )
     align = ctx.Event() if args.quest and (not fixed_wrist or bool(switchable_tasks)) else None
     wrist_state = ctx.Array("c", 128) if args.quest else None
     legacy_feedback = args.quest and not use_cpp
@@ -1523,11 +1535,13 @@ def main():
                              cube_switch=args.quest and not (fixed_wrist or args.tabletop),
                              local_grasp=args.local_grasp, demo=args.demo,
                              switchable_tasks=switchable_tasks, initial_task=initial_task,
-                             initial_hand_model=initial_runtime.spec.model_id)
+                             initial_hand_model=initial_runtime.spec.model_id,
+                             initial_device_port="" if args.demo else str(args.port.resolve()))
     with ExitStack() as resources:
         folder = None
         shared_path = None
         loop = feedback = read = None
+        port_lock_stack = None
         active_state = {
             "runtime": initial_runtime,
             "mapping": mapping,
@@ -1539,6 +1553,8 @@ def main():
             "link": None,
             "loop": None,
             "link_seq": 0,
+            "port": None if args.demo else args.port,
+            "demo": bool(args.demo),
         }
         if use_cpp:
             from motorhand.native_observer import run_native_control
@@ -1547,16 +1563,33 @@ def main():
             link = initial_runtime.create_shared_link(shared_path, len(solver.joint_names))
             web_control.native_link_path = shared_path
             link.command(bool(default_enabled and not args.demo), 0, -1.)
+
+            def _acquire_port_lock(target_port):
+                nonlocal port_lock_stack
+                if port_lock_stack is not None:
+                    port_lock_stack.close()
+                    port_lock_stack = None
+                if target_port is not None:
+                    st_lock = ExitStack()
+                    try:
+                        st_lock.enter_context(gateway_lock(target_port))
+                    except Exception:
+                        st_lock.close()
+                        raise
+                    port_lock_stack = st_lock
+
+            resources.callback(lambda: port_lock_stack.close() if port_lock_stack is not None else None)
             if not args.demo:
-                resources.enter_context(gateway_lock(args.port))
+                _acquire_port_lock(args.port)
 
             def make_native_loop(st=None):
                 s = active_state if st is None else st
                 rt = s["runtime"]
                 cfg = s["config"]
                 ctrl = rt.create_feedback_control(s["axes"], args.feedback_profile, config=cfg)
+                port_str = "" if s["demo"] or s["port"] is None else str(s["port"])
                 return rt.create_native_loop(
-                    s["solver"], ctrl, s["link"], "" if args.demo else str(args.port), s["axes"],
+                    s["solver"], ctrl, s["link"], port_str, s["axes"],
                     disabled_mask=rt.disabled_mask(cfg),
                     preserve_zero_on_reconnect=bool(cfg.get("preserve_zero_on_reconnect", False)),
                     config=cfg,
@@ -1564,7 +1597,7 @@ def main():
 
             active_state["shared_path"] = shared_path
             active_state["link"] = link
-            loop = make_native_loop(active_state)
+            loop = None if initial_task == "sharpa_real" else make_native_loop(active_state)
             active_state["loop"] = loop
             resources.callback(lambda: active_state["loop"].close() if active_state["loop"] is not None else None)
         else:
@@ -1593,8 +1626,9 @@ def main():
             model_id = st["runtime"].spec.model_id
             if task_name == "sharpa_real":
                 from ve33_sharpa_service import run_sharpa_web_host
+                port_str = "" if (st["demo"] or st["port"] is None) else str(st["port"])
                 proc = ctx.Process(target=run_sharpa_web_host, args=(
-                    args.quest_port, web_control, "" if args.demo else str(args.port), st["zero_file"], stop
+                    args.quest_port, web_control, port_str, st["zero_file"], stop
                 ))
                 proc.start()
                 return proc
@@ -1637,6 +1671,30 @@ def main():
             new_renderer = spawn_renderer(new_task)
             active_renderer[0] = new_renderer
             return new_renderer, new_task == "local_grasp", active_state["loop"] if use_cpp else None
+
+        def switch_device_port(old_renderer, new_port_str):
+            cur_task = web_control.current_task()
+            old_port = active_state["port"]
+            old_demo = active_state["demo"]
+            if active_state["loop"] is not None:
+                active_state["loop"].close()
+                active_state["loop"] = None
+            target_port = Path(new_port_str) if new_port_str else None
+            target_demo = target_port is None
+            try:
+                _acquire_port_lock(target_port)
+            except Exception:
+                # 锁冲突时恢复原串口
+                _acquire_port_lock(old_port if not old_demo else None)
+                if cur_task != "sharpa_real":
+                    active_state["loop"] = make_native_loop(active_state)
+                raise
+            active_state["port"] = target_port
+            active_state["demo"] = target_demo
+            if cur_task != "sharpa_real":
+                active_state["loop"] = make_native_loop(active_state)
+            web_control.commit_device_port(str(target_port.resolve()) if target_port is not None else "")
+            return active_state["loop"], active_state["port"], active_state["demo"]
 
         def switch_hand_model(old_renderer, new_model):
             cur_task = web_control.current_task()
@@ -1698,10 +1756,11 @@ def main():
             print(f"MotorHand 网页控制台 http://127.0.0.1:{args.quest_port}/", flush=True)
             if use_cpp:
                 run_native_control(loop, web_control, axes, initial_zero_file, wrist_state, renderer, recorder,
-                                   args.port, args.demo, args.feedback_profile, load_zero, capture_zero,
+                                   active_state["port"], active_state["demo"], args.feedback_profile, load_zero, capture_zero,
                                    mapping_identity, fixed_wrist=fixed_wrist,
                                    on_switch_task=switch_task if switchable_tasks else None,
                                    on_switch_hand_model=switch_hand_model if use_cpp else None,
+                                   on_switch_device_port=switch_device_port if use_cpp else None,
                                    hand_model=initial_runtime.spec.model_id)
             else:
                 run_control(read, axes, solver, mapping, pending, displayed, renderer, initial_zero_file,

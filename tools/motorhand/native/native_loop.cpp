@@ -56,6 +56,7 @@ class NativeLoopT {
     const AxesType ratio_, lo_, hi_, amplitude_;
     const int64_t period_;
     const uint32_t disabled_mask_;
+    const uint32_t ignore_overtemp_mask_;
     using TransportType = GatewayTransportT<Dof>;
     const bool preserve_zero_on_reconnect_;
     const double zero_unwrap_period_deg_;
@@ -85,6 +86,21 @@ class NativeLoopT {
     std::atomic<bool> running_{false};
     std::thread worker_;
 
+    bool is_fatal_error(size_t axis_index, uint32_t err) const {
+        return err != 0 && !(err == 1 && (ignore_overtemp_mask_ & (1u << axis_index)));
+    }
+    static const char* error_label(uint32_t err) {
+        switch (err) {
+            case 1: return "过热";
+            case 2: return "过流";
+            case 3: return "过压";
+            case 4: return "欠压";
+            case 5: return "编码器";
+            case 6: return "刹车过压";
+            case 7: return "DRV";
+            default: return "未知";
+        }
+    }
     void cancel_servo_homing(bool do_release = true) {
         const bool was_homing = servo_homing_;
         pending_stop_home_ = false;
@@ -236,7 +252,7 @@ class NativeLoopT {
             if (!(j.valid & 1) || !std::isfinite(j.angle_deg)) continue;
             s.raw[i] = j.angle_deg;
             if (j.received_ns <= 0 || j.received_ns > now || now - j.received_ns >= sample_ttl_ns) continue;
-            if (j.error) { s.status[i] = -1; continue; }
+            if (is_fatal_error(i, j.error)) { s.status[i] = -1; continue; }
             if (j.bus < 1 || j.bus > max_bus) { s.status[i] = -2; continue; }
             s.status[i] = 1;
         }
@@ -370,7 +386,8 @@ class NativeLoopT {
                         if (s.status[i] == 1) continue;
                         if (!bad.empty()) bad += ",";
                         bad += "J" + std::to_string(i + 1) + "(";
-                        if (s.status[i] == -1) bad += "err=" + std::to_string(s.joints[i].error);
+                        if (s.status[i] == -1)
+                            bad += std::string(error_label(s.joints[i].error)) + ",err=" + std::to_string(s.joints[i].error);
                         else if (s.status[i] == -2) bad += "bus=" + std::to_string(s.joints[i].bus);
                         else if (s.stamps[i] > 0) bad += "age=" + std::to_string((now - s.stamps[i]) / 1'000'000) + "ms";
                         else bad += "none";
@@ -567,9 +584,10 @@ public:
     NativeLoopT(KinType& kin, const ControlType& control, LinkType& link, const std::string& port,
                 AxesType ratio, AxesType lo, AxesType hi, AxesType amplitude, int64_t period_ns,
                 uint32_t disabled_mask = 0, bool preserve_zero_on_reconnect = false,
-                double zero_unwrap_period_deg = 0., double stop_home_duration_s = 2.0)
+                double zero_unwrap_period_deg = 0., double stop_home_duration_s = 2.0,
+                uint32_t ignore_overtemp_mask = 0)
         : kin_(kin), control_(control), link_(link), ratio_(ratio), lo_(lo), hi_(hi), amplitude_(amplitude),
-          period_(period_ns), disabled_mask_(disabled_mask),
+          period_(period_ns), disabled_mask_(disabled_mask), ignore_overtemp_mask_(ignore_overtemp_mask),
           preserve_zero_on_reconnect_(preserve_zero_on_reconnect),
           zero_unwrap_period_deg_(std::isfinite(zero_unwrap_period_deg) && zero_unwrap_period_deg > 0. ? zero_unwrap_period_deg : 0.),
           stop_home_duration_ns_(std::isfinite(stop_home_duration_s) && stop_home_duration_s > 0.
@@ -641,8 +659,10 @@ public:
         uint32_t valid_mask = 0;
         for (int k = 0; k < raw.size; ++k) {
             const auto& j = raw.joints[k];
-            result.append(nb::make_tuple(j.id, j.bus, j.valid, j.error, j.angle_deg, j.received_ns));
-            if (j.id >= 1 && j.id <= int(Dof) && j.bus >= 1 && j.bus <= max_bus && !j.error && (j.valid & 1) &&
+            const bool fatal = (j.id >= 1 && j.id <= int(Dof)) ? is_fatal_error(j.id - 1, j.error) : (j.error != 0);
+            const uint32_t reported_error = fatal ? j.error : 0u;
+            result.append(nb::make_tuple(j.id, j.bus, j.valid, reported_error, j.angle_deg, j.received_ns));
+            if (j.id >= 1 && j.id <= int(Dof) && j.bus >= 1 && j.bus <= max_bus && !fatal && (j.valid & 1) &&
                 std::isfinite(j.angle_deg) && j.received_ns > 0 && j.received_ns <= now &&
                 now - j.received_ns < control_.ttl_ns()) valid_mask |= (1u << (j.id - 1));
         }
@@ -723,10 +743,10 @@ void bind_native_loop_for(nb::module_& m, const char* link_name, const char* loo
         .def("disarm", &Link::disarm)
         .def("request_servo_home", &Link::request_servo_home);
     nb::class_<Loop>(m, loop_name)
-        .def(nb::init<Kin&, const Ctrl&, Link&, const std::string&, Ax, Ax, Ax, Ax, int64_t, uint32_t, bool, double, double>(),
+        .def(nb::init<Kin&, const Ctrl&, Link&, const std::string&, Ax, Ax, Ax, Ax, int64_t, uint32_t, bool, double, double, uint32_t>(),
              "kin"_a, "control"_a, "link"_a, "port"_a, "ratio"_a, "lo"_a, "hi"_a, "amplitude"_a, "period_ns"_a,
              "disabled_mask"_a = 0, "preserve_zero_on_reconnect"_a = false, "zero_unwrap_period_deg"_a = 0.,
-             "stop_home_duration_s"_a = 2.0,
+             "stop_home_duration_s"_a = 2.0, "ignore_overtemp_mask"_a = 0,
              nb::keep_alive<1, 2>(), nb::keep_alive<1, 4>())
         .def("start", &Loop::start, "zero"_a, "fresh_zero"_a = false)
         .def("stop", &Loop::stop, nb::call_guard<nb::gil_scoped_release>())

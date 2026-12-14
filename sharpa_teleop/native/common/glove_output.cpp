@@ -180,7 +180,8 @@ struct CommonGloveOutputWorker<N, G>::Impl {
                             result.impedance_observation.axes[i].merge(result.impedance.observation[i]);
                         result.applied = result.impedance.nominal_nm;
                     } else {
-                        result.applied = driver.write_torque(result.force.model_motor_nm, req.deadline);
+                        result.applied = driver.write_torque_damped(
+                            result.force.model_motor_nm, result.force.model_motor_kd, req.deadline);
                         force->acknowledge_torque(result.applied);
                     }
                 }
@@ -256,4 +257,6 @@ void CommonGloveOutputWorker<N, G>::close() {
 }
 template class CommonGloveOutputWorker<20, 12>;
 template class CommonGloveOutputWorker<20, 16>;
+template class CommonGloveOutputWorker<22, 12>;
+template class CommonGloveOutputWorker<22, 16>;
 } // namespace motorhand::native

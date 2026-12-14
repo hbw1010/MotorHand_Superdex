@@ -18,12 +18,15 @@ initLangToggle();
 
 const taskButtons = Array.from(document.querySelectorAll('#task-tabs [data-task]'));
 const handModelButtons = Array.from(document.querySelectorAll('#hand-model-tabs [data-hand-model]'));
+const robotButtons = Array.from(document.querySelectorAll('#robot-tabs [data-robot]'));
+const fbModeButtons = Array.from(document.querySelectorAll('#feedback-mode-tabs [data-fb-mode]'));
 const dataTargetButtons = Array.from(document.querySelectorAll('#data-target-tabs [data-target]'));
 const taskSwitchStatus = document.querySelector('#task-switch-status');
 const statusText = document.querySelector('#sharpa-status-text');
 const msgEl = document.querySelector('#sharpa-message');
 
 const btnStop = document.querySelector('#sharpa-stop');
+const btnConnectMotorHand = document.querySelector('#connect-motorhand');
 const btnGlobalServoHome = document.querySelector('#global-servo-home');
 const btnDiscover = document.querySelector('#sharpa-discover');
 const detectedBadge = document.querySelector('#sharpa-detected-badge');
@@ -55,18 +58,33 @@ const viewSelect = document.querySelector('#telemetry-view-select');
 const tableWrap = document.querySelector('#sharpa-table-wrap');
 const chartWrap = document.querySelector('#sharpa-chart-wrap');
 
-const WUJI_UI = {
-  label: 'WujiHand2 (20-DOF)',
-  shortLabel: 'WujiHand2',
-  dof: 20,
-  binary: 'motorhand_wuji',
-  defaultFirmware: '',
+const ROBOT_UI = {
+  wuji: {
+    label: 'WujiHand2 (20-DOF)',
+    shortLabel: 'WujiHand2',
+    dof: 20,
+    binary: 'motorhand_wuji',
+    defaultFirmware: '',
+  },
+  sharpa: {
+    label: 'Sharpa WaveSE (22-DOF)',
+    shortLabel: 'Sharpa WaveSE',
+    dof: 22,
+    binary: 'motorhand_sharpa',
+    defaultFirmware: '3.0.10',
+  },
 };
+
+function getRobotUi(robot) {
+  return ROBOT_UI[robot === 'sharpa' ? 'sharpa' : 'wuji'];
+}
 
 let sharpaBusy = false;
 let switchingToTask = null;
 let loadedHandModel = null;
 let switchingToHandModel = null;
+let currentRobot = 'wuji';
+let lastRenderedRobot = null;
 let dataTarget = (() => {
   try {
     return localStorage.getItem('superdex_data_target') === 'real' ? 'real' : 'sim';
@@ -77,6 +95,8 @@ let dataTarget = (() => {
 let selectedSerial = '';
 let selectedHand = 'right';
 let selectedFirmware = '';
+let selectedPn = '';
+let currentFeedbackMode = 'linear';
 let lastState = null;
 let knownRecKey = '';
 let knownDiscKey = '';
@@ -128,17 +148,44 @@ function fmt(value, digits = 3) {
 }
 
 function renderStaticHeadings() {
+  const ui = getRobotUi(currentRobot);
   if (jointsHeading) {
-    jointsHeading.textContent = t('sharpa.joints_heading', {robot: WUJI_UI.shortLabel, dof: WUJI_UI.dof});
+    jointsHeading.textContent = t('sharpa.joints_heading', {robot: ui.shortLabel, dof: ui.dof});
   }
   if (jointsColName) {
-    jointsColName.textContent = t('sharpa.joints_col_name', {robot: WUJI_UI.shortLabel});
+    jointsColName.textContent = t('sharpa.joints_col_name', {robot: ui.shortLabel});
   }
   if (gloveHeading) {
-    gloveHeading.textContent = t('sharpa.glove_heading', {dof: lastState?.dof || 16});
+    const activeFb = lastState?.frame?.feedback_mode || currentFeedbackMode;
+    const isLinear = activeFb === 'linear' || activeFb === 'torque';
+    gloveHeading.textContent = t(isLinear ? 'sharpa.glove_heading_linear' : 'sharpa.glove_heading', {
+      dof: lastState?.dof || 16,
+    });
   }
   if (logsHeading) {
-    logsHeading.textContent = t('sharpa.logs_heading', {binary: WUJI_UI.binary});
+    logsHeading.textContent = t('sharpa.logs_heading', {binary: ui.binary});
+  }
+}
+
+function applyRobotUi(robot, {resetDevice = false} = {}) {
+  const r = robot === 'sharpa' ? 'sharpa' : 'wuji';
+  const ui = getRobotUi(r);
+  currentRobot = r;
+  for (const b of robotButtons) {
+    b.setAttribute('aria-pressed', String(b.dataset.robot === r));
+  }
+  renderStaticHeadings();
+  if (chartPanel) {
+    chartPanel.setRobot(r);
+    if (resetDevice) chartPanel.clear();
+  }
+  if (resetDevice) {
+    selectedSerial = '';
+    selectedHand = 'right';
+    selectedFirmware = ui.defaultFirmware;
+    selectedPn = '';
+    jointsBody.replaceChildren();
+    knownRecKey = '';
   }
 }
 
@@ -168,35 +215,51 @@ function applyDefaults(cfg) {
   if (Number.isFinite(cfg.default_hardness)) {
     defaultHardness = Number(cfg.default_hardness);
   }
+  if (cfg.approved_firmware && currentRobot === 'sharpa' && !selectedFirmware) {
+    selectedFirmware = String(cfg.approved_firmware);
+  }
+  if (cfg.default_feedback_mode && !lastState?.feedback_mode) {
+    currentFeedbackMode = cfg.default_feedback_mode === 'driver-impedance' ? 'driver-impedance' : 'linear';
+  }
 }
 
 function formatDeviceBrief(d) {
-  const name = d.robot_label || WUJI_UI.shortLabel;
+  const name = d.robot_label || getRobotUi(d.robot || currentRobot).shortLabel;
   const side = t(d.hand === 'left' ? 'sharpa.side_left' : 'sharpa.side_right');
   const ip = d.address ? ` · ${d.address}` : '';
   return `${name} ${side}${ip}`;
 }
 
-function applyDiscoveredDevice(d) {
+function applyDiscoveredDevice(d, connected = false) {
   if (!d) return;
+  const ui = getRobotUi(d.robot || currentRobot);
   selectedSerial = d.serial || '';
   selectedHand = d.hand === 'left' ? 'left' : 'right';
-  selectedFirmware = d.firmware || WUJI_UI.defaultFirmware;
+  selectedFirmware = d.firmware || ui.defaultFirmware;
+  selectedPn = d.pn || '';
   if (detectedBadge) {
-    detectedBadge.textContent = t('sharpa.detected', {brief: formatDeviceBrief(d)});
+    detectedBadge.textContent = t(connected ? 'sharpa.connected_badge' : 'sharpa.detected', {
+      brief: formatDeviceBrief(d),
+    });
     detectedBadge.className = 'detected-pill ok';
   }
 }
 
-function updateDiscoveredDevices(devices, force = false) {
+function updateDiscoveredDevices(devices, force = false, statusObj = null) {
   discoveredList = Array.isArray(devices) ? devices : [];
-  const key = discoveredList.map(d => `${d.robot}:${d.serial}:${d.address}:${d.hand}`).join('|');
+  const discovering = Boolean(statusObj?.discovering);
+  const hasScanned = Boolean(statusObj?.has_scanned);
+  const connected = Boolean(statusObj?.device_connected);
+  const key = `${discovering}:${hasScanned}:${connected}:` + discoveredList.map(d => `${d.robot}:${d.serial}:${d.pn || ''}:${d.address}:${d.hand}`).join('|');
   if (!force && key === knownDiscKey) return;
   knownDiscKey = key;
   if (!discoveredList.length) {
     if (devicePicker) devicePicker.hidden = true;
     if (detectedBadge) {
-      detectedBadge.textContent = t('sharpa.not_scanned');
+      const badgeKey = discovering
+        ? 'sharpa.scanning_badge'
+        : (hasScanned ? 'sharpa.no_device_badge' : 'sharpa.not_scanned');
+      detectedBadge.textContent = t(badgeKey);
       detectedBadge.className = 'detected-pill';
     }
     return;
@@ -208,22 +271,24 @@ function updateDiscoveredDevices(devices, force = false) {
     });
     devicePicker.hidden = discoveredList.length <= 1;
   }
-  const matchedIdx = discoveredList.findIndex(d => d.serial && d.serial === selectedSerial);
+  const targetSerial = statusObj?.serial || selectedSerial;
+  const matchedIdx = discoveredList.findIndex(d => d.serial && d.serial === targetSerial);
   const pickIdx = matchedIdx >= 0 ? matchedIdx : 0;
   if (devicePicker) devicePicker.value = String(pickIdx);
-  applyDiscoveredDevice(discoveredList[pickIdx]);
+  applyDiscoveredDevice(discoveredList[pickIdx], connected);
 }
 
 function updateRecordings(recordings, force = false) {
   if (!Array.isArray(recordings)) return;
-  const filtered = recordings.filter(r => !r.robot || r.robot === 'wuji');
-  const key = filtered.map(r => `${r.name}:${r.size_kb}`).join('|');
+  const ui = getRobotUi(currentRobot);
+  const filtered = recordings.filter(r => !r.robot || r.robot === currentRobot);
+  const key = `${currentRobot}|` + filtered.map(r => `${r.name}:${r.size_kb}`).join('|');
   if (!force && key === knownRecKey) return;
   knownRecKey = key;
   const prev = trajSel.value;
   trajSel.replaceChildren();
   if (!filtered.length) {
-    trajSel.append(new Option(t('sharpa.no_traj', {robot: WUJI_UI.shortLabel}), ''));
+    trajSel.append(new Option(t('sharpa.no_traj', {robot: ui.shortLabel}), ''));
     return;
   }
   for (const r of filtered) {
@@ -273,8 +338,14 @@ function resolveStatusPresentation(s, ui, running, runningSim) {
     else if (s.takeover || !s.can_takeover) color = '#8fe7cf';
     return {text: `${ui.shortLabel} · ${role}${recTag}`, color};
   }
+  if (s.discovering) {
+    return {text: t('sharpa.scanning_badge'), color: '#86deed'};
+  }
   if (s.last_error) {
     return {text: t('sharpa.status_stopped', {err: translateBackendText(s.last_error)}), color: '#f6a497'};
+  }
+  if (s.device_connected && s.binary_ready) {
+    return {text: t('sharpa.status_connected', {robot: ui.shortLabel}), color: '#8fe7cf'};
   }
   return {
     text: s.binary_ready
@@ -300,7 +371,9 @@ function resolveTakeoverLabel(canTakeover, taken, demoRunning = false, paused = 
 }
 
 function renderJointRows(frame, running) {
-  const isAmpere = frame?.load_unit !== 'newton_metre';
+  const isAmpere = frame
+    ? (frame.load_unit ? (frame.load_unit !== 'newton_metre' && frame.load_unit !== 'Nm') : (frame.robot !== 'sharpa' && currentRobot === 'wuji'))
+    : currentRobot === 'wuji';
   if (jointsColLoad) jointsColLoad.textContent = t(isAmpere ? 'sharpa.col_load_a' : 'sharpa.col_load_nm');
   if (!frame || !Array.isArray(frame.joint_names)) {
     if (!running) jointsBody.replaceChildren();
@@ -310,12 +383,15 @@ function renderJointRows(frame, running) {
   const pos = frame.position_rad || [];
   const tgt = frame.hand_target_rad || [];
   const loads = frame.load_nm || [];
+  const loadFracs = frame.load_fraction || [];
   const contacts = frame.contact || [];
+  const isLinear = frame.feedback_mode === 'linear';
   const hitLabel = t('sharpa.hit');
   const trs = frame.joint_names.map((name, idx) => {
     const tr = document.createElement('tr');
     const load = Number.isFinite(loads[idx]) ? loads[idx] : null;
     const pct = load === null ? 0 : Math.min(100, Math.abs(load) / loadFullScale * 100);
+    const isHit = Boolean(contacts[idx] || (isLinear && Number.isFinite(loadFracs[idx]) && Math.abs(loadFracs[idx]) >= 0.18));
     const tdIdx = document.createElement('td'); tdIdx.textContent = String(idx + 1);
     const tdName = document.createElement('td'); tdName.textContent = name;
     const tdPos = document.createElement('td'); tdPos.textContent = fmt(pos[idx], 3);
@@ -325,12 +401,12 @@ function renderJointRows(frame, running) {
     const val = document.createElement('span'); val.textContent = load === null ? '—' : load.toFixed(3);
     const bg = document.createElement('span'); bg.className = 'sharpa-bar-bg';
     const fill = document.createElement('span');
-    fill.className = 'sharpa-bar-fill' + (contacts[idx] ? ' hot' : '');
+    fill.className = 'sharpa-bar-fill' + (isHit ? ' hot' : '');
     fill.style.width = `${pct.toFixed(0)}%`;
     bg.append(fill); wrap.append(val, bg); tdLoad.append(wrap);
     const tdHit = document.createElement('td');
-    tdHit.textContent = contacts[idx] ? hitLabel : '—';
-    tdHit.style.color = contacts[idx] ? '#f4ca89' : '#9cb7c7';
+    tdHit.textContent = isHit ? hitLabel : '—';
+    tdHit.style.color = isHit ? '#f4ca89' : '#9cb7c7';
     tr.append(tdIdx, tdName, tdPos, tdTgt, tdLoad, tdHit);
     return tr;
   });
@@ -347,7 +423,7 @@ function renderGloveRows(frame, jointKeys, running) {
   const gTgt = frame.glove_driver_target_rad || [];
   const hasDriverKp = Array.isArray(frame.glove_driver_kp);
   const hasDriverPd = Array.isArray(frame.glove_driver_pd_nm);
-  const isTorqueMode = frame.feedback_mode === 'torque';
+  const isTorqueMode = frame.feedback_mode === 'torque' || frame.feedback_mode === 'linear';
   const gKp = frame.glove_driver_kp || [];
   const gKd = frame.glove_driver_kd || [];
   const gNm = frame.glove_applied_nm || frame.glove_driver_pd_nm || frame.glove_nominal_nm || [];
@@ -379,8 +455,20 @@ function renderGloveRows(frame, jointKeys, running) {
 function render(s, {forceLists = false, recordSample = true} = {}) {
   if (!s) return;
   lastState = s;
-  const ui = WUJI_UI;
+  const backendRobot = s.robot === 'sharpa' ? 'sharpa' : 'wuji';
+  if (lastRenderedRobot !== backendRobot) {
+    applyRobotUi(backendRobot, {resetDevice: lastRenderedRobot !== null});
+    lastRenderedRobot = backendRobot;
+  }
+  const ui = getRobotUi(currentRobot);
+  const isWuji = currentRobot === 'wuji';
   applyDefaults(s.web_config);
+  if (s.feedback_mode) {
+    currentFeedbackMode = s.feedback_mode === 'driver-impedance' ? 'driver-impedance' : 'linear';
+  }
+  if (s.pn && !selectedPn) {
+    selectedPn = s.pn;
+  }
   const running = Boolean(s.running);
   const runningSim = Boolean(s.running_simulated);
   const frame = s.frame;
@@ -392,7 +480,7 @@ function render(s, {forceLists = false, recordSample = true} = {}) {
   renderStaticHeadings();
 
   updateRecordings(s.recordings, forceLists);
-  updateDiscoveredDevices(s.discovered_devices || [], forceLists);
+  updateDiscoveredDevices(s.discovered_devices || [], forceLists, s);
 
   const demoRunning = Boolean(s.demo_running);
   const demoSim = Boolean(demoRunning && s.demo_simulated);
@@ -405,10 +493,19 @@ function render(s, {forceLists = false, recordSample = true} = {}) {
   const canTakeover = Boolean(s.can_takeover);
   const taken = Boolean(s.takeover);
 
+  for (const b of robotButtons) {
+    b.disabled = sharpaBusy || running || homingAny;
+    b.setAttribute('aria-pressed', String(b.dataset.robot === currentRobot));
+  }
+  for (const b of fbModeButtons) {
+    b.disabled = sharpaBusy || running || homingAny;
+    b.setAttribute('aria-pressed', String(b.dataset.fbMode === currentFeedbackMode));
+  }
+
   btnDiscover.disabled = sharpaBusy || running || !s.binary_ready;
   btnStartSim.disabled = sharpaBusy || (running && !demoSim) || homingAny || !s.sim_binary_ready;
   if (btnDemo) {
-    btnDemo.hidden = false;
+    btnDemo.hidden = !isWuji;
     if (!demoSim) {
       btnDemo.disabled = sharpaBusy || (running && !runningSim) || homingAny || !s.sim_binary_ready;
       btnDemo.dataset.active = 'no';
@@ -434,7 +531,7 @@ function render(s, {forceLists = false, recordSample = true} = {}) {
   btnStartReal.disabled = sharpaBusy || !s.binary_ready || (running && !runningSim) || homingAny;
   btnStartReal.textContent = t(runningSim ? 'sharpa.switch_real' : 'sharpa.start_real');
   if (btnDemoReal) {
-    btnDemoReal.hidden = false;
+    btnDemoReal.hidden = !isWuji;
     if (!demoReal) {
       btnDemoReal.disabled = sharpaBusy || !s.binary_ready || (running && !runningSim) || homingAny;
       btnDemoReal.dataset.active = 'no';
@@ -478,6 +575,14 @@ function render(s, {forceLists = false, recordSample = true} = {}) {
     btnDemoHomeStop.textContent = t(homingToStop ? 'sharpa.homing_dual_sync' : 'sharpa.home_stop');
   }
   btnStop.disabled = sharpaBusy || !running;
+  if (btnConnectMotorHand) {
+    const port = s.glove_port || '';
+    btnConnectMotorHand.disabled = sharpaBusy || running;
+    btnConnectMotorHand.dataset.mhState = port ? 'connected' : 'idle';
+    btnConnectMotorHand.textContent = port
+      ? t('mh.connected_port_btn', {port: port.replace(/^\/dev\//, '')})
+      : t('mh.connect_btn');
+  }
   if (btnGlobalServoHome) {
     btnGlobalServoHome.disabled = sharpaBusy || (!s.glove_port && !running);
   }
@@ -527,9 +632,11 @@ onLangChange(() => {
   }
 });
 
-async function postSharpa(payload) {
+async function postSharpa(payload, {preserveMessage = false} = {}) {
   sharpaBusy = true;
-  msgEl.textContent = '';
+  if (!preserveMessage) {
+    msgEl.textContent = '';
+  }
   try {
     const res = await fetch('/api/v1/sharpa', {
       method: 'POST',
@@ -554,20 +661,29 @@ async function postSharpa(payload) {
 }
 
 async function startRealHardware({recordOutput = false} = {}) {
-  const ui = WUJI_UI;
+  const ui = getRobotUi(currentRobot);
   const switching = Boolean(lastState?.running_simulated);
   const action = t(switching ? 'sharpa.confirm_action_switch' : 'sharpa.confirm_action_start', {robot: ui.shortLabel});
   const rec = recordOutput ? t('sharpa.confirm_rec_suffix') : '';
-  if (!confirm(t('sharpa.confirm_start_real', {action, rec}))) {
+  const isLinear = currentFeedbackMode !== 'driver-impedance';
+  const confirmKey = isLinear ? 'sharpa.confirm_start_real_linear' : 'sharpa.confirm_start_real';
+  if (!confirm(t(confirmKey, {action, rec}))) {
     return;
   }
+  const pn = currentRobot === 'sharpa'
+    ? (selectedPn || lastState?.pn || (selectedHand === 'left'
+      ? (lastState?.web_config?.expected_pn_left || 'WaveSE-L-01')
+      : (lastState?.web_config?.expected_pn_right || 'WaveSE-R-01')))
+    : '';
   await postSharpa({
     action: 'start',
-    robot: 'wuji',
-    mode: 'force-contact',
+    robot: currentRobot,
+    mode: isLinear ? 'force-linear' : 'force-contact',
+    feedback_mode: currentFeedbackMode,
     hand: selectedHand,
     serial: selectedSerial,
-    firmware: selectedFirmware,
+    firmware: selectedFirmware || ui.defaultFirmware,
+    pn,
     hardness: defaultHardness,
     rate: defaultRateHz,
     record_output: recordOutput,
@@ -582,7 +698,7 @@ async function startSimulation({recordOutput = false, replaceRunning = false} = 
   setDataTarget('sim');
   await postSharpa({
     action: 'start',
-    robot: 'wuji',
+    robot: currentRobot,
     mode: 'sim-teleop',
     hand: 'right',
     hardness: defaultHardness,
@@ -691,25 +807,69 @@ for (const btn of handModelButtons) {
   });
 }
 
+for (const btn of robotButtons) {
+  btn.addEventListener('click', async () => {
+    const target = btn.dataset.robot;
+    if (!target || target === currentRobot || sharpaBusy || lastState?.running) return;
+    applyRobotUi(target, {resetDevice: true});
+    await postSharpa({action: 'set_robot', robot: target});
+  });
+}
+
+for (const btn of fbModeButtons) {
+  btn.addEventListener('click', async () => {
+    const mode = btn.dataset.fbMode;
+    if (!mode || mode === currentFeedbackMode || sharpaBusy || lastState?.running) return;
+    currentFeedbackMode = mode;
+    renderStaticHeadings();
+    for (const b of fbModeButtons) {
+      b.setAttribute('aria-pressed', String(b.dataset.fbMode === mode));
+    }
+    await postSharpa({action: 'set_feedback_mode', feedback_mode: mode});
+  });
+}
+
 if (devicePicker) {
-  devicePicker.addEventListener('change', () => {
+  devicePicker.addEventListener('change', async () => {
     const d = discoveredList[Number(devicePicker.value)];
     if (!d) return;
-    applyDiscoveredDevice(d);
+    if (d.robot && d.robot !== currentRobot) {
+      await postSharpa({action: 'set_robot', robot: d.robot});
+    }
+    applyDiscoveredDevice(d, false);
+    const ui = getRobotUi(d.robot || currentRobot);
+    const data = await postSharpa({
+      action: 'inspect',
+      robot: d.robot || currentRobot,
+      serial: d.serial || '',
+      hand: d.hand === 'left' ? 'left' : 'right',
+      firmware: d.firmware || ui.defaultFirmware,
+      pn: d.pn || '',
+    });
+    if (data?.ok) {
+      applyDiscoveredDevice(d, true);
+      msgEl.textContent = t('sharpa.msg_auto_connected', {brief: formatDeviceBrief(d)});
+    }
   });
 }
 
 btnDiscover.addEventListener('click', async () => {
-  msgEl.textContent = t('sharpa.msg_discovering');
-  const data = await postSharpa({action: 'discover', robot: 'wuji'});
+  const ui = getRobotUi(currentRobot);
+  msgEl.textContent = t('sharpa.msg_discovering_auto');
+  if (detectedBadge) {
+    detectedBadge.textContent = t('sharpa.scanning_badge');
+    detectedBadge.className = 'detected-pill';
+  }
+  const data = await postSharpa({action: 'discover', robot: 'auto', auto_connect: true}, {preserveMessage: true});
   if (data?.devices) {
-    updateDiscoveredDevices(data.devices, true);
+    updateDiscoveredDevices(data.devices, true, data.status);
     if (data.devices.length === 1) {
-      msgEl.textContent = t('sharpa.msg_discovered_one', {brief: formatDeviceBrief(data.devices[0])});
+      const key = data.status?.device_connected ? 'sharpa.msg_auto_connected' : 'sharpa.msg_discovered_one';
+      msgEl.textContent = t(key, {brief: formatDeviceBrief(data.devices[0])});
     } else if (data.devices.length > 1) {
       msgEl.textContent = t('sharpa.msg_discovered_many', {n: data.devices.length});
     } else {
-      msgEl.textContent = t('sharpa.msg_discovered_none');
+      msgEl.textContent = t('sharpa.msg_discovered_none', {robot: ui.shortLabel});
     }
   }
 });
@@ -771,6 +931,7 @@ if (btnDemoReal) {
       execute: true,
       serial: selectedSerial,
       firmware: selectedFirmware,
+      feedback_mode: currentFeedbackMode,
       hardness: defaultHardness,
       rate: defaultRateHz,
       replace_running: switching,
@@ -807,6 +968,32 @@ btnStartReal.addEventListener('click', () => {
 });
 btnStop.addEventListener('click', () => postSharpa({action: 'stop'}));
 btnRefreshRec.addEventListener('click', () => postSharpa({action: 'refresh'}));
+
+if (btnConnectMotorHand) {
+  btnConnectMotorHand.addEventListener('click', async () => {
+    sharpaBusy = true;
+    msgEl.textContent = t('mh.connecting', {port: 'auto'});
+    try {
+      const res = await fetch('/api/v1/motorhand/connect', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({action: 'connect', port: 'auto'}),
+        signal: AbortSignal.timeout(5000),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        msgEl.textContent = data.error ? translateBackendText(data.error) : t('mh.connect_failed', {err: res.status});
+      } else {
+        msgEl.textContent = t('mh.connected_msg', {port: data.port});
+        if (data.status) render(data.status);
+      }
+    } catch (err) {
+      msgEl.textContent = t('mh.connect_failed', {err: err.message || err});
+    } finally {
+      sharpaBusy = false;
+    }
+  });
+}
 
 if (btnGlobalServoHome) {
   btnGlobalServoHome.addEventListener('click', async () => {
@@ -847,7 +1034,7 @@ btnRecord.addEventListener('click', async () => {
 });
 
 btnReplay.addEventListener('click', async () => {
-  const ui = WUJI_UI;
+  const ui = getRobotUi(currentRobot);
   const traj = trajSel.value;
   if (!traj) {
     msgEl.textContent = t('sharpa.msg_select_traj');
@@ -861,15 +1048,22 @@ btnReplay.addEventListener('click', async () => {
   if (!confirm(promptText)) {
     return;
   }
+  const pn = (!isSim && currentRobot === 'sharpa')
+    ? (selectedPn || lastState?.pn || (selectedHand === 'left'
+      ? (lastState?.web_config?.expected_pn_left || 'WaveSE-L-01')
+      : (lastState?.web_config?.expected_pn_right || 'WaveSE-R-01')))
+    : '';
   await postSharpa({
     action: 'start',
-    robot: 'wuji',
+    robot: currentRobot,
     mode: 'takeover',
+    feedback_mode: currentFeedbackMode,
     simulation: isSim,
     fake_glove: false,
     hand: isSim ? 'right' : selectedHand,
     serial: isSim ? '' : selectedSerial,
-    firmware: selectedFirmware,
+    firmware: selectedFirmware || ui.defaultFirmware,
+    pn,
     hardness: defaultHardness,
     rate: defaultRateHz,
     trajectory: traj,

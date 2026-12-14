@@ -23,6 +23,10 @@ public:
     virtual void enable_force() = 0;
     virtual VecG write_position(const VecG&, std::uint64_t original_deadline_ns) = 0;
     virtual VecG write_torque(const VecG&, std::uint64_t original_deadline_ns) = 0;
+    virtual VecG write_torque_damped(const VecG& torque, const VecG& /*damping_kd*/,
+                                     std::uint64_t original_deadline_ns) {
+        return write_torque(torque, original_deadline_ns);
+    }
     virtual ImpedanceSub write_impedance(const ImpedanceCmd&, std::uint64_t original_deadline_ns) = 0;
     virtual void disable() = 0;
     virtual void close() = 0;
@@ -52,6 +56,9 @@ public:
     void enable_force() override { driver_->enable_force(); }
     VecG write_position(const VecG& v, std::uint64_t until) override { return driver_->write_position(v, until); }
     VecG write_torque(const VecG& v, std::uint64_t until) override { return driver_->write_torque(v, until); }
+    VecG write_torque_damped(const VecG& v, const VecG& kd, std::uint64_t until) override {
+        return driver_->write_torque_damped(v, kd, until);
+    }
     ImpedanceSub write_impedance(const ImpedanceCmd& v, std::uint64_t until) override { return driver_->write_impedance(v, until); }
     void disable() override { driver_->disable(); }
     void close() override { driver_->close(); }

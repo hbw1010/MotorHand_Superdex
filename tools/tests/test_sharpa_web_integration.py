@@ -53,12 +53,60 @@ class SharpaWebIntegrationTest(unittest.TestCase):
         ctrl.commit_task("tabletop")
         self.assertEqual(ctrl.current_task(), "tabletop")
 
-    def test_sharpa_pipeline_removed(self):
-        with self.assertRaises(ValueError):
-            normalize_robot("sharpa")
+    def test_sharpa_and_wuji_pipelines_both_enabled(self):
+        self.assertEqual(normalize_robot("sharpa"), "sharpa")
+        self.assertEqual(normalize_robot("wuji"), "wuji")
         mgr = SharpaManager(hand_model="16dof")
-        self.assertEqual(mgr.status()["robot"], "wuji")
-        self.assertEqual([r["id"] for r in mgr.status()["available_robots"]], ["wuji"])
+        st = mgr.status()
+        self.assertEqual(st["robot"], "wuji")
+        self.assertEqual(st["feedback_mode"], "linear")
+        self.assertIn("linear", st["available_feedback_modes"])
+        self.assertEqual([r["id"] for r in st["available_robots"]], ["wuji", "sharpa"])
+
+        sharpa_bin = resolve_robot_binary("sharpa", simulation=True)
+        self.assertIsNotNone(sharpa_bin, "sharpa_teleop 应已编译出独立的 motorhand_sharpa")
+
+        bridge = SharpaSceneBridge(hand="right", glove_model="16dof", robot="sharpa")
+        mgr.attach_scene_bridge(bridge)
+        try:
+            st_s = mgr.set_robot("sharpa")
+            self.assertEqual(st_s["robot"], "sharpa")
+            self.assertEqual(st_s["robot_dof"], 22)
+            self.assertTrue(st_s["sim_binary_ready"])
+            snap = mgr.scene_snapshot()
+            self.assertTrue(snap["ready"])
+            self.assertEqual(snap["robot"], "sharpa")
+            glb = bridge.glb_bytes("right", "16dof", "sharpa")
+            self.assertIsNotNone(glb)
+            self.assertGreater(len(glb), 100_000)
+
+            mgr.start({
+                "robot": "sharpa",
+                "mode": "sim",
+                "feedback_mode": "linear",
+                "hand": "right",
+                "glove_model": "16dof",
+                "hardness": 1.0,
+                "rate": 50,
+                "with_object": True,
+                "feedback": True,
+            })
+            deadline = time.monotonic() + 8.0
+            frame = None
+            while time.monotonic() < deadline:
+                cur = mgr.status()
+                if cur["frame"] is not None and len(cur["frame"].get("joint_names", [])) == 22:
+                    frame = cur["frame"]
+                    break
+                time.sleep(0.05)
+            self.assertIsNotNone(frame, f"未收到 Sharpa 仿真遥测帧，日志: {mgr.status()['logs']}")
+            self.assertEqual(len(frame["position_rad"]), 22)
+            self.assertEqual(len(frame["glove_motor_rad"]), 16)
+            self.assertEqual(frame.get("feedback_mode"), "linear")
+            self.assertEqual(frame.get("load_unit"), "newton_metre")
+        finally:
+            mgr.stop()
+            bridge.close()
 
     def test_wuji_16dof_sim_record_takeover_and_scene(self):
         wuji_bin = resolve_robot_binary("wuji", simulation=True)
@@ -228,7 +276,26 @@ class SharpaWebIntegrationTest(unittest.TestCase):
         self.assertGreater(glove_f["index_mcp_abd"], 0.7)
         self.assertNotIn("middle_pip", glove_f)
 
-    def test_third_tab_wuji_only_without_sharpa_switcher(self):
+        # 3) 电流前馈模式 (feedback_mode="linear") 下无接触门控布尔量，按负载比例与前馈力矩同步高亮
+        fracs = [0.0] * 20
+        fracs[6] = 0.45      # r_index_finger_pip
+        nom = [0.0] * 16
+        nom[0] = 0.85        # thumb_cmc_flex
+        linear_frame = {
+            "robot": "sharpa",
+            "joint_names": wuji_names,
+            "contact": [False] * 20,
+            "load_fraction": fracs,
+            "feedback_mode": "linear",
+            "glove_nominal_nm": nom,
+        }
+        lfingers, lwuji_f, lglove_f = extract_scene_forces(linear_frame, glove_names)
+        self.assertEqual(lfingers, ["index", "thumb"])
+        self.assertGreater(lwuji_f["index_pip"], 0.5)
+        self.assertGreater(lglove_f["index_pip"], 0.5)
+        self.assertGreater(lglove_f["thumb_cmc_flex"], 0.5)
+
+    def test_third_tab_supports_wuji_and_sharpa_switcher(self):
         tools_dir = Path(__file__).resolve().parents[1]
         wrist_html = (tools_dir / "ve33_wrist.html").read_text(encoding="utf-8")
         sharpa_html = (tools_dir / "ve33_sharpa.html").read_text(encoding="utf-8")
@@ -242,10 +309,13 @@ class SharpaWebIntegrationTest(unittest.TestCase):
         self.assertIn('id="lang-toggle"', sharpa_html)
         self.assertNotIn('sharpa真机力反馈', sharpa_html)
         self.assertNotIn('hand-model-tabs', sharpa_html)
-        self.assertNotIn('Sharpa WaveSE', sharpa_html)
-        self.assertNotIn('data-robot="sharpa"', sharpa_html)
-        self.assertIn('id="robot-badge"', sharpa_html)
+        self.assertIn('id="robot-tabs"', sharpa_html)
+        self.assertIn('data-robot="wuji"', sharpa_html)
+        self.assertIn('data-robot="sharpa"', sharpa_html)
         self.assertIn('WujiHand2', sharpa_html)
+        self.assertIn('Sharpa WaveSE', sharpa_html)
+        self.assertIn('id="feedback-mode-tabs"', sharpa_html)
+        self.assertIn('data-fb-mode="linear"', sharpa_html)
         self.assertIn('src="/sharpa-control.js"', sharpa_html)
         self.assertIn('src="/sharpa-viewer.js"', sharpa_html)
 

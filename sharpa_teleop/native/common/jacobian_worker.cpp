@@ -166,4 +166,6 @@ std::optional<CommonJacobianSnapshot<N, G>> CommonJacobianWorker<N, G>::poll() {
 }
 template class CommonJacobianWorker<20, 12>;
 template class CommonJacobianWorker<20, 16>;
+template class CommonJacobianWorker<22, 12>;
+template class CommonJacobianWorker<22, 16>;
 } // namespace motorhand::native

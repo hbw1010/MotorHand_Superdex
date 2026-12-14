@@ -92,7 +92,7 @@ def observe_native(sample, axes, *, config=None):
 def run_native_control(loop, control, axes, zero_path, wrist_state, renderer, recorder,
                        device, demo, profile, load_zero, capture_zero, mapping_identity, *,
                        fixed_wrist=True, on_switch_task=None, on_switch_hand_model=None,
-                       hand_model="12dof"):
+                       on_switch_device_port=None, hand_model="12dof"):
     zero = dict.fromkeys(axes, 0.) if demo else load_zero(zero_path, axes)
     spec = get_hand_profile(hand_model)
     live_feedback_cfg = get_hand_runtime(spec.model_id).load_feedback_config()
@@ -131,6 +131,39 @@ def run_native_control(loop, control, axes, zero_path, wrist_state, renderer, re
         start(zero)
     try:
         while renderer.is_alive():
+            if on_switch_device_port is not None and hasattr(control, "pending_device_port"):
+                has_port_req, next_port = control.pending_device_port()
+                if has_port_req and not control.zero.is_set() and not control.home.is_set():
+                    status.update(
+                        requested=False, active=False,
+                        feedback_message=f"正在连接 MotorHand ({next_port})…" if next_port else "正在断开 MotorHand 串口…",
+                    )
+                    control.publish(status)
+                    try:
+                        new_loop, new_device, new_demo = on_switch_device_port(renderer, next_port)
+                        loop = new_loop
+                        device = new_device
+                        demo = new_demo
+                        seq = 0
+                        waiting_for_zero = False
+                        zero = dict.fromkeys(axes, 0.) if demo else load_zero(zero_path, axes)
+                        if loop is not None:
+                            start(zero)
+                        status.update(
+                            device="演示" if demo else str(device.resolve()),
+                            zero_path=None if demo else str(zero_path.resolve()),
+                            demo=demo,
+                            can_zero=not demo,
+                            can_feedback=not demo and bool(zero),
+                            rows=[], online=0, active=False, requested=False,
+                            feedback_message="演示模式（已断开真机串口）" if demo else f"已连接 {device}，等待电机回包…",
+                            **demo_meta(),
+                        )
+                    except (ValueError, OSError, RuntimeError) as exc:
+                        control.commit_device_port(str(device.resolve()) if (device and not demo) else "", error=str(exc))
+                        status.update(feedback_message=f"连接失败：{exc}")
+                    control.publish(status)
+                    continue
             next_model = control.pending_hand_model()
             if next_model and on_switch_hand_model is not None and not control.zero.is_set() and not control.home.is_set():
                 status.update(requested=False, active=False, feedback_message=f"正在切换手部型号至 {next_model}…")

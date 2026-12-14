@@ -1,6 +1,7 @@
 {
   "calibrated": true,
   "dof": 16,
+  "ignore_overtemp_motor_ids": [1],
   "home_current_a": 1.0,
   "home_current_a_by_motor": {
     "1": 1.5

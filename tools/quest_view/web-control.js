@@ -1,6 +1,7 @@
 import {RotationControl} from './rotation-control.mjs';
 import {sizePreview} from './size-preview.mjs';
 import {updateVrButtonState} from './vr-connect.js';
+import {updateMotorHandButtonState} from './motorhand-connect.js';
 import {
   TelemetryChartPanel,
   extractWristFrame,
@@ -466,6 +467,7 @@ function show(state, {recordSample = true} = {}) {
   showTabletopTasks(state);
   showDemoAxes(state);
   updateVrButtonState(state);
+  updateMotorHandButtonState(state);
   const canReset = state.scene_revision !== undefined;
   const hasTabletopTasks = Array.isArray(state.tabletop_tasks) && state.tabletop_tasks.length > 0;
   cubeSettings.hidden = !state.cube_mode && !canReset && !hasTabletopTasks;
@@ -585,7 +587,15 @@ async function poll() {
       feedbackStatus.dataset.active = 'no';
     }
     for (const button of buttons) button.disabled = true;
-    for (const btn of taskButtons) btn.disabled = true;
+    if (switchingToTask || switchingToHandModel) {
+      for (const btn of taskButtons) btn.disabled = true;
+    } else if (taskTabs && taskButtons.length) {
+      taskTabs.hidden = false;
+      for (const btn of taskButtons) {
+        btn.hidden = false;
+        btn.disabled = false;
+      }
+    }
     for (const btn of handModelButtons) btn.disabled = true;
     cubeMode.disabled = resetScene.disabled = true;
     for (const input of graspInputs) input.disabled = true;

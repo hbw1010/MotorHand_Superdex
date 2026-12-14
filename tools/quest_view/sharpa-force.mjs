@@ -30,6 +30,30 @@ const LEGACY_FINGER_INTENSITY = 0.38;
 export function classifySceneBody(bodyName) {
   if (typeof bodyName !== "string" || !bodyName) return null;
 
+  if (bodyName.startsWith("sharpa_")) {
+    let link = bodyName.slice(7).toLowerCase();
+    if (link.startsWith("right_")) link = link.slice(6);
+    else if (link.startsWith("left_")) link = link.slice(5);
+    if (link.includes("hand_c_mc") || link.startsWith("root_")) {
+      return null;
+    }
+    const finger = FINGER_ORDER.find((f) => link.startsWith(`${f}_`));
+    if (!finger) return null;
+    const rest = link.slice(finger.length + 1);
+    if (finger === "thumb") {
+      if (rest.startsWith("cmc_vl")) return { side: "wuji", finger, joint: "thumb_cmc_flex" };
+      if (rest === "mc") return { side: "wuji", finger, joint: "thumb_cmc_abd" };
+      if (rest.startsWith("mcp") || rest === "pp") return { side: "wuji", finger, joint: "thumb_mcp" };
+      if (rest === "dp" || rest.includes("elastomer")) return { side: "wuji", finger, joint: "thumb_ip" };
+      return { side: "wuji", finger, joint: null };
+    }
+    if (rest.startsWith("mcp_vl") || rest === "mc") return { side: "wuji", finger, joint: `${finger}_mcp_flex` };
+    if (rest === "pp") return { side: "wuji", finger, joint: `${finger}_mcp_abd` };
+    if (rest === "mp") return { side: "wuji", finger, joint: `${finger}_pip` };
+    if (rest === "dp" || rest.includes("elastomer")) return { side: "wuji", finger, joint: `${finger}_dip` };
+    return { side: "wuji", finger, joint: null };
+  }
+
   if (bodyName.startsWith("wuji_")) {
     let link = bodyName.slice(5);
     if (link.startsWith("r_") || link.startsWith("l_")) {

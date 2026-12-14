@@ -41,6 +41,28 @@ export const MOTOR_KT_MNM_PER_A_12DOF = 50;
 export const MOTOR_KT_MNM_PER_A_16DOF = 100;
 export const MOTOR_KT_MNM_PER_A = MOTOR_KT_MNM_PER_A_16DOF;
 export const WUJI_AMP_TO_MNM = 500;
+// 单电机纯物理扭矩常数估算：8 N @ 26 mm 杠杆 = 0.208 N·m @ 0.70 A -> Kt ≈ 0.297143 N·m/A
+export const MOTOR_KT_PHYS_NM_PER_A = 0.208 / 0.70;
+export const PAD_LEVELS = ['proximal', 'middle', 'distal'];
+// 16-DOF 闭链求解器（hand_tree_only.urdf）零位各截指腹中心等效力臂 r_eff（mm）；null 表示该电机不作用于该节指腹
+export const PAD_LEVER_ARM_MM = {
+  thumb_cmc_flex: { proximal: 59.8, middle: 59.8, distal: 58.0 },
+  thumb_cmc_abd:  { proximal: 59.9, middle: 59.9, distal: 96.7 },
+  thumb_mcp:      { proximal: 27.0, middle: 27.0, distal: 58.0 },
+  thumb_ip:       { proximal: null, middle: null, distal: 14.4 },
+  index_mcp_flex: { proximal: 27.0, middle: 66.8, distal: 83.3 },
+  index_pip:      { proximal: null, middle: 14.3, distal: 25.2 },
+  index_mcp_abd:  { proximal: 24.5, middle: 74.2, distal: 93.0 },
+  middle_mcp_flex:{ proximal: 27.0, middle: 71.2, distal: 90.0 },
+  middle_pip:     { proximal: null, middle: 14.5, distal: 26.5 },
+  middle_mcp_abd: { proximal: 24.5, middle: 79.3, distal: 100.8 },
+  ring_mcp_flex:  { proximal: 27.0, middle: 67.3, distal: 84.9 },
+  ring_pip:       { proximal: null, middle: 14.5, distal: 25.9 },
+  ring_mcp_abd:   { proximal: 24.5, middle: 74.7, distal: 94.8 },
+  pinky_mcp_flex: { proximal: 27.0, middle: 48.9, distal: 77.5 },
+  pinky_pip:      { proximal: null, middle: 24.1, distal: 57.5 },
+  pinky_mcp_abd:  { proximal: 24.5, middle: 54.2, distal: 88.2 },
+};
 
 export function loadSavedViewMode() {
   try {
@@ -63,9 +85,16 @@ export function saveViewMode(mode) {
 
 export function canonicalJointKey(name) {
   let s = String(name || '').trim().toLowerCase();
-  if (s.startsWith('r_') || s.startsWith('l_')) s = s.slice(2);
+  if (s.startsWith('right_')) s = s.slice(6);
+  else if (s.startsWith('left_')) s = s.slice(5);
+  else if (s.startsWith('r_') || s.startsWith('l_')) s = s.slice(2);
   s = s.replace(/_finger_/g, '_');
   s = s.replace(/_motor_joint$/, '').replace(/_joint$/, '');
+  if (s === 'thumb_cmc_fe') s = 'thumb_cmc_flex';
+  else if (s === 'thumb_cmc_aa') s = 'thumb_cmc_abd';
+  else if (s === 'thumb_mcp_fe') s = 'thumb_mcp';
+  else if (s.endsWith('_mcp_fe')) s = s.replace(/_mcp_fe$/, '_mcp_flex');
+  else if (s.endsWith('_mcp_aa')) s = s.replace(/_mcp_aa$/, '_mcp_abd');
   if (s.endsWith('_pip_dip')) s = s.replace(/_pip_dip$/, '_pip');
   if (/^(index|middle|ring|pinky)_mcp$/.test(s)) s += '_flex';
   return s;
@@ -96,7 +125,7 @@ export function classifyJoint(jointName, axisId = 0) {
   else rest = rest.replace(/^finger[1-5]_/, '');
 
   let role = 'flex';
-  if (rest.includes('abd') || rest.includes('splay') || rest === 'joint2') {
+  if (rest.includes('abd') || rest.includes('splay') || rest.endsWith('_aa') || rest === 'joint2') {
     role = 'abd';
   } else if (
     rest.includes('pip') ||
@@ -109,12 +138,14 @@ export function classifyJoint(jointName, axisId = 0) {
     rest === 'joint4'
   ) {
     role = 'pip';
-  } else if (axisId >= 13 && axisId <= 16) {
-    role = 'abd';
-  } else if (axisId === 2) {
-    role = 'abd';
-  } else if (axisId === 4 || axisId === 6 || axisId === 8 || axisId === 10 || axisId === 12) {
-    role = 'pip';
+  } else if (!rest || /^j\d+$/.test(rest)) {
+    if (axisId >= 13 && axisId <= 16) {
+      role = 'abd';
+    } else if (axisId === 2) {
+      role = 'abd';
+    } else if (axisId === 4 || axisId === 6 || axisId === 8 || axisId === 10 || axisId === 12) {
+      role = 'pip';
+    }
   }
   return { finger, role, key };
 }
@@ -149,6 +180,14 @@ export function mapWujiLoadsToGloveAxes(gloveJointNames, wujiJointNames, wujiLoa
         const dipVal = byCanon.get(dipKey);
         if (chosen === null || Math.abs(dipVal) > Math.abs(chosen)) chosen = dipVal;
       }
+    }
+    if (canon === 'thumb_mcp' && byCanon.has('thumb_mcp_abd')) {
+      const aaVal = byCanon.get('thumb_mcp_abd');
+      if (chosen === null || Math.abs(aaVal) > Math.abs(chosen)) chosen = aaVal;
+    }
+    if (canon === 'pinky_mcp_flex' && byCanon.has('pinky_cmc')) {
+      const cmcVal = byCanon.get('pinky_cmc');
+      if (chosen === null || Math.abs(cmcVal) > Math.abs(chosen)) chosen = cmcVal;
     }
     if (chosen === null && canon.endsWith('_mcp_flex')) {
       const alt = canon.replace(/_mcp_flex$/, '_proximal');
@@ -321,6 +360,7 @@ export function extractSharpaFrame(state, gloveJointNames) {
     ? frame.glove_driver_target_rad
     : (Array.isArray(frame.glove_motor_target_rad) ? frame.glove_motor_target_rad : []);
   const gNm = frame.glove_applied_nm || frame.glove_driver_pd_nm || frame.glove_nominal_nm || [];
+  const gCur = Array.isArray(frame.glove_current_a) ? frame.glove_current_a : [];
   const dof = Math.max(gPos.length, Array.isArray(gloveJointNames) ? gloveJointNames.length : 0);
   const gNames = Array.from({ length: dof }, (_, i) => (gloveJointNames && gloveJointNames[i]) || `J${i + 1}`);
 
@@ -328,6 +368,7 @@ export function extractSharpaFrame(state, gloveJointNames) {
   const gloveAngleActual = [];
   const gloveAngleTarget = [];
   const gloveForceReal = [];
+  const gloveCurrentA = [];
   for (let i = 0; i < dof; i++) {
     const id = i + 1;
     const info = classifyJoint(gNames[i], id);
@@ -335,34 +376,43 @@ export function extractSharpaFrame(state, gloveJointNames) {
     gloveAngleActual.push(Number.isFinite(gPos[i]) ? gPos[i] * RAD_TO_DEG : null);
     gloveAngleTarget.push(Number.isFinite(gTgt[i]) ? gTgt[i] * RAD_TO_DEG : null);
     gloveForceReal.push(Number.isFinite(gNm[i]) ? gNm[i] * NOMINAL_UNIT_TO_MNM : 0);
+    gloveCurrentA.push(Number.isFinite(gCur[i]) ? gCur[i] : null);
   }
 
-  // 2) WujiHand2 20-DOF 灵巧手轴
+  // 2) 灵巧手轴（WujiHand2 20-DOF / Sharpa WaveSE 22-DOF）
+  const robot = state?.robot === 'sharpa' ? 'sharpa' : 'wuji';
   const wNames = Array.isArray(frame.joint_names) ? frame.joint_names : [];
   const wPos = Array.isArray(frame.position_rad) ? frame.position_rad : [];
   const wTgt = Array.isArray(frame.hand_target_rad) ? frame.hand_target_rad : [];
   const wLoads = Array.isArray(frame.filtered_load_nm) && frame.filtered_load_nm.length
     ? frame.filtered_load_nm
     : (Array.isArray(frame.load_nm) ? frame.load_nm : []);
+  const wRawLoads = Array.isArray(frame.load_nm) && frame.load_nm.length ? frame.load_nm : wLoads;
   const wujiMeta = [];
   const wujiAngleActual = [];
   const wujiAngleTarget = [];
+  const wujiLoadValues = [];
   for (let i = 0; i < wNames.length; i++) {
-    const info = classifyJoint(wNames[i], i + 1);
+    const info = classifyJoint(wNames[i], 0);
     wujiMeta.push({ id: i + 1, joint: wNames[i], finger: info.finger, role: info.role, key: info.key });
     wujiAngleActual.push(Number.isFinite(wPos[i]) ? wPos[i] * RAD_TO_DEG : null);
     wujiAngleTarget.push(Number.isFinite(wTgt[i]) ? wTgt[i] * RAD_TO_DEG : null);
+    wujiLoadValues.push(Number.isFinite(wRawLoads[i]) ? wRawLoads[i] : null);
   }
 
   // 3) 仿真/灵巧手侧负载映射到手套 16 轴，实现与手套响应双曲线同图对比
   const mapped = mapWujiLoadsToGloveAxes(gNames, wNames, wLoads, frame.load_unit);
   return {
+    robot,
     gloveMeta,
     gloveAngleActual,
     gloveAngleTarget,
+    gloveCurrentA,
     wujiMeta,
     wujiAngleActual,
     wujiAngleTarget,
+    wujiLoadValues,
+    wujiLoadUnit: frame.load_unit === 'newton_metre' ? 'N·m' : 'A',
     forceSim: mapped.mnm,
     forceSimRaw: mapped.raw,
     forceSimUnit: mapped.unit,
@@ -372,7 +422,302 @@ export function extractSharpaFrame(state, gloveJointNames) {
 }
 
 /**
- * 通用实时曲线渲染面板（同时支持角度曲线模式与力反馈仿真/真机双曲线对比模式）。
+ * 构建右侧「各关节真机电机电流曲线 (A)」绘图规格（严格仅使用真机实测 current_a，不伪造零值）。
+ */
+export function buildCurrentPlotSpec(
+  items,
+  meta,
+  {
+    selection = 'all',
+    isolatedFinger = null,
+    showDeviceToggle = false,
+    useRealWujiCurrent = false,
+    lang = getLang(),
+  } = {},
+) {
+  const latest = items.length ? items[items.length - 1] : null;
+  const getCurArr = (s) => {
+    if (!s) return null;
+    if (showDeviceToggle) return useRealWujiCurrent ? s.wujiLoadValues : s.gloveCurrentA;
+    return s.rawCurrentA;
+  };
+
+  const isSingleJoint = selection.startsWith('joint:');
+  const singleIdx = isSingleJoint ? Number(selection.slice(6)) : -1;
+  const filterFinger = selection.startsWith('finger:') ? selection.slice(7) : isolatedFinger;
+
+  const series = [];
+  const readouts = [];
+  let hasAnyFinite = false;
+
+  if (isSingleJoint && singleIdx >= 0 && singleIdx < meta.length) {
+    const m = meta[singleIdx];
+    const vals = items.map((s) => {
+      const v = getCurArr(s)?.[singleIdx];
+      if (Number.isFinite(v)) {
+        hasAnyFinite = true;
+        return v;
+      }
+      return null;
+    });
+    const color = FINGER_COLORS[m.finger] || COMPARE_COLORS.actual;
+    const jName = jointLabel(m.key, { compact: true, lang }) || m.joint;
+    series.push({
+      label: `J${m.id} ${jName}`,
+      finger: m.finger,
+      role: m.role,
+      color,
+      dash: [],
+      width: 2.5,
+      values: vals,
+    });
+
+    const curNow = latest ? getCurArr(latest)?.[singleIdx] : null;
+    let winPeakAbs = null;
+    for (const v of vals) {
+      if (Number.isFinite(v) && (winPeakAbs === null || Math.abs(v) > winPeakAbs)) {
+        winPeakAbs = Math.abs(v);
+      }
+    }
+    readouts.push(
+      { label: t('chart.current_actual', null, lang), value: fmtSigned(curNow, 3, ' A'), color },
+      { label: t('chart.current_win_peak', null, lang), value: fmtNum(winPeakAbs, 3, ' A'), color: '#86deed' },
+    );
+  } else {
+    for (let i = 0; i < meta.length; i++) {
+      const m = meta[i];
+      if (filterFinger && m.finger !== filterFinger) continue;
+      const vals = items.map((s) => {
+        const v = getCurArr(s)?.[i];
+        if (Number.isFinite(v)) {
+          hasAnyFinite = true;
+          return v;
+        }
+        return null;
+      });
+      series.push({
+        label: `J${m.id} ${jointLabel(m.key, { compact: true, lang })}`,
+        finger: m.finger,
+        role: m.role,
+        color: FINGER_COLORS[m.finger] || '#86deed',
+        dash: ROLE_DASH[m.role] || [],
+        width: m.role === 'flex' ? 2.2 : m.role === 'pip' ? 1.8 : 1.5,
+        values: vals,
+      });
+    }
+
+    for (const f of FINGER_ORDER) {
+      if (filterFinger && f !== filterFinger) continue;
+      let peak = null;
+      for (let i = 0; i < meta.length; i++) {
+        if (meta[i].finger !== f) continue;
+        const v = latest ? getCurArr(latest)?.[i] : null;
+        if (Number.isFinite(v) && (peak === null || Math.abs(v) > Math.abs(peak))) peak = v;
+      }
+      readouts.push({ label: fingerLabel(f, lang), value: fmtSigned(peak, 2, ' A'), color: FINGER_COLORS[f] });
+    }
+  }
+
+  // 全轴当前帧真机电流汇总（Σ|I| 与峰值）
+  const latestArr = getCurArr(latest);
+  let sumAbs = 0;
+  let peakSigned = null;
+  let latestHasAny = false;
+  if (Array.isArray(latestArr)) {
+    for (let i = 0; i < meta.length; i++) {
+      const v = latestArr[i];
+      if (!Number.isFinite(v)) continue;
+      latestHasAny = true;
+      sumAbs += Math.abs(v);
+      if (peakSigned === null || Math.abs(v) > Math.abs(peakSigned)) peakSigned = v;
+    }
+  }
+
+  return {
+    unit: 'A',
+    series,
+    readouts,
+    yOpts: { minSpan: 0.3, symmetric: true, includeZero: true },
+    isSingleJoint,
+    filterFinger,
+    hasAnyFinite,
+    latestHasAny,
+    sumAbs: latestHasAny ? sumAbs : null,
+    peakSigned,
+    emptyKey: 'chart.waiting_current',
+  };
+}
+
+/**
+ * 根据单帧各电机实测电流计算指定指腹位置（近节/中节/远节）的纯理论机电受力（N，未扣机械损耗）。
+ */
+export function computeFingerpadForces(currents, meta, pad = 'distal') {
+  const padKey = PAD_LEVELS.includes(pad) ? pad : 'distal';
+  const jointForces = [];
+  const jointLeversMm = [];
+  const flexMax = {};
+  const abdMax = {};
+  const fingerHasAny = {};
+  let hasAnyFinite = false;
+
+  for (let i = 0; i < meta.length; i++) {
+    const m = meta[i];
+    const leverMm = PAD_LEVER_ARM_MM[m.key]?.[padKey] ?? null;
+    jointLeversMm.push(leverMm);
+    const cur = Array.isArray(currents) ? currents[i] : null;
+    if (!Number.isFinite(cur)) {
+      jointForces.push(null);
+      continue;
+    }
+    hasAnyFinite = true;
+    fingerHasAny[m.finger] = true;
+    if (!Number.isFinite(leverMm) || leverMm <= 0) {
+      jointForces.push(0);
+      continue;
+    }
+    const fN = (Math.abs(cur) * MOTOR_KT_PHYS_NM_PER_A) / (leverMm / 1000);
+    jointForces.push(fN);
+    if (m.role === 'abd') {
+      abdMax[m.finger] = Math.max(abdMax[m.finger] || 0, fN);
+    } else {
+      flexMax[m.finger] = Math.max(flexMax[m.finger] || 0, fN);
+    }
+  }
+
+  const byFinger = {};
+  let activeSum = 0;
+  let activeCount = 0;
+  let allSum = 0;
+  let allCount = 0;
+  let peak = null;
+  for (const f of FINGER_ORDER) {
+    if (!fingerHasAny[f]) {
+      byFinger[f] = null;
+      continue;
+    }
+    const val = Math.hypot(flexMax[f] || 0, abdMax[f] || 0);
+    byFinger[f] = val;
+    allSum += val;
+    allCount++;
+    if (val > 0.1) {
+      activeSum += val;
+      activeCount++;
+    }
+    if (peak === null || val > peak) peak = val;
+  }
+
+  const mean = activeCount > 0 ? activeSum / activeCount : (allCount > 0 ? allSum / allCount : null);
+  return { pad: padKey, byFinger, jointForces, jointLeversMm, hasAnyFinite, mean, peak };
+}
+
+/**
+ * 构建右侧「指腹点位理论受力曲线 (N)」绘图规格（纯按实测电流与闭链零位指腹力臂计算）。
+ */
+export function buildPadForcePlotSpec(
+  items,
+  meta,
+  {
+    pad = 'distal',
+    selection = 'all',
+    isolatedFinger = null,
+    showDeviceToggle = false,
+    lang = getLang(),
+  } = {},
+) {
+  const padKey = PAD_LEVELS.includes(pad) ? pad : 'distal';
+  const getCurArr = (s) => {
+    if (!s) return null;
+    return showDeviceToggle ? s.gloveCurrentA : s.rawCurrentA;
+  };
+  const perSample = items.map((s) => computeFingerpadForces(getCurArr(s), meta, padKey));
+  const latestPad = perSample.length ? perSample[perSample.length - 1] : null;
+  const isSingleJoint = selection.startsWith('joint:');
+  const singleIdx = isSingleJoint ? Number(selection.slice(6)) : -1;
+  const filterFinger = selection.startsWith('finger:') ? selection.slice(7) : isolatedFinger;
+
+  const series = [];
+  const readouts = [];
+  let hasAnyFinite = false;
+
+  if (isSingleJoint && singleIdx >= 0 && singleIdx < meta.length) {
+    const m = meta[singleIdx];
+    const leverMm = PAD_LEVER_ARM_MM[m.key]?.[padKey] ?? null;
+    const vals = perSample.map((p) => {
+      const v = p.jointForces[singleIdx];
+      if (Number.isFinite(v)) {
+        hasAnyFinite = true;
+        return v;
+      }
+      return null;
+    });
+    const color = FINGER_COLORS[m.finger] || COMPARE_COLORS.actual;
+    const jName = jointLabel(m.key, { compact: true, lang }) || m.joint;
+    series.push({
+      label: `J${m.id} ${jName}`,
+      finger: m.finger,
+      role: m.role,
+      color,
+      dash: [],
+      width: 2.5,
+      values: vals,
+    });
+    const fNow = latestPad ? latestPad.jointForces[singleIdx] : null;
+    let winPeak = null;
+    for (const v of vals) {
+      if (Number.isFinite(v) && (winPeak === null || v > winPeak)) winPeak = v;
+    }
+    readouts.push(
+      { label: t('chart.pad_force_val', null, lang), value: fmtNum(fNow, 2, ' N'), color },
+      {
+        label: t('chart.pad_lever_arm', null, lang),
+        value: Number.isFinite(leverMm) ? `${leverMm.toFixed(1)} mm` : t('chart.pad_not_acting', null, lang),
+        color: '#86deed',
+      },
+      { label: t('chart.pad_win_peak', null, lang), value: fmtNum(winPeak, 2, ' N'), color: '#f4ca89' },
+    );
+  } else {
+    const fingers = filterFinger ? [filterFinger] : FINGER_ORDER;
+    for (const f of fingers) {
+      const vals = perSample.map((p) => {
+        const v = p.byFinger[f];
+        if (Number.isFinite(v)) {
+          hasAnyFinite = true;
+          return v;
+        }
+        return null;
+      });
+      series.push({
+        label: fingerLabel(f, lang),
+        finger: f,
+        color: FINGER_COLORS[f],
+        dash: [],
+        width: 2.3,
+        values: vals,
+      });
+      const fNow = latestPad ? latestPad.byFinger[f] : null;
+      readouts.push({ label: fingerLabel(f, lang), value: fmtNum(fNow, 2, ' N'), color: FINGER_COLORS[f] });
+    }
+  }
+
+  return {
+    unit: 'N',
+    pad: padKey,
+    series,
+    readouts,
+    yOpts: { minSpan: 2.0, symmetric: false, includeZero: true },
+    isSingleJoint,
+    filterFinger,
+    hasAnyFinite,
+    latestHasAny: Boolean(latestPad?.hasAnyFinite),
+    mean: latestPad?.mean ?? null,
+    peak: latestPad?.peak ?? null,
+    latestByFinger: latestPad?.byFinger || {},
+    emptyKey: 'chart.waiting_pad_force',
+  };
+}
+
+/**
+ * 通用实时曲线渲染面板（同时支持角度曲线模式与力反馈仿真/真机双曲线对比模式，右侧同步绘制真机电机电流与指腹理论受力曲线）。
  */
 export class TelemetryChartPanel {
   constructor(container, { showDeviceToggle = false, onDeviceChange = null } = {}) {
@@ -380,7 +725,10 @@ export class TelemetryChartPanel {
     this.showDeviceToggle = showDeviceToggle;
     this.onDeviceChange = onDeviceChange;
     this.mode = 'angles';       // 'angles' | 'force'
-    this.device = 'glove';      // Demo 3 角度模式可选 'glove' | 'wuji'
+    this.rightView = 'current'; // 右侧视图：'current' | 'pad_force'
+    this.padLevel = 'distal';   // 指腹基准：'proximal' | 'middle' | 'distal'
+    this.robot = 'wuji';        // Demo 3 灵巧手类型：'wuji' | 'sharpa'
+    this.device = 'glove';      // Demo 3 角度模式可选 'glove' | 'wuji' (灵巧手侧)
     this.selection = 'all';     // 'all' | 'finger:<name>' | 'joint:<idx>'
     this.isolatedFinger = null; // 点击图例快速高亮/隔离某根手指
     this.windowSec = 10;
@@ -484,27 +832,114 @@ export class TelemetryChartPanel {
     right.append(winLabel, this.btnPause, this.btnClear);
     bar.append(left, right);
 
-    // 2. 实时数值摘要栏
+    // 2. 左右双曲线同步视区（左侧：角度或力反馈对比曲线；右侧：各关节真机电机电流曲线）
+    this.mainGrid = document.createElement('div');
+    this.mainGrid.className = 'tc-main';
+
+    const leftPane = document.createElement('div');
+    leftPane.className = 'tc-pane';
+    const leftHead = document.createElement('div');
+    leftHead.className = 'tc-pane-head';
+    this.leftTitleEl = document.createElement('span');
+    this.leftTitleEl.className = 'tc-pane-title';
+    leftHead.append(this.leftTitleEl);
     this.readoutBar = document.createElement('div');
     this.readoutBar.className = 'tc-readout-bar';
-
-    // 3. 高清 Canvas 绘图区
     this.canvasWrap = document.createElement('div');
     this.canvasWrap.className = 'tc-canvas-wrap';
     this.canvas = document.createElement('canvas');
     this.canvas.className = 'tc-canvas';
     this.ctx = this.canvas.getContext('2d');
     this.canvasWrap.append(this.canvas);
+    leftPane.append(leftHead, this.readoutBar, this.canvasWrap);
 
-    // 4. 下方颜色与线型注释区（清晰标明每根颜色对应的手指 + 仿真/真机曲线说明）
+    const rightPane = document.createElement('div');
+    rightPane.className = 'tc-pane';
+    const curHead = document.createElement('div');
+    curHead.className = 'tc-pane-head';
+    const rightTabs = document.createElement('div');
+    rightTabs.className = 'tc-right-tabs';
+    this.btnRightCurrent = document.createElement('button');
+    this.btnRightCurrent.type = 'button';
+    this.btnRightCurrent.className = 'tc-mini-tab';
+    this.btnRightCurrent.addEventListener('click', () => {
+      if (this.rightView === 'current') return;
+      this.rightView = 'current';
+      this.updateLabels();
+      this.render();
+    });
+    this.btnRightPadForce = document.createElement('button');
+    this.btnRightPadForce.type = 'button';
+    this.btnRightPadForce.className = 'tc-mini-tab';
+    this.btnRightPadForce.addEventListener('click', () => {
+      if (this.rightView === 'pad_force') return;
+      this.rightView = 'pad_force';
+      this.updateLabels();
+      this.render();
+    });
+    rightTabs.append(this.btnRightCurrent, this.btnRightPadForce);
+    this.currentPeakEl = document.createElement('span');
+    this.currentPeakEl.className = 'tc-current-peak';
+    curHead.append(rightTabs, this.currentPeakEl);
+    this.currentReadoutBar = document.createElement('div');
+    this.currentReadoutBar.className = 'tc-readout-bar';
+    this.currentCanvasWrap = document.createElement('div');
+    this.currentCanvasWrap.className = 'tc-canvas-wrap';
+    this.currentCanvas = document.createElement('canvas');
+    this.currentCanvas.className = 'tc-canvas';
+    this.currentCtx = this.currentCanvas.getContext('2d');
+    this.currentCanvasWrap.append(this.currentCanvas);
+
+    // 右侧底部：常驻五指各截指腹理论受力条（近节 / 中节 / 远节一键切换）
+    this.padStrip = document.createElement('div');
+    this.padStrip.className = 'tc-pad-strip';
+    const padLeft = document.createElement('div');
+    padLeft.className = 'tc-pad-controls';
+    this.padLabelEl = document.createElement('span');
+    this.padLabelEl.className = 'tc-pad-label';
+    const padTabWrap = document.createElement('div');
+    padTabWrap.className = 'tc-pad-tabs';
+    this.padButtons = {};
+    for (const lvl of PAD_LEVELS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'tc-pad-btn';
+      btn.dataset.pad = lvl;
+      btn.addEventListener('click', () => {
+        if (this.padLevel === lvl) return;
+        this.padLevel = lvl;
+        this.updateLabels();
+        this.render();
+      });
+      this.padButtons[lvl] = btn;
+      padTabWrap.append(btn);
+    }
+    padLeft.append(this.padLabelEl, padTabWrap);
+    this.padPillsEl = document.createElement('div');
+    this.padPillsEl.className = 'tc-pad-pills';
+    this.padStrip.append(padLeft, this.padPillsEl);
+
+    rightPane.append(curHead, this.currentReadoutBar, this.currentCanvasWrap, this.padStrip);
+
+    this.mainGrid.append(leftPane, rightPane);
+
+    // 3. 下方颜色与线型注释区（清晰标明每根颜色对应的手指 + 仿真/真机曲线说明）
     this.legendEl = document.createElement('div');
     this.legendEl.className = 'tc-legend';
 
-    this.container.append(bar, this.readoutBar, this.canvasWrap, this.legendEl);
+    this.container.append(bar, this.mainGrid, this.legendEl);
 
     if (typeof ResizeObserver !== 'undefined') {
-      this.resizeObserver = new ResizeObserver(() => this.render());
+      this._rafResize = 0;
+      this.resizeObserver = new ResizeObserver(() => {
+        if (this._rafResize) return;
+        this._rafResize = requestAnimationFrame(() => {
+          this._rafResize = 0;
+          this.render();
+        });
+      });
       this.resizeObserver.observe(this.canvasWrap);
+      this.resizeObserver.observe(this.currentCanvasWrap);
     }
     this.updateLabels();
   }
@@ -523,6 +958,15 @@ export class TelemetryChartPanel {
       this.deviceWrap.hidden = mode !== 'angles';
     }
     this.syncMetaFromSnapshot(this.lastSnapshot);
+    this.updateLabels();
+    this.render();
+  }
+
+  setRobot(robot) {
+    const next = robot === 'sharpa' ? 'sharpa' : 'wuji';
+    if (this.robot === next) return;
+    this.robot = next;
+    this.metaSig = '';
     this.updateLabels();
     this.render();
   }
@@ -571,8 +1015,33 @@ export class TelemetryChartPanel {
       this.btnGlove.setAttribute('aria-pressed', String(this.device === 'glove'));
     }
     if (this.btnWuji) {
-      this.btnWuji.textContent = t('chart.dev_wuji', null, lang);
+      this.btnWuji.textContent = t(this.robot === 'sharpa' ? 'chart.dev_sharpa' : 'chart.dev_wuji', null, lang);
       this.btnWuji.setAttribute('aria-pressed', String(this.device === 'wuji'));
+    }
+    if (this.btnRightCurrent) {
+      this.btnRightCurrent.textContent = t('chart.right_tab_current', null, lang);
+      this.btnRightCurrent.setAttribute('aria-pressed', String(this.rightView === 'current'));
+    }
+    if (this.btnRightPadForce) {
+      this.btnRightPadForce.textContent = t('chart.right_tab_pad_force', null, lang);
+      this.btnRightPadForce.setAttribute('aria-pressed', String(this.rightView === 'pad_force'));
+    }
+    if (this.padLabelEl) {
+      this.padLabelEl.textContent = t('chart.pad_label', null, lang);
+      this.padStrip.title = t('chart.pad_formula_tip', null, lang);
+    }
+    if (this.padButtons) {
+      const padKeyMap = {
+        proximal: 'chart.pad_proximal',
+        middle: 'chart.pad_middle',
+        distal: 'chart.pad_distal',
+      };
+      for (const lvl of PAD_LEVELS) {
+        const btn = this.padButtons[lvl];
+        if (!btn) continue;
+        btn.textContent = t(padKeyMap[lvl], null, lang);
+        btn.setAttribute('aria-pressed', String(this.padLevel === lvl));
+      }
     }
     this.rebuildJointOptions();
   }
@@ -608,6 +1077,10 @@ export class TelemetryChartPanel {
 
   pushSample(tMs, snapshot) {
     if (!snapshot) return;
+    if (snapshot.robot && snapshot.robot !== this.robot) {
+      this.robot = snapshot.robot === 'sharpa' ? 'sharpa' : 'wuji';
+      this.updateLabels();
+    }
     const activeMeta = this.resolveMeta(snapshot);
     const sig = activeMeta.map((m) => `${m.id}:${m.key}`).join('|');
     if (sig !== this.metaSig) {
@@ -731,7 +1204,8 @@ export class TelemetryChartPanel {
       const realVals = items.map((s) => s.forceReal?.[singleIdx] ?? null);
       const planVals = !this.showDeviceToggle ? items.map((s) => s.forcePlanned?.[singleIdx] ?? null) : null;
 
-      const lblSim = t(this.showDeviceToggle ? 'chart.curve_wuji_load' : 'chart.curve_sim_force', null, lang);
+      const handLoadKey = this.robot === 'sharpa' ? 'chart.curve_sharpa_load' : 'chart.curve_wuji_load';
+      const lblSim = t(this.showDeviceToggle ? handLoadKey : 'chart.curve_sim_force', null, lang);
       const lblReal = t(this.showDeviceToggle ? 'chart.curve_glove_resp' : 'chart.curve_hw_resp', null, lang);
       const lblPlan = t('chart.curve_nominal_plan', null, lang);
 
@@ -764,11 +1238,11 @@ export class TelemetryChartPanel {
       const planNow = latest && !this.showDeviceToggle ? latest.forcePlanned?.[singleIdx] : null;
       const rawA = latest && !this.showDeviceToggle ? latest.rawCurrentA?.[singleIdx] : null;
       const rawContact = latest && !this.showDeviceToggle ? latest.rawContactNm?.[singleIdx] : null;
-      const rawSim = latest && this.showDeviceToggle && latest.forceSimUnit === 'A'
+      const rawSim = latest && this.showDeviceToggle
         ? latest.forceSimRaw?.[singleIdx] : null;
 
       const simExtra = Number.isFinite(rawSim)
-        ? ` (${rawSim.toFixed(2)} A)`
+        ? (latest.forceSimUnit === 'A' ? ` (${rawSim.toFixed(2)} A)` : ` (${rawSim.toFixed(3)} N·m)`)
         : (Number.isFinite(rawContact) ? ` (${t('chart.raw_proj', null, lang)} ${rawContact.toFixed(3)} N·m)` : '');
       const realExtra = Number.isFinite(rawA) ? ` (${rawA.toFixed(2)} A)` : (
         !this.showDeviceToggle && latest?.realSource === 'off' ? ` · ${t('chart.hw_off', null, lang)}` : ''
@@ -845,15 +1319,129 @@ export class TelemetryChartPanel {
 
   render() {
     if (this.container.hidden) return;
+    const lang = getLang();
     const { items, tStart, tEnd } = this.buffer.window(this.windowSec);
     const spec = this.buildPlotSpec(items);
-    this.renderReadouts(spec.readouts);
+    if (this.leftTitleEl) {
+      this.leftTitleEl.textContent = t(
+        this.mode === 'angles' ? 'chart.pane_angles' : 'chart.pane_force',
+        null,
+        lang,
+      );
+    }
+    this.renderReadouts(spec.readouts, this.readoutBar);
+    this.drawPlot(this.canvas, this.ctx, this.canvasWrap, items, tStart, tEnd, spec);
+    this.renderCurrentChart(items, tStart, tEnd);
     this.renderLegend(spec);
-    this.drawCanvas(items, tStart, tEnd, spec);
   }
 
-  renderReadouts(readouts) {
-    this.readoutBar.replaceChildren();
+  renderCurrentChart(items, tStart, tEnd) {
+    if (!this.currentCanvas || !this.currentCtx) return;
+    const lang = getLang();
+    const latest = items.length ? items[items.length - 1] : this.lastSnapshot;
+    const useRealWujiCurrent = Boolean(
+      this.showDeviceToggle &&
+      this.mode === 'angles' &&
+      this.device === 'wuji' &&
+      latest &&
+      !latest.simulated &&
+      latest.wujiLoadUnit === 'A',
+    );
+
+    const gloveMeta = this.showDeviceToggle ? (latest?.gloveMeta || this.meta) : this.meta;
+    const currentMeta = this.showDeviceToggle
+      ? (useRealWujiCurrent ? (latest?.wujiMeta || this.meta) : gloveMeta)
+      : this.meta;
+
+    // 若左侧正在查看 20/22 轴灵巧手的单关节而右侧显示 16 轴手套指标，则按同手指过滤右侧曲线避免轴号错位
+    let rightSelection = this.selection;
+    const targetMeta = this.rightView === 'pad_force' ? gloveMeta : currentMeta;
+    if (targetMeta !== this.meta && this.selection.startsWith('joint:')) {
+      const idx = Number(this.selection.slice(6));
+      const finger = this.meta[idx]?.finger;
+      rightSelection = finger ? `finger:${finger}` : 'all';
+    }
+
+    // 同步更新底部常驻五指指腹理论受力条（无论右侧曲线显示电流还是理论力，均可同屏看五指 N 值）
+    const latestCurArr = latest ? (this.showDeviceToggle ? latest.gloveCurrentA : latest.rawCurrentA) : null;
+    const latestPadSummary = computeFingerpadForces(latestCurArr, gloveMeta, this.padLevel);
+    if (this.padPillsEl) {
+      const chips = [];
+      for (const f of FINGER_ORDER) {
+        const chip = document.createElement('span');
+        chip.className = 'tc-pad-chip';
+        const dot = document.createElement('span');
+        dot.className = 'tc-dot';
+        dot.style.background = FINGER_COLORS[f];
+        const lbl = document.createElement('span');
+        lbl.className = 'tc-pad-fname';
+        lbl.textContent = fingerLabel(f, lang);
+        const val = document.createElement('strong');
+        val.className = 'tc-pad-fval';
+        const fVal = latestPadSummary.byFinger[f];
+        val.textContent = Number.isFinite(fVal) ? `${fVal.toFixed(2)} N` : '—';
+        chip.append(dot, lbl, val);
+        chips.push(chip);
+      }
+      this.padPillsEl.replaceChildren(...chips);
+    }
+
+    if (this.rightView === 'pad_force') {
+      const padSpec = buildPadForcePlotSpec(items, gloveMeta, {
+        pad: this.padLevel,
+        selection: rightSelection,
+        isolatedFinger: this.isolatedFinger,
+        showDeviceToggle: this.showDeviceToggle,
+        lang,
+      });
+      if (this.currentPeakEl) {
+        if (padSpec.latestHasAny && Number.isFinite(padSpec.mean) && Number.isFinite(padSpec.peak)) {
+          this.currentPeakEl.textContent = t(
+            'chart.pad_summary',
+            { avg: padSpec.mean.toFixed(2), peak: padSpec.peak.toFixed(2) },
+            lang,
+          );
+          this.currentPeakEl.dataset.active = 'yes';
+        } else {
+          this.currentPeakEl.textContent = t('chart.current_hw_off', null, lang);
+          this.currentPeakEl.dataset.active = 'no';
+        }
+      }
+      this.renderReadouts(padSpec.readouts, this.currentReadoutBar);
+      this.drawPlot(this.currentCanvas, this.currentCtx, this.currentCanvasWrap, items, tStart, tEnd, padSpec);
+      return;
+    }
+
+    const curSpec = buildCurrentPlotSpec(items, currentMeta, {
+      selection: rightSelection,
+      isolatedFinger: this.isolatedFinger,
+      showDeviceToggle: this.showDeviceToggle,
+      useRealWujiCurrent,
+      lang,
+    });
+
+    if (this.currentPeakEl) {
+      if (curSpec.latestHasAny && Number.isFinite(curSpec.sumAbs) && Number.isFinite(curSpec.peakSigned)) {
+        const peakTxt = `${curSpec.peakSigned >= 0 ? '+' : ''}${curSpec.peakSigned.toFixed(2)}`;
+        this.currentPeakEl.textContent = t(
+          'chart.current_summary',
+          { sum: curSpec.sumAbs.toFixed(2), peak: peakTxt },
+          lang,
+        );
+        this.currentPeakEl.dataset.active = 'yes';
+      } else {
+        this.currentPeakEl.textContent = t('chart.current_hw_off', null, lang);
+        this.currentPeakEl.dataset.active = 'no';
+      }
+    }
+
+    this.renderReadouts(curSpec.readouts, this.currentReadoutBar);
+    this.drawPlot(this.currentCanvas, this.currentCtx, this.currentCanvasWrap, items, tStart, tEnd, curSpec);
+  }
+
+  renderReadouts(readouts, targetBar = this.readoutBar) {
+    if (!targetBar) return;
+    targetBar.replaceChildren();
     for (const item of readouts) {
       const pill = document.createElement('span');
       pill.className = 'tc-readout-pill';
@@ -867,7 +1455,7 @@ export class TelemetryChartPanel {
       val.className = 'tc-readout-val';
       val.textContent = item.value;
       pill.append(dot, name, val);
-      this.readoutBar.append(pill);
+      targetBar.append(pill);
     }
   }
 
@@ -962,7 +1550,8 @@ export class TelemetryChartPanel {
       const swSim = document.createElement('span');
       swSim.className = 'tc-line-swatch';
       swSim.style.borderColor = '#d8eff5';
-      simItem.append(swSim, document.createTextNode(t(this.showDeviceToggle ? 'chart.curve_wuji_load' : 'chart.curve_sim_force', null, lang)));
+      const handLoadKey = this.robot === 'sharpa' ? 'chart.curve_sharpa_load' : 'chart.curve_wuji_load';
+      simItem.append(swSim, document.createTextNode(t(this.showDeviceToggle ? handLoadKey : 'chart.curve_sim_force', null, lang)));
 
       const realItem = document.createElement('span');
       realItem.className = 'tc-legend-item';
@@ -979,24 +1568,23 @@ export class TelemetryChartPanel {
     this.legendEl.append(styleRow);
   }
 
-  drawCanvas(items, tStart, tEnd, spec) {
-    const rect = this.canvasWrap.getBoundingClientRect();
-    const cssW = Math.max(320, Math.round(rect.width || 720));
-    const cssH = Math.max(240, Math.round(rect.height || 300));
+  drawPlot(canvas, ctx, wrap, items, tStart, tEnd, spec) {
+    const rect = wrap.getBoundingClientRect();
+    const cssW = Math.max(280, Math.round(rect.width || 560));
+    const cssH = Math.max(240, Math.round(rect.height || 310));
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    if (this.canvas.width !== Math.round(cssW * dpr) || this.canvas.height !== Math.round(cssH * dpr)) {
-      this.canvas.width = Math.round(cssW * dpr);
-      this.canvas.height = Math.round(cssH * dpr);
+    if (canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)) {
+      canvas.width = Math.round(cssW * dpr);
+      canvas.height = Math.round(cssH * dpr);
     }
-    const ctx = this.ctx;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     // 背景
     ctx.fillStyle = '#0b1521';
     ctx.fillRect(0, 0, cssW, cssH);
 
-    const padL = 62;
-    const padR = 18;
+    const padL = 58;
+    const padR = 16;
     const padT = 24;
     const padB = 28;
     const plotW = Math.max(40, cssW - padL - padR);
@@ -1026,7 +1614,9 @@ export class TelemetryChartPanel {
       ctx.stroke();
 
       ctx.fillStyle = v === 0 ? '#c8e3f0' : '#85a6bd';
-      const label = Math.abs(v) >= 100 ? v.toFixed(0) : (Math.abs(yStep) < 1 ? v.toFixed(1) : v.toFixed(0));
+      const label = Math.abs(v) >= 100
+        ? v.toFixed(0)
+        : (Math.abs(yStep) < 0.1 ? v.toFixed(2) : (Math.abs(yStep) < 1 ? v.toFixed(1) : v.toFixed(0)));
       ctx.fillText(label, padL - 8, y);
     }
 
@@ -1062,13 +1652,18 @@ export class TelemetryChartPanel {
     ctx.lineWidth = 1;
     ctx.strokeRect(padL + 0.5, padT + 0.5, plotW, plotH);
 
-    // 空数据提示
-    if (items.length < 2) {
+    // 空数据提示（无样本或全部实测值为空）
+    const noFinite = spec.hasAnyFinite === false;
+    if (items.length < 2 || noFinite) {
       ctx.fillStyle = '#8aa7bc';
-      ctx.font = '14px system-ui, sans-serif';
+      ctx.font = '13.5px system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(t('chart.waiting_data', null, getLang()), padL + plotW / 2, padT + plotH / 2);
+      ctx.fillText(
+        t(noFinite && spec.emptyKey ? spec.emptyKey : 'chart.waiting_data', null, getLang()),
+        padL + plotW / 2,
+        padT + plotH / 2,
+      );
       return;
     }
 

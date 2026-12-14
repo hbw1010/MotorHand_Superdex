@@ -55,6 +55,7 @@ public:
     void enable_force();
     VecG write_position(const VecG& motor_rad, std::uint64_t deadline_ns);
     VecG write_torque(const VecG& nominal_nm, std::uint64_t deadline_ns);
+    VecG write_torque_damped(const VecG& nominal_nm, const VecG& damping_kd, std::uint64_t deadline_ns);
     ImpedanceSub write_impedance(const ImpedanceCmd&, std::uint64_t deadline_ns);
     void disable();
     void close();

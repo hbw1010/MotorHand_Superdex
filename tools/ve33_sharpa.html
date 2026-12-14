@@ -17,17 +17,20 @@ header{display:flex;gap:12px;align-items:flex-start;justify-content:space-betwee
 .lang-toggle-btn .lang-sep{color:#4b677e;font-weight:400}
 .lang-toggle-btn .lang-opt{transition:color .12s ease}
 .lang-toggle-btn .lang-opt.active{color:var(--cyan);font-weight:700}
-.task-tabs,.model-tabs,.target-tabs{display:inline-flex;gap:3px;padding:3px;border:1px solid var(--border);border-radius:9px;background:var(--panel)}
+.task-tabs,.model-tabs,.robot-tabs,.target-tabs,.fb-mode-tabs{display:inline-flex;gap:3px;padding:3px;border:1px solid var(--border);border-radius:9px;background:var(--panel)}
 .model-tabs[hidden]{display:none}
-.task-tab,.model-tab,.target-tab{background:transparent;color:var(--soft);border:none;border-radius:6px;padding:6px 12px;font-weight:600;cursor:pointer;font-size:14px}
-.task-tab:hover:not(:disabled),.model-tab:hover:not(:disabled),.target-tab:hover:not(:disabled){color:var(--bright);background:#20384b}
+.task-tab,.model-tab,.robot-tab,.target-tab,.fb-mode-tab{background:transparent;color:var(--soft);border:none;border-radius:6px;padding:6px 12px;font-weight:600;cursor:pointer;font-size:14px}
+.task-tab:hover:not(:disabled),.model-tab:hover:not(:disabled),.robot-tab:hover:not(:disabled),.target-tab:hover:not(:disabled),.fb-mode-tab:hover:not(:disabled){color:var(--bright);background:#20384b}
 .task-tab[aria-pressed="true"]{background:var(--cyan);color:#082537;font-weight:700}
 .model-tab[aria-pressed="true"]{background:var(--mint);color:#08251e;font-weight:700}
-.robot-badge{display:inline-flex;align-items:center;padding:6px 12px;border-radius:8px;background:var(--amber);color:#1d1607;font-weight:700;font-size:14px;letter-spacing:.01em}
+.robot-tab[aria-pressed="true"]{background:var(--amber);color:#1d1607;font-weight:700}
+.fb-mode-tab[aria-pressed="true"]{background:var(--cyan);color:#082537;font-weight:700}
 .target-tab[data-target="real"][aria-pressed="true"]{background:var(--mint);color:#08251e;font-weight:700}
 .target-tab[data-target="sim"][aria-pressed="true"]{background:#9ec5ff;color:#0a1d38;font-weight:700}
 .global-home-btn{background:var(--amber);color:#1d1607;border:1px solid #c59b52;font-size:14px;padding:6px 12px;font-weight:700;cursor:pointer}
 .global-home-btn[data-active="yes"]{background:var(--coral);color:#26161a;border-color:#d26e62}
+.mh-connect-btn{background:var(--cyan);color:#082537;border:1px solid #5fc2d4;font-size:14px;padding:6px 12px;font-weight:700;cursor:pointer}
+.mh-connect-btn[data-mh-state="connected"]{background:var(--mint);color:#08251e;border-color:#5ec4a8}
 #task-switch-status{font-size:13px;color:var(--amber)}
 h1{font-size:clamp(20px,3vw,26px);margin:0;letter-spacing:.02em}
 h2{font-size:15px;margin:0}
@@ -133,8 +136,27 @@ tbody tr:hover{background:#1b3040}
 .tc-dot{width:9px;height:9px;border-radius:50%;flex:0 0 auto}
 .tc-readout-label{color:var(--soft)}
 .tc-readout-val{color:var(--bright);font-weight:700}
-.tc-canvas-wrap{position:relative;width:100%;height:310px;border-radius:10px;overflow:hidden;border:1px solid #263d52;background:#0b1521}
+.tc-main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:stretch}
+@media(max-width:900px){.tc-main{grid-template-columns:1fr}}
+.tc-pane{display:flex;flex-direction:column;gap:7px;min-width:0;padding:9px 10px 10px;border:1px solid #22384c;border-radius:10px;background:#0c1724}
+.tc-pane-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:24px;flex-wrap:wrap}
+.tc-pane-title{font-size:13px;font-weight:700;color:#dff3f8;white-space:nowrap}
+.tc-right-tabs,.tc-pad-tabs{display:inline-flex;gap:2px;padding:2px;border:1px solid #2b4459;border-radius:7px;background:#122233}
+.tc-mini-tab,.tc-pad-btn{background:transparent;color:var(--soft);border:none;border-radius:5px;padding:3px 8px;font-size:12px;font-weight:600;cursor:pointer;line-height:1.25}
+.tc-mini-tab:hover,.tc-pad-btn:hover{color:var(--bright);background:#1b3348}
+.tc-mini-tab[aria-pressed="true"]{background:var(--cyan);color:#082537;font-weight:700}
+.tc-pad-btn[aria-pressed="true"]{background:#8fe7cf;color:#08251e;font-weight:700}
+.tc-current-peak{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;padding:2px 8px;border-radius:999px;background:#182b3d;color:var(--soft);font-variant-numeric:tabular-nums;white-space:nowrap}
+.tc-current-peak[data-active="yes"]{background:#12332a;color:#8fe7cf}
+.tc-canvas-wrap{position:relative;width:100%;height:310px;border-radius:9px;overflow:hidden;border:1px solid #263d52;background:#0b1521;margin-top:auto}
 .tc-canvas{display:block;width:100%;height:100%}
+.tc-pad-strip{display:flex;align-items:center;justify-content:space-between;gap:6px 10px;flex-wrap:wrap;padding:6px 8px;border:1px solid #1e3346;border-radius:8px;background:#101e2c;font-size:12px}
+.tc-pad-controls{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto}
+.tc-pad-label{color:var(--soft);font-weight:600;white-space:nowrap}
+.tc-pad-pills{display:flex;align-items:center;gap:5px 8px;flex-wrap:wrap}
+.tc-pad-chip{display:inline-flex;align-items:center;gap:4px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tc-pad-fname{color:var(--soft)}
+.tc-pad-fval{color:#edf6fa;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
 .tc-legend{display:flex;flex-direction:column;gap:7px;padding:9px 12px;border:1px solid #22384c;border-radius:9px;background:#111f2e;font-size:13px}
 .tc-legend-row{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap}
 .tc-legend-title{color:var(--soft);font-weight:600}
@@ -162,6 +184,7 @@ tbody tr:hover{background:#1b3040}
     <span id="task-switch-status" role="status"></span>
   </div>
   <div class="header-right">
+    <button type="button" id="connect-motorhand" class="mh-connect-btn" data-mh-state="idle" data-i18n="mh.connect_btn">Connect MotorHand</button>
     <button type="button" id="sharpa-stop" class="sharpa-btn-danger" disabled data-i18n="sharpa.stop">Emergency Stop (Esc)</button>
     <button type="button" id="lang-toggle" class="lang-toggle-btn" data-lang="en" aria-label="Switch language between English and Chinese" title="Switch language (English / 中文)"><span class="lang-opt active" data-lang-opt="en">EN</span><span class="lang-sep">/</span><span class="lang-opt" data-lang-opt="zh">中</span></button>
   </div>
@@ -188,10 +211,17 @@ tbody tr:hover{background:#1b3040}
   <div class="control-card">
     <div class="control-row">
       <div class="control-group">
-        <span id="robot-badge" class="robot-badge">WujiHand2</span>
+        <nav id="robot-tabs" class="robot-tabs" data-i18n-aria="sharpa.robot_tabs_aria" aria-label="Dexterous hand selector">
+          <button type="button" class="robot-tab" data-robot="wuji" aria-pressed="true">WujiHand2</button>
+          <button type="button" class="robot-tab" data-robot="sharpa" aria-pressed="false">Sharpa WaveSE</button>
+        </nav>
         <button type="button" id="sharpa-discover" class="sharpa-btn-secondary" data-i18n="sharpa.discover">Auto Discover</button>
         <span id="sharpa-detected-badge" class="detected-pill" data-i18n="sharpa.not_scanned">Not Scanned</span>
         <select id="sharpa-device-picker" data-i18n-aria="sharpa.device_picker_aria" aria-label="Select discovered device" hidden></select>
+        <nav id="feedback-mode-tabs" class="fb-mode-tabs" data-i18n-aria="sharpa.fb_mode_aria" aria-label="Real-hand force feedback mode">
+          <button type="button" class="fb-mode-tab" data-fb-mode="linear" aria-pressed="true" data-i18n="sharpa.fb_linear" data-i18n-title="sharpa.fb_linear_title" title="Pure MIT torque/current feedforward (Kp=0, Kd=0, τ_ff) — transparent free motion &amp; proportional load feedback">Current Feedforward</button>
+          <button type="button" class="fb-mode-tab" data-fb-mode="driver-impedance" aria-pressed="false" data-i18n="sharpa.fb_impedance" data-i18n-title="sharpa.fb_impedance_title" title="Contact-gated driver position impedance (Pos + Kp + Kd)">Position Impedance</button>
+        </nav>
         <button type="button" id="sharpa-start-sim" class="sharpa-btn-sim" data-i18n="sharpa.start_sim">Start Sim</button>
         <button type="button" id="sharpa-btn-demo" class="sharpa-btn-demo" data-active="no" data-i18n="sharpa.sim_demo" data-i18n-title="sharpa.sim_demo_title" title="4-action sim loop: 1. Full Open (w/ Splay) → 2. Sequential 4-Finger Pinch → 3. Full Open &amp; Close → 4. Parallel Fist">Sim Demo</button>
         <button type="button" id="sharpa-start-real" class="sharpa-btn-real" data-i18n="sharpa.start_real">Start Real</button>
@@ -247,7 +277,7 @@ tbody tr:hover{background:#1b3040}
           </div>
         </div>
         <div>
-          <h2 id="sharpa-glove-heading" style="margin:0 0 8px">MotorHand 16-DOF Position Impedance Feedback</h2>
+          <h2 id="sharpa-glove-heading" style="margin:0 0 8px">MotorHand 16-DOF Current Feedforward Feedback</h2>
           <div class="g4-table">
             <table>
               <thead><tr><th data-i18n="sharpa.col_axis">Axis</th><th data-i18n="sharpa.col_actual">Actual rad</th><th data-i18n="sharpa.col_target">Target rad</th><th>Kp</th><th>Kd</th><th data-i18n="sharpa.col_est_nm">Est. Torque mN·m</th></tr></thead>

@@ -32,6 +32,12 @@ header{display:flex;gap:12px 14px;align-items:flex-start;justify-content:space-b
 .vr-connect-btn[data-vr-state="connected"]{background:#f4ca89;color:#1d1607;border-color:#c59b52}
 .vr-connect-btn[data-vr-state="tracking"]{background:#8fe7cf;color:#08251e;border-color:#5ec4a8}
 .vr-connect-btn[hidden],#start[hidden]{display:none}
+.mh-connect-btn{background:var(--cyan);color:#082537;border-color:#5fc2d4;cursor:pointer}
+.mh-connect-btn[data-mh-state="waiting"]{background:#f4ca89;color:#1d1607;border-color:#c59b52}
+.mh-connect-btn[data-mh-state="connected"]{background:#8fe7cf;color:#08251e;border-color:#5ec4a8}
+.mh-connect-btn[data-mh-state="offline"]{background:#f4ca89;color:#1d1607;border-color:#c59b52}
+.mh-connect-btn[hidden],.mh-inline-btn[hidden]{display:none}
+.mh-inline-btn{background:#8fe7cf;color:#08251e;border-color:#5ec4a8;cursor:pointer}
 dialog.vr-modal{width:min(680px,94vw);padding:0;border:1px solid #3a647a;border-radius:14px;background:#132130;color:var(--bright);box-shadow:0 20px 50px rgba(0,0,0,.55)}
 dialog.vr-modal::backdrop{background:rgba(6,12,20,.68);backdrop-filter:blur(3px)}
 .vr-modal-head{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid #263c4f}
@@ -126,8 +132,27 @@ th:nth-child(2),td:nth-child(2){text-align:left}tbody tr:hover{background:#1b304
 .tc-dot{width:9px;height:9px;border-radius:50%;flex:0 0 auto}
 .tc-readout-label{color:var(--soft)}
 .tc-readout-val{color:var(--bright);font-weight:700}
-.tc-canvas-wrap{position:relative;width:100%;height:310px;border-radius:10px;overflow:hidden;border:1px solid #263d52;background:#0b1521}
+.tc-main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:stretch}
+@media(max-width:900px){.tc-main{grid-template-columns:1fr}}
+.tc-pane{display:flex;flex-direction:column;gap:7px;min-width:0;padding:9px 10px 10px;border:1px solid #22384c;border-radius:10px;background:#0c1724}
+.tc-pane-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:24px;flex-wrap:wrap}
+.tc-pane-title{font-size:13px;font-weight:700;color:#dff3f8;white-space:nowrap}
+.tc-right-tabs,.tc-pad-tabs{display:inline-flex;gap:2px;padding:2px;border:1px solid #2b4459;border-radius:7px;background:#122233}
+.tc-mini-tab,.tc-pad-btn{background:transparent;color:var(--soft);border:none;border-radius:5px;padding:3px 8px;font-size:12px;font-weight:600;cursor:pointer;line-height:1.25}
+.tc-mini-tab:hover,.tc-pad-btn:hover{color:var(--bright);background:#1b3348}
+.tc-mini-tab[aria-pressed="true"]{background:var(--cyan);color:#082537;font-weight:700}
+.tc-pad-btn[aria-pressed="true"]{background:#8fe7cf;color:#08251e;font-weight:700}
+.tc-current-peak{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;padding:2px 8px;border-radius:999px;background:#182b3d;color:var(--soft);font-variant-numeric:tabular-nums;white-space:nowrap}
+.tc-current-peak[data-active="yes"]{background:#12332a;color:#8fe7cf}
+.tc-canvas-wrap{position:relative;width:100%;height:310px;border-radius:9px;overflow:hidden;border:1px solid #263d52;background:#0b1521;margin-top:auto}
 .tc-canvas{display:block;width:100%;height:100%}
+.tc-pad-strip{display:flex;align-items:center;justify-content:space-between;gap:6px 10px;flex-wrap:wrap;padding:6px 8px;border:1px solid #1e3346;border-radius:8px;background:#101e2c;font-size:12px}
+.tc-pad-controls{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto}
+.tc-pad-label{color:var(--soft);font-weight:600;white-space:nowrap}
+.tc-pad-pills{display:flex;align-items:center;gap:5px 8px;flex-wrap:wrap}
+.tc-pad-chip{display:inline-flex;align-items:center;gap:4px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tc-pad-fname{color:var(--soft)}
+.tc-pad-fval{color:#edf6fa;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
 .tc-legend{display:flex;flex-direction:column;gap:7px;padding:9px 12px;border:1px solid #22384c;border-radius:9px;background:#111f2e;font-size:13px}
 .tc-legend-row{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap}
 .tc-legend-title{color:var(--soft);font-weight:600}
@@ -155,6 +180,7 @@ th:nth-child(2),td:nth-child(2){text-align:left}tbody tr:hover{background:#1b304
     <span id="task-switch-status" role="status"></span>
   </div>
   <div class="header-right">
+    <button type="button" id="connect-motorhand" class="mh-connect-btn" data-mh-state="idle" data-i18n="mh.connect_btn">Connect MotorHand</button>
     <button type="button" id="connect-vr" class="vr-connect-btn" data-i18n="wrist.connect_vr">Connect VR</button>
     <button id="start" disabled data-i18n="wrist.enter_xr">Enter VR Scene</button>
     <button type="button" id="lang-toggle" class="lang-toggle-btn" data-lang="en" aria-label="Switch language between English and Chinese" title="Switch language (English / 中文)"><span class="lang-opt active" data-lang-opt="en">EN</span><span class="lang-sep">/</span><span class="lang-opt" data-lang-opt="zh">中</span></button>
@@ -223,6 +249,7 @@ th:nth-child(2),td:nth-child(2){text-align:left}tbody tr:hover{background:#1b304
 <div class="g4-header">
   <div><h2 data-i18n="g4.heading">MotorHand Console</h2><span id="feedback-state" role="status" data-i18n="g4.waiting_proc">Waiting for control process</span></div>
   <div class="g4-buttons">
+    <button type="button" id="g4-connect-btn" class="mh-inline-btn" data-i18n="mh.connect_btn">Connect MotorHand</button>
     <button disabled data-control="enable" data-i18n="g4.enable">Enable Force Feedback</button>
     <button disabled data-control="disable" data-i18n="g4.disable">Stop Force Feedback</button>
     <button disabled data-control="align" hidden data-i18n="g4.align">Align Right Wrist</button>
@@ -292,6 +319,31 @@ th:nth-child(2),td:nth-child(2){text-align:left}tbody tr:hover{background:#1b304
     <div class="vr-tips" data-i18n-html="vr.tips_html">
       <strong>In-headset left controller:</strong> <strong>Left Trigger</strong> = Align horizontal table; <strong>Left Y</strong> = Toggle force feedback; <strong>AR Overlap Calibration</strong> = Start via web "Start AR Overlap Calibration" button (then <strong>Left Trigger / X</strong> to confirm &amp; save, <strong>Left Grip</strong> to reposition, <strong>Left Y</strong> to cancel).
     </div>
+  </div>
+</dialog>
+<dialog id="mh-connect-modal" class="vr-modal" data-i18n-aria="mh.modal_aria" aria-label="Connect MotorHand Exoskeleton">
+  <div class="vr-modal-head">
+    <h2 data-i18n="mh.modal_title">Connect MotorHand (USB Serial)</h2>
+    <button type="button" id="mh-modal-close" class="vr-modal-close" data-i18n-aria="vr.close_aria" aria-label="Close">×</button>
+  </div>
+  <div class="vr-modal-body">
+    <div class="vr-status-bar">
+      <span id="mh-state-badge" class="vr-pill" data-i18n="mh.badge_disconnected">MotorHand: Disconnected</span>
+      <span id="mh-port-badge" class="vr-pill" data-i18n="mh.port_none">Port: None</span>
+    </div>
+    <div class="vr-card">
+      <h3 data-i18n="mh.select_port_title">USB Serial Port</h3>
+      <p data-i18n="mh.select_port_desc">Plug in the MotorHand Encos G4 USB cable and power on 24V, then select a port and click Connect.</p>
+      <div class="vr-actions">
+        <select id="mh-port-select" style="flex:1 1 260px;min-width:200px"></select>
+        <button type="button" id="mh-port-refresh" class="vr-btn-secondary" data-i18n="mh.refresh">Refresh</button>
+      </div>
+      <div class="vr-actions">
+        <button type="button" id="mh-port-connect" data-i18n="mh.connect_action">Connect / Reconnect MotorHand</button>
+        <button type="button" id="mh-port-disconnect" class="vr-btn-secondary" data-i18n="mh.disconnect_action">Disconnect (Sim Preview)</button>
+      </div>
+    </div>
+    <p id="mh-modal-msg" class="vr-modal-msg" role="status"></p>
   </div>
 </dialog>
 </main>

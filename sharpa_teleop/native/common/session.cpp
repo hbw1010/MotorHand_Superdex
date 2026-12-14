@@ -153,9 +153,22 @@ struct ControlSession<N, G>::Impl {
         return frame;
     }
     GlovePoseT<G> pose_for(const GloveFrameT<G>& frame) {
-        auto pose = model->evaluate_motors(frame.motor_rad, last_pose ? &*last_pose : nullptr);
-        last_pose = pose;
-        return pose;
+        try {
+            auto pose = model->evaluate_motors(frame.motor_rad, last_pose ? &*last_pose : nullptr);
+            last_pose = pose;
+            return pose;
+        } catch (const std::runtime_error& error) {
+            if constexpr (N == 22) {
+                const nlohmann::json sample{
+                    {"source_ns", frame.oldest_ns},
+                    {"motor_rad", frame.motor_rad},
+                    {"encoder_deg", frame.raw_degrees},
+                };
+                throw std::runtime_error("Motorhand实测姿态闭链失败 " + sample.dump() + "：" + error.what());
+            } else {
+                throw;
+            }
+        }
     }
     void check_target(const JointArray<N>& target) const {
         if (!finite(target)) throw std::invalid_argument("non-finite 机械手 target");
@@ -599,6 +612,8 @@ ControlTick<N, G> ControlSession<N, G>::step_takeover() {
             tick.glove_driver_kd = completed->impedance.command.kd;
             tick.glove_driver_estimate_received_ns = completed->impedance.estimate_received_ns;
             tick.glove_driver_velocity_received_ns = completed->impedance.command.velocity_received_ns;
+        } else if (completed) {
+            tick.glove_driver_kd = feedback.model_motor_kd;
         }
         tick.filtered_load = feedback.filtered_load;
         tick.contact_reflection_gain = feedback.reflection_gain;
@@ -655,4 +670,6 @@ const HandDescriptor<N>& ControlSession<N, G>::descriptor() const {
 }
 template class ControlSession<20, 12>;
 template class ControlSession<20, 16>;
+template class ControlSession<22, 12>;
+template class ControlSession<22, 16>;
 } // namespace motorhand::native

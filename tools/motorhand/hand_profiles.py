@@ -155,6 +155,14 @@ class HandRuntimeBase:
                 mask |= 1 << (mid - 1)
         return mask
 
+    def ignore_overtemp_mask(self, config: dict[str, Any] | None = None) -> int:
+        cfg = config if config is not None else self.load_feedback_config()
+        mask = 0
+        for mid in cfg.get("ignore_overtemp_motor_ids", ()):
+            if isinstance(mid, int) and 1 <= mid <= self.spec.dof:
+                mask |= 1 << (mid - 1)
+        return mask
+
     def demo_axes_limits(self, axes: dict[int, tuple[str, Any]]) -> list[list[float]]:
         return [list(axes[mid][1].model_rad_limits()) for mid in axes]
 

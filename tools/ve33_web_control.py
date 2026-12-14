@@ -44,12 +44,19 @@ def panel_snapshot(state, now_ns, revision):
 class WebControl:
     def __init__(self, context, align, *, default_enabled=True, cube_switch=False, allow_reset=False,
                  local_grasp=False, demo=False, switchable_tasks=(), initial_task=None,
-                 initial_hand_model="12dof"):
+                 initial_hand_model="12dof", initial_device_port=""):
         self.align = align
         self.requested = context.Event()
         self.zero = context.Event()
         self.home = context.Event()
         self.cancel_home = context.Event()
+        self.device_port = context.Array("c", 256)
+        self.device_port.value = str(initial_device_port or "").encode()
+        self.requested_device_port = context.Array("c", 256)
+        self.requested_device_port.value = b""
+        self.device_port_requested = context.Event()
+        self.device_port_error = context.Array("c", 256)
+        self.device_port_error.value = b""
         self.task_names = tuple(switchable_tasks)
         default_task = initial_task or ("local_grasp" if local_grasp else (self.task_names[0] if self.task_names else ""))
         self.task = context.Array("c", 32)
@@ -119,6 +126,35 @@ class WebControl:
 
     def current_dof(self):
         return int(self._native_link_dof.value)
+
+    def current_device_port(self):
+        buf = getattr(self, "device_port", None)
+        return buf.value.decode() if buf is not None else ""
+
+    def has_hot_connect(self):
+        return getattr(self, "device_port_requested", None) is not None
+
+    def pending_device_port(self):
+        ev = getattr(self, "device_port_requested", None)
+        if ev is None or not ev.is_set():
+            return False, ""
+        buf = getattr(self, "requested_device_port", None)
+        return True, (buf.value.decode() if buf is not None else "")
+
+    def commit_device_port(self, port_str, error=""):
+        if not self.has_hot_connect():
+            return
+        with self.command_lock:
+            self.requested.clear()
+            if self.record_requested is not None:
+                self.record_requested.clear()
+            if port_str:
+                self.demo_axes_active.clear()
+            self.device_port.value = str(port_str or "").encode()
+            self.requested_device_port.value = b""
+            self.device_port_error.value = str(error or "")[:240].encode()
+            self.device_port_requested.clear()
+            self._publish_native_intent()
 
     def is_local_grasp(self):
         return self.grasp is not None and (not self.task_names or self.current_task() == "local_grasp")
@@ -332,8 +368,36 @@ class WebControl:
                     settings["contact_revision"] += 1
                     self.grasp.value = json.dumps(settings).encode()
                 self.scene_revision.value += 1
+            elif action == "connect_motorhand":
+                import os
+                from pathlib import Path
+                if self.zero.is_set() or self.home.is_set():
+                    raise ValueError("标零或自动回零期间不能切换串口连接")
+                req = str(message.get("port") or "").strip()
+                if not req or req.lower() == "auto":
+                    from motorhand.serial_ports import pick_default_motorhand_port
+                    req = pick_default_motorhand_port() or ""
+                    if not req:
+                        raise ValueError("未检测到可用 USB 串口设备，请确认 MotorHand 已插入电脑")
+                p = Path(req)
+                if not p.exists():
+                    raise ValueError(f"串口设备不存在: {req}")
+                if not os.access(req, os.R_OK | os.W_OK):
+                    raise ValueError(f"串口无读写权限: {req}（请检查 dialout 组权限）")
+                self.requested.clear()
+                self.demo_axes_active.clear()
+                self.device_port_error.value = b""
+                self.requested_device_port.value = str(p.resolve()).encode()
+                self.device_port_requested.set()
+            elif action == "disconnect_motorhand":
+                if self.zero.is_set() or self.home.is_set():
+                    raise ValueError("标零或自动回零期间不能断开串口")
+                self.requested.clear()
+                self.device_port_error.value = b""
+                self.requested_device_port.value = b""
+                self.device_port_requested.set()
             elif action == "zero":
-                if self.demo_grip is not None:
+                if not self.current_device_port() and self.demo_grip is not None:
                     raise ValueError("演示模式没有真机零位")
                 if self.zero.is_set() or self.home.is_set():
                     raise ValueError("正在标零或自动回零")
@@ -344,7 +408,7 @@ class WebControl:
                 self.zero.set()
                 self.requested.clear()
             elif action == "servo_home":
-                if self.demo_grip is not None:
+                if not self.current_device_port() and self.demo_grip is not None:
                     raise ValueError("演示模式没有真机伺服回零")
                 if self.zero.is_set() or self.home.is_set():
                     raise ValueError("正在标零或自动回零")
@@ -360,7 +424,7 @@ class WebControl:
                         self._native_link.request_servo_home()
                 return
             elif action == "home":
-                if self.demo_grip is not None:
+                if not self.current_device_port() and self.demo_grip is not None:
                     raise ValueError("演示模式没有真机自动回零")
                 if self.zero.is_set() or self.home.is_set():
                     raise ValueError("正在标零或自动回零")

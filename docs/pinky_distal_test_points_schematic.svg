@@ -1,0 +1,173 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 368" width="820" height="368">
+  <defs>
+    <style>
+      .t-title { font-family: "Noto Sans CJK SC", "Noto Sans CJK HK", sans-serif; font-size: 13.2px; font-weight: 700; fill: #0F172A; }
+      .t-sub   { font-family: "Noto Sans CJK SC", "Noto Sans CJK HK", sans-serif; font-size: 10.2px; fill: #475569; }
+      .t-lbl   { font-family: "Noto Sans CJK SC", "Noto Sans CJK HK", sans-serif; font-size: 10.8px; font-weight: 700; fill: #0F172A; }
+      .t-sm    { font-family: "Noto Sans CJK SC", "Noto Sans CJK HK", sans-serif; font-size: 9.6px; fill: #334155; }
+      .t-dim   { font-family: "DejaVu Sans Mono", "Noto Sans CJK SC", monospace; font-size: 9.2px; fill: #475569; }
+      .t-p1    { font-family: "Noto Sans CJK SC", sans-serif; font-size: 11px; font-weight: 700; fill: #BE123C; }
+      .t-p4a   { font-family: "Noto Sans CJK SC", sans-serif; font-size: 11px; font-weight: 700; fill: #1D4ED8; }
+      .t-p4b   { font-family: "Noto Sans CJK SC", sans-serif; font-size: 11px; font-weight: 700; fill: #047857; }
+      .t-p2    { font-family: "Noto Sans CJK SC", sans-serif; font-size: 10.2px; font-weight: 700; fill: #64748B; }
+    </style>
+    <marker id="arr-red" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#E11D48"/>
+    </marker>
+    <marker id="arr-blue" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#2563EB"/>
+    </marker>
+    <marker id="arr-green" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#059669"/>
+    </marker>
+    <marker id="arr-gray" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+      <path d="M 0 2 L 8 5 L 0 8 z" fill="#64748B"/>
+    </marker>
+  </defs>
+
+  <!-- Background -->
+  <rect x="0.6" y="0.6" width="818.8" height="366.8" rx="8" fill="#FAFBFD" stroke="#CBD5E1" stroke-width="1.2"/>
+
+  <!-- Header -->
+  <text x="18" y="25" class="t-title">小指远端（J12 PIP/DIP 闭链）力反馈自定义测试点与力臂示意图（矢状面 · 实机 CAD 比例）</text>
+  <text x="18" y="42" class="t-sub">坐标系依据 hand_motor_16dof_shell_R 零位：手背在上（+Z），指腹在下（-Z），远端向右（+X）；标注闭链有效力臂 r_eff 与等效输出力</text>
+
+  <!-- Subtle CAD reference grid -->
+  <g stroke="#E2E8F0" stroke-width="0.7" stroke-dasharray="3,3">
+    <line x1="28" y1="186" x2="554" y2="186"/>
+    <line x1="138" y1="66" x2="138" y2="250"/>
+    <line x1="274" y1="66" x2="274" y2="250"/>
+    <line x1="412" y1="66" x2="412" y2="250"/>
+  </g>
+
+  <!-- Dorsal Palm Base Mount -->
+  <rect x="30" y="152" width="84" height="58" rx="6" fill="#E2E8F0" stroke="#64748B" stroke-width="1.4"/>
+  <text x="72" y="177" text-anchor="middle" class="t-lbl">手背底板</text>
+  <text x="72" y="192" text-anchor="middle" class="t-dim">pinky_mount</text>
+
+  <!-- Phalanx 1: Proximal (MCP -> PIP) -->
+  <rect x="134" y="164" width="136" height="42" rx="11" fill="#FFFFFF" stroke="#334155" stroke-width="1.8"/>
+  <text x="202" y="182" text-anchor="middle" class="t-lbl">近节指骨（MCP）</text>
+  <text x="202" y="196" text-anchor="middle" class="t-dim">pinky_mcp_link</text>
+
+  <!-- Phalanx 2: Middle (PIP -> DIP) -->
+  <rect x="276" y="167" width="132" height="39" rx="10" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="1.8"/>
+  <text x="342" y="184" text-anchor="middle" class="t-lbl" fill="#1E3A8A">中节指骨（PIP）</text>
+  <text x="342" y="198" text-anchor="middle" class="t-dim">pinky_pip_link</text>
+
+  <!-- Phalanx 3: Distal (DIP -> Tip) -->
+  <path d="M 414 170 L 516 170 C 538 170 546 179 546 188 C 546 197 538 206 516 206 L 414 206 Z"
+        fill="#FFF1F2" stroke="#BE123C" stroke-width="1.8"/>
+  <text x="476" y="186" text-anchor="middle" class="t-lbl" fill="#9F1239">远节指尖（DIP）</text>
+  <text x="476" y="199" text-anchor="middle" class="t-dim">pinky_dip_link</text>
+
+  <!-- Anatomical Joint Pivots -->
+  <g>
+    <circle cx="136" cy="185" r="5.8" fill="#475569" stroke="#FFFFFF" stroke-width="1.5"/>
+    <text x="140" y="150" text-anchor="middle" class="t-dim">MCP 轴</text>
+
+    <circle cx="274" cy="186" r="6.2" fill="#1D4ED8" stroke="#FFFFFF" stroke-width="1.5"/>
+    <text x="274" y="156" text-anchor="middle" class="t-dim" fill="#1D4ED8">PIP 轴</text>
+
+    <circle cx="412" cy="187" r="6.2" fill="#059669" stroke="#FFFFFF" stroke-width="1.5"/>
+    <text x="412" y="158" text-anchor="middle" class="t-dim" fill="#059669">DIP 轴</text>
+  </g>
+
+  <!-- Dorsal Motor J12 & Closed-Chain Linkage Rods -->
+  <circle cx="262" cy="118" r="17" fill="#E2E8F0" stroke="#334155" stroke-width="2"/>
+  <circle cx="262" cy="118" r="6.5" fill="#94A3B8" stroke="#1E293B" stroke-width="1.2"/>
+  <text x="236" y="113" text-anchor="end" class="t-lbl">J12 远端联动电机</text>
+  <text x="236" y="128" text-anchor="end" class="t-dim">d(PIP)/dq_m = 1.27</text>
+
+  <!-- J12 Drive Arm + PIP/DIP Closed-chain linkages -->
+  <g stroke="#334155" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <line x1="262" y1="118" x2="300" y2="93"/>
+    <line x1="300" y1="93" x2="356" y2="108"/>
+    <line x1="356" y1="108" x2="342" y2="167"/>
+    <line x1="356" y1="108" x2="440" y2="120"/>
+    <line x1="440" y1="120" x2="454" y2="170"/>
+  </g>
+  <g fill="#FFFFFF" stroke="#1E293B" stroke-width="1.4">
+    <circle cx="300" cy="93" r="3.6"/>
+    <circle cx="356" cy="108" r="3.6"/>
+    <circle cx="440" cy="120" r="3.6"/>
+    <circle cx="342" cy="167" r="3.4"/>
+    <circle cx="454" cy="170" r="3.4"/>
+  </g>
+  <text x="328" y="84" class="t-sm">闭链四连杆传动（PIP/DIP 耦合）</text>
+
+  <!-- TEST POINTS & BIDIRECTIONAL FORCE ARROWS -->
+  <!-- P2 Reference (Proximal) -->
+  <circle cx="210" cy="206" r="5" fill="#64748B" stroke="#FFFFFF" stroke-width="1.5"/>
+  <line x1="210" y1="215" x2="210" y2="245" stroke="#64748B" stroke-width="1.6" marker-start="url(#arr-gray)" marker-end="url(#arr-gray)"/>
+  <text x="210" y="261" text-anchor="middle" class="t-p2">P2（参考近节）</text>
+  <text x="210" y="274" text-anchor="middle" class="t-dim">r=30.2mm (J11)</text>
+
+  <!-- P4-A Custom Mid-Phalanx (Rigid PIP zone) -->
+  <circle cx="342" cy="206" r="6.2" fill="#2563EB" stroke="#FFFFFF" stroke-width="1.8"/>
+  <line x1="342" y1="216" x2="342" y2="248" stroke="#2563EB" stroke-width="2.2" marker-start="url(#arr-blue)" marker-end="url(#arr-blue)"/>
+  <text x="342" y="265" text-anchor="middle" class="t-p4a">P4-A（自定义中节）</text>
+  <text x="342" y="279" text-anchor="middle" class="t-dim">r_eff = 17.2 mm/rad</text>
+  <text x="342" y="292" text-anchor="middle" class="t-sm">抗屈 ↑ / 抗伸 ↓</text>
+
+  <!-- P4-B Custom DIP Crease (offset cleanly downward without crossing dimension bars) -->
+  <circle cx="422" cy="206" r="5.8" fill="#059669" stroke="#FFFFFF" stroke-width="1.8"/>
+  <line x1="422" y1="216" x2="422" y2="246" stroke="#059669" stroke-width="2" marker-start="url(#arr-green)" marker-end="url(#arr-green)"/>
+  <line x1="422" y1="248" x2="422" y2="310" stroke="#059669" stroke-width="1" stroke-dasharray="2,2"/>
+  <text x="422" y="325" text-anchor="middle" class="t-p4b">P4-B（自定义 DIP 折痕）</text>
+  <text x="422" y="339" text-anchor="middle" class="t-dim">r_eff = 57.7 mm/rad</text>
+
+  <!-- P1 Standard Distal Tip -->
+  <circle cx="502" cy="206" r="6.2" fill="#E11D48" stroke="#FFFFFF" stroke-width="1.8"/>
+  <line x1="502" y1="216" x2="502" y2="248" stroke="#E11D48" stroke-width="2.2" marker-start="url(#arr-red)" marker-end="url(#arr-red)"/>
+  <text x="502" y="265" text-anchor="middle" class="t-p1">P1（标准远节指腹）</text>
+  <text x="502" y="279" text-anchor="middle" class="t-dim">r_eff = 75.3 mm/rad</text>
+  <text x="502" y="292" text-anchor="middle" class="t-sm">抗屈 ↑ / 抗伸 ↓</text>
+
+  <!-- Dimension bar PIP -> P4-A (cleanly left of P4-B, zero crossing) -->
+  <g stroke="#64748B" stroke-width="1">
+    <line x1="274" y1="322" x2="342" y2="322" marker-start="url(#arr-gray)" marker-end="url(#arr-gray)"/>
+  </g>
+  <text x="308" y="316" text-anchor="middle" class="t-dim">~17 mm</text>
+
+  <!-- Scale bar -->
+  <g stroke="#94A3B8" stroke-width="1.1">
+    <line x1="34" y1="336" x2="104" y2="336"/>
+    <line x1="34" y1="332" x2="34" y2="340"/>
+    <line x1="104" y1="332" x2="104" y2="340"/>
+  </g>
+  <text x="69" y="330" text-anchor="middle" class="t-dim">比例尺 20 mm</text>
+
+  <!-- Right-side Summary Card (generous height & padding) -->
+  <rect x="564" y="60" width="242" height="292" rx="7" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+  <rect x="564" y="60" width="242" height="26" rx="7" fill="#F1F5F9"/>
+  <text x="576" y="77" class="t-lbl">小指远端（J12）测点实测汇总</text>
+
+  <!-- P1 block -->
+  <circle cx="578" cy="105" r="4.2" fill="#E11D48"/>
+  <text x="588" y="109" class="t-p1">P1 远节指腹中心（标准）</text>
+  <text x="576" y="124" class="t-sm">· 位置：远节指环腹面中心（距 PIP ~43 mm）</text>
+  <text x="576" y="138" class="t-sm">· 有效力臂：75.3 mm/rad（0°）</text>
+  <text x="576" y="152" class="t-sm">· 持续 / 峰值：0.63 N / 2.76 N（手册 ~0.6/2.5）</text>
+
+  <line x1="576" y1="163" x2="794" y2="163" stroke="#E2E8F0"/>
+
+  <!-- P4-B block -->
+  <circle cx="578" cy="179" r="4.2" fill="#059669"/>
+  <text x="588" y="183" class="t-p4b">P4-B DIP 折痕指腹（自定义）</text>
+  <text x="576" y="198" class="t-sm">· 位置：中/远节交界腹面（距 PIP ~30 mm）</text>
+  <text x="576" y="212" class="t-sm">· 有效力臂：57.7 mm/rad（0°）</text>
+  <text x="576" y="226" class="t-sm">· 持续 / 峰值：0.82 N / 3.60 N</text>
+
+  <line x1="576" y1="237" x2="794" y2="237" stroke="#E2E8F0"/>
+
+  <!-- P4-A block -->
+  <circle cx="578" cy="253" r="4.2" fill="#2563EB"/>
+  <text x="588" y="257" class="t-p4a">P4-A 中节远端指腹（自定义推荐）</text>
+  <text x="576" y="272" class="t-sm">· 位置：中节指环远端腹面（距 PIP ~17 mm）</text>
+  <text x="576" y="286" class="t-sm">· 有效力臂：15.5–17.2 mm/rad（全行程极稳）</text>
+  <text x="576" y="300" class="t-sm">· 持续 / 峰值：2.74 N / 12.00 N</text>
+
+  <rect x="574" y="314" width="222" height="25" rx="5" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="0.8"/>
+  <text x="685" y="330" text-anchor="middle" class="t-dim" fill="#1E40AF">J12 实测: R²=0.985 · 迟滞 2.5% · ±0.145°</text>
+</svg>

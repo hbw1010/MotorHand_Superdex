@@ -1,7 +1,8 @@
-"""真机力反馈（WujiHand2）遥操、力反馈与实时接管 Web 控制服务（完全独立于外部仓库）。"""
+"""真机力反馈（WujiHand2 / Sharpa WaveSE）遥操、力反馈与实时接管 Web 控制服务（完全独立于外部仓库）。"""
 from __future__ import annotations
 
 from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -31,7 +32,7 @@ except ImportError:
     from tools.wuji_demo import demo_stage_for_position, export_wuji_demo_jsonl
 
 SHARPA_FINGER_PREFIXES = ("thumb", "index", "middle", "ring", "pinky")
-AVAILABLE_ROBOTS = ("wuji",)
+AVAILABLE_ROBOTS = ("wuji", "sharpa")
 ROBOT_META = {
     "wuji": {
         "id": "wuji",
@@ -40,27 +41,174 @@ ROBOT_META = {
         "dof": 20,
         "binary": "motorhand_wuji",
         "default_firmware": "",
+        "expected_pn_right": "",
+        "expected_pn_left": "",
+        "has_clear_latch": False,
         "load_unit": "A",
         "serial_required": False,
         "serial_placeholder": "留空自动选单台设备，或手输 SN",
         "firmware_placeholder": "留空自动识别固件",
     },
+    "sharpa": {
+        "id": "sharpa",
+        "label": "Sharpa WaveSE (22-DOF)",
+        "short_label": "Sharpa WaveSE",
+        "dof": 22,
+        "binary": "motorhand_sharpa",
+        "default_firmware": "3.0.10",
+        "expected_pn_right": "WaveSE-R-01",
+        "expected_pn_left": "WaveSE-L-01",
+        "has_clear_latch": True,
+        "load_unit": "N·m",
+        "serial_required": True,
+        "serial_placeholder": "点「自动识别」自动填入或手输 SN",
+        "firmware_placeholder": "3.0.10",
+    },
 }
+
+
+VALID_FEEDBACK_MODES = ("linear", "driver-impedance", "torque")
 
 
 def normalize_robot(robot: str | None) -> str:
     value = str(robot or "wuji").strip().lower()
     if value in ("wuji", "wujihand", "wujihand2"):
         return "wuji"
-    raise ValueError(f"不支持的灵巧手型号: {robot}（当前仅支持 WujiHand2）")
+    if value in ("sharpa", "wavese", "sharpa_wavese"):
+        return "sharpa"
+    raise ValueError(f"不支持的灵巧手型号: {robot}（当前支持 WujiHand2 / Sharpa WaveSE）")
+
+
+def normalize_feedback_mode(mode: str | None) -> str:
+    value = str(mode or "linear").strip().lower()
+    if value in ("linear", "current", "current-feedforward", "force-linear"):
+        return "linear"
+    if value in ("driver-impedance", "impedance"):
+        return "driver-impedance"
+    if value == "torque":
+        return "torque"
+    raise ValueError(f"不支持的力反馈模式: {mode}（当前支持 linear / driver-impedance / torque）")
+
+
+def _load_robot_joint_names(robot: str, hand: str = "right") -> list[str]:
+    """从 URDF 提取灵巧手转动关节名列表，使只读连接 (inspect) 帧也能立即驱动 3D FK 与遥测表。"""
+    from xml.etree import ElementTree as _ET
+
+    r = normalize_robot(robot)
+    side = "left" if hand == "left" else "right"
+    if r == "sharpa":
+        urdf = SHARPA_ROOT / "assets/sharpa-hand/wave_01" / f"{side}_sharpa_wave" / f"{side}_sharpa_wave.urdf"
+    else:
+        pad_urdf = SHARPA_ROOT / "assets/wuji-hand2/body/urdf" / f"{side}_pad.urdf"
+        urdf = pad_urdf if pad_urdf.is_file() else (SHARPA_ROOT / "assets/wuji-hand2/body/urdf" / f"{side}.urdf")
+    if not urdf.is_file():
+        return []
+    try:
+        root = _ET.parse(urdf).getroot()
+        return [
+            str(j.attrib["name"])
+            for j in root.findall("joint")
+            if j.attrib.get("type") == "revolute" and j.attrib.get("name")
+        ]
+    except Exception:
+        return []
+
+
+def _ensure_sharpa_subnet(log_fn=None) -> bool:
+    """确保插线的物理有线网口已挂载 Sharpa WaveSE 所需的 192.168.10.0/24 网段。"""
+    try:
+        addr_proc = subprocess.run(
+            ["ip", "-4", "-o", "addr", "show"],
+            capture_output=True, text=True, timeout=2, check=False,
+        )
+        if "192.168.10." in (addr_proc.stdout or ""):
+            return True
+
+        sys_net = Path("/sys/class/net")
+        wired_nics: list[str] = []
+        if sys_net.is_dir():
+            for entry in sorted(sys_net.iterdir()):
+                nic = entry.name
+                if nic == "lo" or nic.startswith(("docker", "br-", "veth", "virbr", "tun", "tap", "wl")):
+                    continue
+                if (entry / "wireless").exists() or (entry / "bridge").exists():
+                    continue
+                carrier_file = entry / "carrier"
+                try:
+                    if carrier_file.is_file() and carrier_file.read_text(encoding="utf-8").strip() == "1":
+                        wired_nics.append(nic)
+                except OSError:
+                    continue
+        if not wired_nics:
+            return False
+
+        nm_list = subprocess.run(
+            ["nmcli", "-t", "-f", "NAME,TYPE", "connection", "show"],
+            capture_output=True, text=True, timeout=3, check=False,
+        )
+        if nm_list.returncode != 0:
+            return False
+
+        eth_profiles: list[str] = []
+        for line in (nm_list.stdout or "").splitlines():
+            if ":" not in line:
+                continue
+            name, ctype = line.rsplit(":", 1)
+            if ctype.strip() == "802-3-ethernet" and name.strip():
+                eth_profiles.append(name.strip())
+        if "unitree_wuji" in eth_profiles:
+            eth_profiles.remove("unitree_wuji")
+            eth_profiles.insert(0, "unitree_wuji")
+
+        matched_profile = ""
+        for prof in eth_profiles:
+            show_proc = subprocess.run(
+                ["nmcli", "-g", "ipv4.addresses", "connection", "show", prof],
+                capture_output=True, text=True, timeout=2, check=False,
+            )
+            if "192.168.10." in (show_proc.stdout or ""):
+                matched_profile = prof
+                break
+
+        if not matched_profile:
+            return False
+
+        nic = wired_nics[0]
+        up_proc = subprocess.run(
+            ["nmcli", "connection", "up", matched_profile, "ifname", nic],
+            capture_output=True, text=True, timeout=6, check=False,
+        )
+        if up_proc.returncode == 0:
+            if callable(log_fn):
+                log_fn(f"已自动切换有线网口 {nic} 至 {matched_profile} (192.168.10.0/24)")
+            time.sleep(0.25)
+            return True
+    except Exception:
+        pass
+    return False
 
 
 def _canonical_wuji_joint(name: str) -> str:
-    """将 WujiHand2 关节名归一化为与 MotorHand 一致的无左右前缀名称（如 r_index_finger_pip -> index_pip）。"""
+    """将 WujiHand2 / Sharpa 关节名归一化为与 MotorHand 一致的无左右前缀名称（如 r_index_finger_pip / right_index_PIP -> index_pip）。"""
     text = str(name or "").strip().lower()
-    if text.startswith(("r_", "l_")):
-        text = text[2:]
-    return text.replace("_finger_", "_")
+    for pfx in ("right_", "left_", "r_", "l_"):
+        if text.startswith(pfx):
+            text = text[len(pfx):]
+            break
+    text = text.replace("_finger_", "_")
+    if text == "thumb_cmc_fe":
+        return "thumb_cmc_flex"
+    if text == "thumb_cmc_aa":
+        return "thumb_cmc_abd"
+    if text in ("thumb_mcp_fe", "thumb_mcp_aa"):
+        return "thumb_mcp"
+    if text.endswith("_mcp_fe"):
+        return text[:-7] + "_mcp_flex"
+    if text.endswith("_mcp_aa"):
+        return text[:-7] + "_mcp_abd"
+    if text == "pinky_cmc":
+        return "pinky_mcp_flex"
+    return text
 
 
 def _finger_of_joint(canonical_name: str) -> str | None:
@@ -100,7 +248,8 @@ def extract_scene_forces(
     filtered_loads = frame.get("filtered_load_nm") or []
     raw_loads = frame.get("load_nm") or []
     load_fracs = frame.get("load_fraction") or []
-    is_sim_nm = frame.get("load_unit") == "newton_metre"
+    feedback_mode = str(frame.get("feedback_mode") or "")
+    is_sim_nm = frame.get("load_unit") in ("newton_metre", "Nm") or frame.get("robot") == "sharpa"
     full_scale = 0.35 if is_sim_nm else 0.55
 
     for idx, (name, hit) in enumerate(zip(names, contacts)):
@@ -121,7 +270,21 @@ def extract_scene_forces(
         if intensity > wuji_forces.get(canon, 0.0):
             wuji_forces[canon] = intensity
 
-    # 1) 将 WujiHand2 实时受力关节映射到左侧 MotorHand 对应关节（含 PIP/DIP 耦合连杆）
+    if feedback_mode == "linear" and not wuji_forces and names:
+        for idx, name in enumerate(names):
+            frac_val = _finite_float(load_fracs, idx)
+            if frac_val is None or abs(frac_val) < 0.18:
+                continue
+            canon = _canonical_wuji_joint(name)
+            finger = _finger_of_joint(canon)
+            if finger:
+                fingers.add(finger)
+            norm = min(1.0, max(0.0, (abs(frac_val) - 0.15) / 0.65))
+            intensity = round(min(1.0, max(0.38, 0.38 + 0.62 * norm)), 3)
+            if intensity > wuji_forces.get(canon, 0.0):
+                wuji_forces[canon] = intensity
+
+    # 1) 将 WujiHand2 / Sharpa 实时受力关节映射到左侧 MotorHand 对应关节（含 PIP/DIP 耦合连杆）
     for canon, val in wuji_forces.items():
         if val > glove_forces.get(canon, 0.0):
             glove_forces[canon] = val
@@ -136,11 +299,10 @@ def extract_scene_forces(
             if coupled > glove_forces.get(dip_key, 0.0):
                 glove_forces[dip_key] = coupled
 
-    # 2) 融合 MotorHand 实际阻抗/力矩反馈输出（仅在真实接触阻抗 kp>0 或纯力矩模式下计入，避免自由运动摩擦补偿误亮）
+    # 2) 融合 MotorHand 实际阻抗/电流前馈力矩输出（仅在真实接触阻抗 kp>0 或纯力矩/电流前馈模式下计入）
     glove_kp = frame.get("glove_driver_kp")
     glove_pd = frame.get("glove_driver_pd_nm")
     glove_nom = frame.get("glove_nominal_nm")
-    feedback_mode = str(frame.get("feedback_mode") or "")
 
     def _apply_glove_joint(gjoint: str, level: float) -> None:
         val = round(min(1.0, max(0.0, level)), 3)
@@ -163,7 +325,7 @@ def extract_scene_forces(
             if kp > 1e-6 or pd > 0.05:
                 imp = min(1.0, max(0.42, 0.42 + 0.58 * min(1.0, pd / 2.5)))
                 _apply_glove_joint(gjoint, imp)
-    elif feedback_mode == "torque" and isinstance(glove_nom, list) and glove_joint_names:
+    elif feedback_mode in ("torque", "linear") and isinstance(glove_nom, list) and glove_joint_names:
         for idx, gjoint in enumerate(glove_joint_names):
             nm = abs(_finite_float(glove_nom, idx) or 0.0)
             if nm > 0.15:
@@ -346,8 +508,12 @@ def load_web_config() -> dict:
     """读取真机力反馈 Web 默认配置（sharpa_teleop/config/web_config.json）。"""
     defaults = {
         "default_robot": "wuji",
-        "default_mode": "force-contact",
+        "default_mode": "force-linear",
+        "default_feedback_mode": "linear",
         "default_hand": "right",
+        "approved_firmware": "3.0.10",
+        "expected_pn_right": "WaveSE-R-01",
+        "expected_pn_left": "WaveSE-L-01",
         "default_hardness": 1.0,
         "default_rate_hz": 50,
         "skip_glove_home_default": True,
@@ -403,7 +569,7 @@ def _free_udp_port() -> int:
 
 
 def resolve_robot_binary(robot: str = "wuji", simulation: bool = False) -> Path | None:
-    """解析 WujiHand2 原生控制二进制；优先含真实 SDK 的构建产物。"""
+    """按灵巧手型号解析原生控制二进制；优先含真实 SDK 的构建产物。"""
     bin_name = ROBOT_META[normalize_robot(robot)]["binary"]
     hw_bin = SHARPA_ROOT / ".cache/sharpa-control" / bin_name
     sim_bin = SHARPA_ROOT / ".cache/sharpa-sim-control" / bin_name
@@ -413,6 +579,11 @@ def resolve_robot_binary(robot: str = "wuji", simulation: bool = False) -> Path 
                 return cand
         return None
     return hw_bin if hw_bin.is_file() else None
+
+
+def resolve_sharpa_binary(simulation: bool = False) -> Path | None:
+    """向后兼容别名：解析 Sharpa WaveSE 控制二进制。"""
+    return resolve_robot_binary("sharpa", simulation=simulation)
 
 
 def build_runtime_mapping(zero_path: Path | None, base_mapping: Path | None = None,
@@ -450,6 +621,7 @@ class SharpaManager:
     def __init__(self, *, glove_port: str | None = None, zero_path: Path | None = None,
                  binary_override: Path | None = None, hand_model: str = "12dof",
                  robot: str = "wuji"):
+        web_cfg = load_web_config()
         self.glove_port = glove_port or ""
         self.zero_path = zero_path
         self.binary_override = binary_override
@@ -460,6 +632,14 @@ class SharpaManager:
         self._mode: str = ""
         self._hand: str = "right"
         self._serial: str = ""
+        self._pn: str = ""
+        self._firmware: str = ""
+        self._device_address: str = ""
+        self._device_connected: bool = False
+        self._has_scanned: bool = False
+        self._discovering: bool = False
+        self._feedback_mode: str = normalize_feedback_mode(web_cfg.get("default_feedback_mode", "linear"))
+        self._on_glove_port_auto_connected = None
         self._telemetry_sock: socket.socket | None = None
         self._telemetry_thread: threading.Thread | None = None
         self._log_thread: threading.Thread | None = None
@@ -483,6 +663,20 @@ class SharpaManager:
         self._demo_stage_index: int = 0
         self._scene_bridge: SharpaSceneBridge | None = None
 
+    def set_feedback_mode(self, feedback_mode: str) -> dict:
+        mode = normalize_feedback_mode(feedback_mode)
+        with self._lock:
+            self._feedback_mode = mode
+            if isinstance(self._latest_frame, dict) and not self.is_running():
+                self._latest_frame["feedback_mode"] = mode
+        label_cn = (
+            "电流前馈 (MIT τ_ff)"
+            if mode == "linear"
+            else ("纯力矩接触" if mode == "torque" else "位置阻抗 (Pos+Kp+Kd)")
+        )
+        self._append_log(f"力反馈模式已切换为: {label_cn}")
+        return self.status()
+
     def set_robot(self, robot: str) -> dict:
         target = normalize_robot(robot)
         if self.is_running():
@@ -494,6 +688,10 @@ class SharpaManager:
                 self._discovered = []
                 self._last_inspect = None
                 self._serial = ""
+                self._pn = ""
+                self._firmware = ""
+                self._device_address = ""
+                self._device_connected = False
                 self._latest_frame = None
                 self._latest_frame_ts = 0.0
                 self._last_error = None
@@ -546,7 +744,7 @@ class SharpaManager:
         items = []
         for p in sorted(RECORDINGS_DIR.glob("*.jsonl"), key=lambda x: x.stat().st_mtime, reverse=True):
             st = p.stat()
-            rec_robot = "wuji"
+            rec_robot = "wuji" if p.name.lower().startswith("wuji") else "sharpa"
             try:
                 with p.open("r", encoding="utf-8") as fh:
                     first = fh.readline().strip()
@@ -597,50 +795,218 @@ class SharpaManager:
             out.append(entry)
         return out
 
-    def discover(self, robot: str | None = None) -> list[dict]:
+    def _auto_connect_glove_port(self) -> str:
+        """若当前尚未绑定 MotorHand 串口，自动检测并连接可读写 USB 串口。"""
+        if self.glove_port and Path(self.glove_port).exists():
+            return self.glove_port
+        try:
+            from motorhand.serial_ports import pick_default_motorhand_port
+
+            cand = pick_default_motorhand_port() or ""
+            if cand and Path(cand).exists() and os.access(cand, os.R_OK | os.W_OK):
+                resolved = str(Path(cand).resolve())
+                self.glove_port = resolved
+                self._append_log(f"已自动连接 MotorHand 串口: {resolved}")
+                cb = self._on_glove_port_auto_connected
+                if callable(cb):
+                    try:
+                        cb(resolved)
+                    except Exception:
+                        pass
+        except Exception:
+            pass
+        return self.glove_port
+
+    def _apply_inspect_preview(self, data: dict, *, robot: str, hand: str, pn: str = "", address: str = "") -> None:
+        """将只读连接 (inspect) 返回的真机姿态同步至状态缓存与 3D 视窗，实现自动连接即所见。"""
+        joint_names = _load_robot_joint_names(robot, hand)
+        pos = data.get("position_rad")
+        load_unit = "newton_metre" if robot == "sharpa" else "ampere"
+        preview_frame = {
+            **data,
+            "robot": robot,
+            "hand": hand,
+            "joint_names": joint_names if (isinstance(pos, list) and len(joint_names) == len(pos)) else [],
+            "load_unit": load_unit,
+            "feedback_mode": self._feedback_mode,
+            "simulated": False,
+        }
+        with self._lock:
+            self._device_connected = True
+            if data.get("serial"):
+                self._serial = str(data["serial"])
+            if data.get("firmware"):
+                self._firmware = str(data["firmware"])
+            if pn:
+                self._pn = pn
+            if address:
+                self._device_address = address
+            if not self.is_running():
+                self._latest_frame = preview_frame
+                self._latest_frame_ts = time.monotonic()
+        if self._scene_bridge is not None and preview_frame["joint_names"]:
+            self._scene_bridge.update_from_frame(preview_frame)
+
+    def discover(self, robot: str | None = None, *, auto_connect: bool = True) -> list[dict]:
         if self.is_running():
             raise ValueError("控制会话运行期间不能执行设备发现，请先安全停止")
 
-        mode = str(robot or "auto").strip().lower()
-        target = "wuji" if mode in ("auto", "all") else normalize_robot(mode)
-        if resolve_robot_binary(target, simulation=False) is None:
-            raise RuntimeError("未找到 WujiHand2 真机二进制产物 motorhand_wuji")
-
+        with self._lock:
+            self._discovering = True
         try:
-            found = self._discover_single_robot(target)
-        except Exception as exc:
-            err = f"{ROBOT_META[target]['short_label']}: {exc}"
+            if auto_connect:
+                self._auto_connect_glove_port()
+
+            mode = str(robot or "auto").strip().lower()
+            if mode in ("auto", "all"):
+                targets = [r for r in AVAILABLE_ROBOTS if resolve_robot_binary(r, simulation=False) is not None]
+                if not targets:
+                    raise RuntimeError("未找到 WujiHand2 或 Sharpa WaveSE 真机二进制产物")
+            else:
+                r = normalize_robot(mode)
+                if r != self._robot:
+                    self.set_robot(r)
+                if resolve_robot_binary(r, simulation=False) is None:
+                    raise RuntimeError(f"未找到 {ROBOT_META[r]['short_label']} 真机二进制产物 {ROBOT_META[r]['binary']}")
+                targets = [r]
+
+            if "sharpa" in targets:
+                _ensure_sharpa_subnet(self._append_log)
+
+            found: list[dict] = []
+            errors: list[str] = []
+            with ThreadPoolExecutor(max_workers=len(targets)) as pool:
+                futs = {r: pool.submit(self._discover_single_robot, r) for r in targets}
+                for r, fut in futs.items():
+                    try:
+                        found.extend(fut.result())
+                    except Exception as exc:
+                        errors.append(f"{ROBOT_META[r]['short_label']}: {exc}")
+
+            if not found and errors:
+                joined = "；".join(errors)
+                with self._lock:
+                    self._discovered = []
+                    self._has_scanned = True
+                    self._device_connected = False
+                    self._last_error = joined
+                self._append_log(f"discover 失败: {joined}")
+                if len(targets) == 1:
+                    raise RuntimeError(errors[0])
+                return []
+
+            with self._lock:
+                self._discovered = found
+                self._has_scanned = True
+                self._last_error = None
+                prev_serial = self._serial
+                prev_robot = self._robot
+
+            if not found:
+                with self._lock:
+                    self._device_connected = False
+                self._append_log("自动扫描完成：未检测到在线真机灵巧手")
+                return []
+
+            picked = None
+            if len(found) == 1:
+                picked = found[0]
+            else:
+                for d in found:
+                    if prev_serial and d.get("serial") == prev_serial:
+                        picked = d
+                        break
+                if picked is None:
+                    for d in found:
+                        if d.get("robot") == prev_robot:
+                            picked = d
+                            break
+                if picked is None:
+                    picked = found[0]
+
+            p_robot = normalize_robot(picked.get("robot") or prev_robot)
+            p_hand = picked["hand"] if picked.get("hand") in ("right", "left") else self._hand
+            p_serial = str(picked.get("serial") or "")
+            p_pn = str(picked.get("pn") or "")
+            p_fw = str(picked.get("firmware") or ROBOT_META[p_robot]["default_firmware"] or "")
+            p_addr = str(picked.get("address") or "")
+
+            if p_robot != self._robot:
+                self.set_robot(p_robot)
+            with self._lock:
+                self._discovered = found
+                self._has_scanned = True
+                self._hand = p_hand
+                self._serial = p_serial
+                self._pn = p_pn
+                self._firmware = p_fw
+                self._device_address = p_addr
+            if self._scene_bridge is not None:
+                self._scene_bridge.glb_bytes(hand=p_hand, glove_model=self._hand_model, robot=p_robot)
+
+            ip_tag = f" · {p_addr}" if p_addr else ""
+            hand_cn = "左手" if p_hand == "left" else "右手"
+            if len(found) == 1:
+                self._append_log(f"自动识别到设备：{picked['robot_label']} {hand_cn} (SN={p_serial}{ip_tag})")
+            else:
+                self._append_log(f"自动扫描完成：发现 {len(found)} 台灵巧手，已选中 {picked['robot_label']} ({p_serial})")
+
+            if auto_connect:
+                try:
+                    info = self.inspect(
+                        p_serial,
+                        hand=p_hand,
+                        firmware=p_fw,
+                        pn=p_pn,
+                        robot=p_robot,
+                        address=p_addr,
+                    )
+                    self._append_log(
+                        f"已自动连接真机：{picked['robot_label']} {hand_cn} (SN={info.get('serial') or p_serial}{ip_tag}) · 力反馈默认电流前馈模式"
+                    )
+                except Exception as exc:
+                    with self._lock:
+                        self._device_connected = False
+                        self._last_error = str(exc)
+                    self._append_log(f"自动连接握手未通过: {exc}")
+            return found
+        finally:
+            with self._lock:
+                self._discovering = False
+
+    def clear_link_latch(self, serial: str) -> dict:
+        if self.is_running():
+            raise ValueError("控制会话运行期间不能执行清除网线锁存，请先安全停止")
+        if not ROBOT_META[self._robot]["has_clear_latch"]:
+            raise ValueError(f"{ROBOT_META[self._robot]['short_label']} 无需清网线锁存（仅 Sharpa WaveSE 适用）")
+        if not serial or not serial.strip():
+            raise ValueError("请先填写或发现 Sharpa 序列号 (SN)")
+        binary = self._binary(simulation=False)
+        proc = subprocess.run(
+            [str(binary), "clear-link-latch", "--root", str(SHARPA_ROOT), "--serial", serial.strip()],
+            capture_output=True, text=True, timeout=12, check=False,
+        )
+        if proc.returncode != 0:
+            err = (proc.stderr or proc.stdout or "清除网线锁存失败").strip()
             with self._lock:
                 self._last_error = err
-            self._append_log(f"discover 失败: {err}")
-            raise RuntimeError(err) from exc
-
+            self._append_log(f"clear-link-latch 失败: {err}")
+            raise RuntimeError(err)
+        data = _extract_json_from_stdout(proc.stdout, dict)
         with self._lock:
-            self._discovered = found
             self._last_error = None
-            if len(found) == 1:
-                only = found[0]
-                self._hand = only["hand"] if only.get("hand") in ("right", "left") else self._hand
-                self._serial = str(only.get("serial") or "")
+        self._append_log(f"已清除网线锁存 (0x0907): {data}")
+        return data
 
-        if len(found) == 1:
-            only = found[0]
-            if self._scene_bridge is not None:
-                self._scene_bridge.glb_bytes(hand=self._hand, glove_model=self._hand_model, robot=self._robot)
-            ip_tag = f" · {only['address']}" if only.get("address") else ""
-            hand_cn = "左手" if only.get("hand") == "left" else "右手"
-            self._append_log(f"自动识别到唯一设备：{only['robot_label']} {hand_cn} (SN={only.get('serial')}{ip_tag})")
-        else:
-            self._append_log(f"自动扫描完成：共发现 {len(found)} 台 WujiHand2 设备")
-        return found
-
-    def inspect(self, serial: str, *, hand: str = "right", firmware: str = "",
-                robot: str | None = None) -> dict:
+    def inspect(self, serial: str, *, hand: str = "right", firmware: str = "", pn: str = "",
+                robot: str | None = None, address: str = "") -> dict:
         if self.is_running():
             raise ValueError("控制会话运行期间不能执行只读体检，请先安全停止")
-        if robot:
-            normalize_robot(robot)
+        if robot and normalize_robot(robot) != self._robot:
+            self.set_robot(robot)
         meta = ROBOT_META[self._robot]
+        if meta["serial_required"] and (not serial or not serial.strip()):
+            raise ValueError(f"请先填写或发现 {meta['short_label']} 序列号 (SN)")
         if hand not in ("right", "left"):
             raise ValueError("手侧必须为 right 或 left")
         binary = self._binary(simulation=False)
@@ -649,10 +1015,13 @@ class SharpaManager:
             cmd += ["--serial", serial.strip()]
         if firmware and firmware.strip():
             cmd += ["--approved-firmware", firmware.strip()]
+        if pn and pn.strip() and self._robot == "sharpa":
+            cmd += ["--expected-pn", pn.strip()]
         proc = subprocess.run(cmd, capture_output=True, text=True, timeout=12, check=False)
         if proc.returncode != 0:
             err = (proc.stderr or proc.stdout or "只读体检失败").strip()
             with self._lock:
+                self._device_connected = False
                 self._last_error = err
             self._append_log(f"inspect 失败: {err}")
             raise RuntimeError(err)
@@ -660,7 +1029,14 @@ class SharpaManager:
         with self._lock:
             self._last_inspect = data
             self._last_error = None
-        self._append_log(f"体检通过 ({meta['short_label']}): {data.get('serial')} ({data.get('firmware')}) fault={data.get('fault')}")
+        self._apply_inspect_preview(
+            data,
+            robot=self._robot,
+            hand=hand,
+            pn=pn.strip() if pn else self._pn,
+            address=address.strip() if address else self._device_address,
+        )
+        self._append_log(f"连接校验通过 ({meta['short_label']}): {data.get('serial')} ({data.get('firmware')}) fault={data.get('fault')}")
         return data
 
     def _resolve_auto_device(self, hand: str, options: dict, meta: dict) -> tuple[str, str, dict]:
@@ -669,7 +1045,7 @@ class SharpaManager:
             cached = [d for d in self._discovered if d.get("robot", self._robot) == self._robot]
         if not cached:
             try:
-                cached = self.discover(robot=self._robot)
+                cached = self.discover(robot=self._robot, auto_connect=False)
             except Exception:
                 cached = []
         by_hand = [d for d in cached if d.get("hand") == hand]
@@ -678,9 +1054,11 @@ class SharpaManager:
             picked = pool[0]
             serial = str(picked.get("serial") or "").strip()
             resolved_hand = picked["hand"] if picked.get("hand") in ("right", "left") else hand
-            resolved_opts = options
-            if not str(options.get("firmware", "")).strip() and picked.get("firmware"):
-                resolved_opts = {**options, "firmware": str(picked["firmware"])}
+            resolved_opts = dict(options)
+            if not str(resolved_opts.get("firmware", "")).strip() and picked.get("firmware"):
+                resolved_opts["firmware"] = str(picked["firmware"])
+            if not str(resolved_opts.get("pn", "")).strip() and picked.get("pn"):
+                resolved_opts["pn"] = str(picked["pn"])
             return serial, resolved_hand, resolved_opts
         if meta["serial_required"]:
             if len(pool) > 1:
@@ -706,10 +1084,25 @@ class SharpaManager:
                 self.set_robot(req_robot)
         meta = ROBOT_META[self._robot]
 
-        mode = str(options.get("mode", "force-contact")).strip()
+        req_fb_mode = options.get("feedback_mode")
+        feedback_mode = normalize_feedback_mode(req_fb_mode) if req_fb_mode else self._feedback_mode
+        with self._lock:
+            self._feedback_mode = feedback_mode
+
+        raw_mode = str(options.get("mode") or "").strip()
+        if not raw_mode:
+            mode = "force-linear" if feedback_mode == "linear" else "force-contact"
+        elif raw_mode == "force-contact" and feedback_mode == "linear":
+            mode = "force-linear"
+        else:
+            mode = raw_mode
         if mode not in VALID_MODES:
             raise ValueError(f"不支持的运行模式: {mode}")
         simulation = mode in SIM_MODES or bool(options.get("simulation", False))
+        if not simulation:
+            self._auto_connect_glove_port()
+            if self._robot == "sharpa":
+                _ensure_sharpa_subnet(self._append_log)
         hand = str(options.get("hand", "right")).strip()
         if hand not in ("right", "left"):
             raise ValueError("手侧必须为 right 或 left")
@@ -771,18 +1164,23 @@ class SharpaManager:
             "--control-port", str(control_port),
             "--feedback-hardness", f"{hardness:.3f}",
         ]
+        if mode != "record":
+            cmd += ["--feedback-mode", feedback_mode]
         if simulation and mode not in SIM_MODES:
             cmd.append("--simulation")
             if bool(options.get("fake_glove", False)):
                 cmd.append("--fake-glove")
         if serial and not simulation:
             cmd += ["--serial", serial]
-        firmware = str(options.get("firmware", "")).strip()
+        firmware = str(options.get("firmware") or (self._firmware if not simulation else "")).strip()
         if firmware and not simulation:
             cmd += ["--approved-firmware", firmware]
+        pn = str(options.get("pn") or (self._pn if not simulation else "")).strip()
+        if pn and not simulation and self._robot == "sharpa":
+            cmd += ["--expected-pn", pn]
         if execute:
             cmd.append("--execute")
-        if mode == "sim-teleop" and feedback:
+        if mode in SIM_MODES and feedback:
             cmd.append("--feedback")
         if simulation and bool(options.get("with_object", True)):
             cmd.append("--with-object")
@@ -815,6 +1213,11 @@ class SharpaManager:
                 self._serial = serial or f"SIM-{self._robot.upper()}-{'LEFT' if hand == 'left' else 'RIGHT'}"
             else:
                 self._serial = serial or "AUTO-USB"
+                if firmware:
+                    self._firmware = firmware
+                if pn:
+                    self._pn = pn
+                self._device_connected = True
             self._latest_frame = None
             self._latest_frame_ts = 0.0
             self._last_error = None
@@ -873,6 +1276,8 @@ class SharpaManager:
             except (UnicodeDecodeError, json.JSONDecodeError):
                 continue
             if isinstance(frame, dict):
+                if frame.get("robot") == "sharpa":
+                    frame.setdefault("load_unit", "newton_metre")
                 with self._lock:
                     self._latest_frame = frame
                     self._latest_frame_ts = time.monotonic()
@@ -994,6 +1399,7 @@ class SharpaManager:
                    fake_glove: bool | None = None, execute: bool = False,
                    serial: str = "", firmware: str = "",
                    hardness: float = 1.0, rate: int = 50,
+                   feedback_mode: str | None = None,
                    replace_running: bool = True) -> dict:
         """通过 C++ motorhand_wuji takeover 双向求解链路启动 WujiHand2 四动作循环演示（支持仿真与真机）。"""
         sim_mode = bool(simulation)
@@ -1040,6 +1446,7 @@ class SharpaManager:
             "rate": int(rate),
             "with_object": False,
             "feedback": True,
+            "feedback_mode": feedback_mode or self._feedback_mode,
             "skip_glove_home": True,
             "execute": bool(execute),
             "replace_running": bool(replace_running),
@@ -1324,8 +1731,18 @@ class SharpaManager:
                 "demo_stage_index": self._demo_stage_index if demo_running else 0,
                 "pid": pid,
                 "mode": self._mode,
+                "feedback_mode": self._feedback_mode,
+                "available_feedback_modes": list(VALID_FEEDBACK_MODES),
                 "hand": self._hand,
                 "serial": self._serial,
+                "pn": self._pn,
+                "firmware": self._firmware,
+                "device_address": self._device_address,
+                "device_connected": bool(
+                    self._device_connected or (running and not (self._mode in SIM_MODES or self._demo_simulated))
+                ),
+                "has_scanned": self._has_scanned,
+                "discovering": self._discovering,
                 "can_takeover": bool(running and (self._mode == "takeover" or (frame and frame.get("can_takeover")))),
                 "takeover": bool(frame.get("takeover")) if frame is not None else False,
                 "exit_code": self._exit_code,
@@ -1352,11 +1769,36 @@ def run_sharpa_web_host(port: int, web_control, glove_port: str | None,
     manager = SharpaManager(glove_port=glove_port, zero_path=zero_path, hand_model=initial_model, robot=default_robot)
     scene_bridge = SharpaSceneBridge(hand=web_cfg.get("default_hand", "right"), glove_model=initial_model, robot=default_robot)
     manager.attach_scene_bridge(scene_bridge)
+
+    def _sync_glove_port(resolved_port: str) -> None:
+        if getattr(web_control, "device_port_requested", None) is not None:
+            web_control.command({"action": "connect_motorhand", "port": resolved_port})
+
+    manager._on_glove_port_auto_connected = _sync_glove_port
+
+    def _startup_auto_discover() -> None:
+        if stop_event.is_set():
+            return
+        try:
+            manager.discover(robot="auto", auto_connect=True)
+        except Exception as exc:
+            manager._append_log(f"启动自动识别提示: {exc}")
+
+    threading.Thread(target=_startup_auto_discover, name="sharpa-auto-discover", daemon=True).start()
     tools_dir = Path(__file__).resolve().parent
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format, *args):
             pass
+
+        def safe_send_error(self, code: int, message: str | None = None):
+            try:
+                if message is None:
+                    self.send_error(code)
+                else:
+                    self.send_error(code, message)
+            except (BrokenPipeError, ConnectionResetError):
+                self.close_connection = True
 
         def reply(self, status, body: bytes, content_type: str):
             self.send_response(status)
@@ -1387,7 +1829,7 @@ def run_sharpa_web_host(port: int, web_control, glove_port: str | None,
             elif path == "/sharpa-control.js":
                 script = tools_dir / "ve33_sharpa.js"
                 if not script.is_file():
-                    return self.send_error(404)
+                    return self.safe_send_error(404)
                 i18n_file = tools_dir / "quest_view/i18n.mjs"
                 tc_file = tools_dir / "quest_view/telemetry-charts.mjs"
                 iver = i18n_file.stat().st_mtime_ns if i18n_file.is_file() else 0
@@ -1403,7 +1845,7 @@ def run_sharpa_web_host(port: int, web_control, glove_port: str | None,
             elif path == "/telemetry-charts.mjs":
                 tc_file = tools_dir / "quest_view/telemetry-charts.mjs"
                 if not tc_file.is_file():
-                    return self.send_error(404)
+                    return self.safe_send_error(404)
                 i18n_file = tools_dir / "quest_view/i18n.mjs"
                 iver = i18n_file.stat().st_mtime_ns if i18n_file.is_file() else 0
                 tc_text = (
@@ -1415,12 +1857,12 @@ def run_sharpa_web_host(port: int, web_control, glove_port: str | None,
             elif path == "/i18n.mjs":
                 i18n_file = tools_dir / "quest_view/i18n.mjs"
                 if not i18n_file.is_file():
-                    return self.send_error(404)
+                    return self.safe_send_error(404)
                 self.reply(200, i18n_file.read_bytes(), "text/javascript; charset=utf-8")
             elif path == "/sharpa-viewer.js":
                 viewer = tools_dir / "quest_view/build/sharpa-viewer.js"
                 if not viewer.is_file():
-                    return self.send_error(404)
+                    return self.safe_send_error(404)
                 self.reply(200, viewer.read_bytes(), "text/javascript; charset=utf-8")
             elif path == "/api/v1/sharpa-model.glb":
                 qs = parse_qs(urlparse(self.path).query)
@@ -1428,13 +1870,21 @@ def run_sharpa_web_host(port: int, web_control, glove_port: str | None,
                 gm_raw = qs.get("glove_model", [manager._hand_model])[0]
                 gm = gm_raw if gm_raw in ("12dof", "16dof") else manager._hand_model
                 robot_raw = qs.get("robot", [manager._robot])[0]
-                robot = normalize_robot(robot_raw) if robot_raw in ("wuji", "wujihand", "wujihand2") else manager._robot
+                robot = normalize_robot(robot_raw) if robot_raw in ("sharpa", "wavese", "sharpa_wavese", "wuji", "wujihand", "wujihand2") else manager._robot
                 glb = scene_bridge.glb_bytes(hand, gm, robot)
                 if glb is None:
-                    return self.send_error(503, "Dexterous hand 3D GLB not ready")
+                    return self.safe_send_error(503, "Dexterous hand 3D GLB not ready")
                 self.reply(200, glb, "model/gltf-binary")
             elif path == "/api/v1/sharpa-scene":
                 self.reply_json(200, manager.scene_snapshot())
+            elif path == "/api/v1/motorhand/ports":
+                from motorhand.serial_ports import scan_motorhand_ports
+                self.reply_json(200, {
+                    "ports": scan_motorhand_ports(),
+                    "current_port": manager.glove_port,
+                    "running": manager.is_running(),
+                    "hot_connect_supported": True,
+                })
             elif path == "/api/v1/hand-model":
                 spec = get_hand_profile(manager._hand_model)
                 self.reply_json(200, {
@@ -1457,15 +1907,15 @@ def run_sharpa_web_host(port: int, web_control, glove_port: str | None,
             elif path == "/api/v1/sharpa":
                 self.reply_json(200, manager.status())
             else:
-                self.send_error(404)
+                self.safe_send_error(404)
 
         def do_POST(self):
             origin = self.headers.get("Origin")
             allowed = {f"http://{host}:{self.server.server_port}" for host in ("localhost", "127.0.0.1")}
             if origin and origin not in allowed:
-                return self.send_error(403)
+                return self.safe_send_error(403)
             if self.headers.get_content_type() != "application/json":
-                return self.send_error(415)
+                return self.safe_send_error(415)
             try:
                 size = int(self.headers.get("Content-Length", "0"))
                 if not 0 < size <= 16384:
@@ -1473,7 +1923,37 @@ def run_sharpa_web_host(port: int, web_control, glove_port: str | None,
                 message = json.loads(self.rfile.read(size))
                 if not isinstance(message, dict):
                     raise ValueError("请求必须是对象")
-                if self.path == "/api/v1/hand-model":
+                if self.path == "/api/v1/motorhand/connect":
+                    from motorhand.serial_ports import pick_default_motorhand_port, scan_motorhand_ports
+                    if manager.is_running():
+                        raise ValueError("控制会话运行期间不能切换 MotorHand 串口，请先安全停止")
+                    act = str(message.get("action") or "connect").strip().lower()
+                    if act == "disconnect":
+                        manager.glove_port = ""
+                        if getattr(web_control, "device_port_requested", None) is not None:
+                            web_control.command({"action": "disconnect_motorhand"})
+                    else:
+                        req = str(message.get("port") or "auto").strip()
+                        if not req or req.lower() == "auto":
+                            req = pick_default_motorhand_port() or ""
+                            if not req:
+                                raise ValueError("未检测到可用 USB 串口设备，请确认 MotorHand 已插入电脑")
+                        p = Path(req)
+                        if not p.exists():
+                            raise ValueError(f"串口设备不存在: {req}")
+                        if not os.access(req, os.R_OK | os.W_OK):
+                            raise ValueError(f"串口无读写权限: {req}")
+                        resolved = str(p.resolve())
+                        manager.glove_port = resolved
+                        if getattr(web_control, "device_port_requested", None) is not None:
+                            web_control.command({"action": "connect_motorhand", "port": resolved})
+                    self.reply_json(200, {
+                        "ok": True,
+                        "port": manager.glove_port,
+                        "ports": scan_motorhand_ports(),
+                        "status": manager.status(),
+                    })
+                elif self.path == "/api/v1/hand-model":
                     target = str(message.get("hand_model") or message.get("model") or "").strip().lower()
                     spec = get_hand_profile(target)
                     if manager.is_running():
@@ -1505,9 +1985,16 @@ def run_sharpa_web_host(port: int, web_control, glove_port: str | None,
                     if action == "set_robot":
                         st = manager.set_robot(str(message.get("robot", "wuji")))
                         self.reply_json(200, {"ok": True, "status": st})
+                    elif action == "set_feedback_mode":
+                        st = manager.set_feedback_mode(str(message.get("feedback_mode", "linear")))
+                        self.reply_json(200, {"ok": True, "status": st})
                     elif action == "discover":
-                        devices = manager.discover(robot=message.get("robot"))
+                        auto_conn = bool(message.get("auto_connect", True))
+                        devices = manager.discover(robot=message.get("robot"), auto_connect=auto_conn)
                         self.reply_json(200, {"ok": True, "devices": devices, "status": manager.status()})
+                    elif action == "clear_link_latch":
+                        res = manager.clear_link_latch(str(message.get("serial", "")))
+                        self.reply_json(200, {"ok": True, "result": res, "status": manager.status()})
                     elif action == "inspect":
                         req_robot = normalize_robot(message.get("robot") or manager._robot)
                         default_fw = ROBOT_META[req_robot]["default_firmware"]
@@ -1515,6 +2002,7 @@ def run_sharpa_web_host(port: int, web_control, glove_port: str | None,
                             str(message.get("serial", "")),
                             hand=str(message.get("hand", "right")),
                             firmware=str(message.get("firmware", default_fw)),
+                            pn=str(message.get("pn", "")),
                             robot=req_robot,
                         )
                         self.reply_json(200, {"ok": True, "inspect": info, "status": manager.status()})
@@ -1532,6 +2020,7 @@ def run_sharpa_web_host(port: int, web_control, glove_port: str | None,
                             firmware=str(message.get("firmware", "")),
                             hardness=float(message.get("hardness", 1.0)),
                             rate=int(message.get("rate", 50)),
+                            feedback_mode=message.get("feedback_mode"),
                             replace_running=bool(message.get("replace_running", True)),
                         )
                         self.reply_json(200, {"ok": True, "status": st})
@@ -1571,7 +2060,7 @@ def run_sharpa_web_host(port: int, web_control, glove_port: str | None,
                     else:
                         raise ValueError(f"不支持的控制操作: {action}")
                 else:
-                    self.send_error(404)
+                    self.safe_send_error(404)
             except (ValueError, RuntimeError, OSError) as exc:
                 self.reply_json(400, {"error": str(exc), "status": manager.status()})
 

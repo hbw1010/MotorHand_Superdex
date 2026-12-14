@@ -658,6 +658,26 @@ def wrist_server(bridge, port, glb=None, control=None, *, scene_feedback=None, o
                     "dof": spec.dof,
                     "available_hand_models": list(AVAILABLE_HAND_MODELS),
                 }, ensure_ascii=False).encode(), "application/json")
+            elif path == "/api/v1/motorhand/ports" and control is not None:
+                if not self._is_local_client():
+                    return self.send_error(403)
+                from motorhand.serial_ports import scan_motorhand_ports
+                st = control.read()
+                current_port = control.current_device_port() if hasattr(control, "current_device_port") else ""
+                if not current_port and not st.get("demo") and st.get("device") not in (None, "", "演示"):
+                    current_port = str(st.get("device"))
+                hot_ok = bool(getattr(control, "device_port_requested", None) is not None)
+                self.reply(200, json.dumps({
+                    "ports": scan_motorhand_ports(),
+                    "current_port": current_port,
+                    "device": st.get("device", ""),
+                    "demo": bool(st.get("demo", False)),
+                    "transport_online": bool(st.get("transport_online", False)),
+                    "online": st.get("online", 0),
+                    "dof": st.get("dof", control.current_dof()),
+                    "calibrated": bool(st.get("calibrated", False)),
+                    "hot_connect_supported": hot_ok,
+                }, ensure_ascii=False).encode(), "application/json")
             elif path == "/api/v1/vr/status":
                 if not self._is_local_client():
                     return self.send_error(403)
@@ -705,6 +725,10 @@ def wrist_server(bridge, port, glb=None, control=None, *, scene_feedback=None, o
                 state["vr_tracking"] = wrist_detail == "右腕跟踪中"
                 state["vr_wrist_status"] = wrist_detail
                 state["vr_https_port"] = active_https_port
+                if hasattr(control, "current_device_port"):
+                    cur_p = control.current_device_port()
+                    if cur_p:
+                        state["current_port"] = cur_p
                 if "control_sample_ns" in state:
                     from ve33_web_control import panel_snapshot
                     revision = state["grasp"]["contact_revision"] if "grasp" in state else state.get("scene_revision", 0)
@@ -715,15 +739,16 @@ def wrist_server(bridge, port, glb=None, control=None, *, scene_feedback=None, o
 
         def do_POST(self):
             is_vr_connect = self.path == "/api/v1/vr/connect"
+            is_mh_connect = self.path == "/api/v1/motorhand/connect" and control is not None
             is_hand_model = self.path == "/api/v1/hand-model" and control is not None
             is_demo_axes = self.path == "/api/v1/demo-axes" and control is not None
             is_control = (self.path == "/api/v1/control" or is_hand_model or is_demo_axes) and control is not None
             is_local = control is not None and getattr(control, "is_local_grasp", lambda: control.grasp is not None)()
-            if is_vr_connect and not self._is_local_client():
+            if (is_vr_connect or is_mh_connect) and not self._is_local_client():
                 return self.send_error(403)
             if self.path == "/api/v1/wrist" and is_local:
                 return self.send_error(404)
-            if self.path != "/api/v1/wrist" and not is_control and not is_vr_connect:
+            if self.path != "/api/v1/wrist" and not is_control and not is_vr_connect and not is_mh_connect:
                 return self.send_error(404)
             origin = self.headers.get("Origin")
             if not self._origin_allowed(origin):
@@ -738,7 +763,36 @@ def wrist_server(bridge, port, glb=None, control=None, *, scene_feedback=None, o
                 message = json.loads(self.rfile.read(size))
                 if not isinstance(message, dict):
                     raise ValueError("请求必须是对象")
-                if is_vr_connect:
+                if is_mh_connect:
+                    from motorhand.serial_ports import scan_motorhand_ports
+                    if getattr(control, "device_port_requested", None) is None:
+                        cal_reply = {
+                            "ok": False,
+                            "restart_required": True,
+                            "ports": scan_motorhand_ports(),
+                            "error": "后台主进程版本较旧，请重启仿真服务以启用网页热连接 MotorHand",
+                        }
+                    else:
+                        act = str(message.get("action") or "connect").strip().lower()
+                        if act == "disconnect":
+                            control.command({"action": "disconnect_motorhand"})
+                        else:
+                            control.command({"action": "connect_motorhand", "port": message.get("port") or "auto"})
+                        deadline = time.monotonic() + 2.0
+                        while time.monotonic() < deadline:
+                            pending_flag, _ = control.pending_device_port()
+                            if not pending_flag:
+                                break
+                            time.sleep(0.03)
+                        err = control.device_port_error.value.decode() if hasattr(control, "device_port_error") else ""
+                        cur_port = control.current_device_port()
+                        cal_reply = {
+                            "ok": not err,
+                            "port": cur_port,
+                            "error": err,
+                            "ports": scan_motorhand_ports(),
+                        }
+                elif is_vr_connect:
                     mode = str(message.get("mode") or "usb")
                     serial = message.get("serial")
                     serial = str(serial).strip() if serial else None

@@ -242,7 +242,7 @@ int run_for_glove(const wj::EntryOptions& a) {
     const auto contact_path = fb_dir / "wuji-contact-impedance-right.json";
     const auto linear_path = fb_dir / (is_16dof ? "wuji-max-torque-linear-right-16dof.json"
                                                 : "wuji-max-torque-linear-right.json");
-    const bool linear = (a.command == "force-linear");
+    const bool linear = (a.command == "force-linear" || a.feedback_mode == "linear");
     EncosDriverT<G> calibration_only(mapping.string(), linear_path.string());
     const auto calibration = calibration_only.calibration();
     std::unique_ptr<GloveDeviceT<G>> fake;
@@ -291,7 +291,7 @@ int run_for_glove(const wj::EntryOptions& a) {
     std::unique_ptr<HandFeedback<20, G>> feedback;
     if (a.feedback) {
         feedback = std::make_unique<wj::FeedbackT<G>>(
-            contact_path, linear_path, linear, calibration, descriptor.load_source, replay ? 0 : o.transition_ns);
+            contact_path, linear_path, linear, calibration, descriptor.load_source, replay ? 0 : o.transition_ns, a.hardness);
     }
     ControlSession<20, G> session(o, std::move(device), std::move(model), std::move(feedback), std::move(fake));
     Publisher publisher(a.port);
@@ -511,15 +511,19 @@ int run_for_glove(const wj::EntryOptions& a) {
             j["load_fraction"] = tick.load_fraction;
             j["glove_motor_rad"] = tick.glove.motor_rad;
             j["glove_raw_deg"] = tick.glove.raw_degrees;
+            Json glove_current = Json::array();
+            for (std::size_t i = 0; i < G; ++i)
+                glove_current.push_back(tick.glove.current_received_ns[i] ? Json(tick.glove.measured_current_a[i]) : Json(nullptr));
+            j["glove_current_a"] = glove_current;
             j["glove_tree_order"] = is_16dof ? "hand16_closure_independent_dependent" : "ve33_closure_independent_dependent";
             j["glove_tree_rad"] = tick.glove_pose.tree_rad;
             j["glove_received_ns"] = tick.glove.oldest_ns;
             j["glove_nominal_nm"] = tick.takeover && tick.force_commanded ? Json(tick.glove_target) : Json(nullptr);
             j["glove_driver_target_rad"] = tick.takeover && tick.force_commanded && o.driver_impedance_feedback ? Json(tick.glove_driver_target_rad) : Json(nullptr);
             j["glove_driver_kp"] = tick.takeover && tick.force_commanded && o.driver_impedance_feedback ? Json(tick.glove_driver_kp) : Json(nullptr);
-            j["glove_driver_kd"] = tick.takeover && tick.force_commanded && o.driver_impedance_feedback ? Json(tick.glove_driver_kd) : Json(nullptr);
+            j["glove_driver_kd"] = tick.takeover && tick.force_commanded && (o.driver_impedance_feedback || o.linear_force_feedback) ? Json(tick.glove_driver_kd) : Json(nullptr);
             j["glove_driver_pd_nm"] = tick.takeover && tick.force_commanded && o.driver_impedance_feedback ? Json(tick.glove_driver_pd_nm) : Json(nullptr);
-            j["feedback_mode"] = a.feedback ? (o.driver_impedance_feedback ? "driver-impedance" : "torque") : "off";
+            j["feedback_mode"] = a.feedback ? (o.driver_impedance_feedback ? "driver-impedance" : (o.linear_force_feedback ? "linear" : "torque")) : "off";
             j["glove_motor_target_rad"] = !tick.takeover && tick.glove_submit_ns ? Json(tick.glove_target) : Json(nullptr);
             j["inverse_fresh"] = !tick.takeover && tick.inverse_fresh;
             j["hand_submit_ns"] = tick.hand_submit_ns;
