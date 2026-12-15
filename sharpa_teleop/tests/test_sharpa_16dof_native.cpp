@@ -1,5 +1,6 @@
 #include "common/driver_impedance.hpp"
 #include "common/session.hpp"
+#include "common/policy_handover.hpp"
 #include "common/dual_home.hpp"
 #include "hands/sharpa/entry_options.hpp"
 #include "hands/sharpa/feedback.hpp"
@@ -241,6 +242,65 @@ void test_control_session_16dof() {
         check(std::abs(last.glove.motor_rad[i] - custom_axes[i]) < 1e-4,
               "16-DOF FakeGlove 交互式全轴覆盖应精确反映在遥操作帧中");
     }
+    // 使用真实的 Sharpa 会话与虚拟手套，测试策略只回传基于新观测的保持目标。
+    using Bridge = PolicyHandover<22, 16>;
+    Bridge bridge(session);
+    auto observe = [&]() {
+        bridge.request_policy();
+        for (int n = 0; n < 12; ++n) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            auto cycle = bridge.step();
+            check(cycle.tick.takeover, "等策略回包期间必须维持人工控制");
+            if (cycle.observation) return *cycle.observation;
+        }
+        throw std::runtime_error("未获得交还请求之后的观测");
+    };
+    const auto observation = observe();
+    check(observation.replan && observation.last_target == last.hand_target,
+          "新观测应保留限速后的抓握目标");
+    Bridge::Action hold{observation.request, observation.last_target, std::nullopt};
+    auto resumed = bridge.step(hold);
+    check(resumed.tick.handover_blending && !resumed.tick.takeover &&
+          resumed.tick.hand_target == observation.last_target,
+          "新策略首帧应连续");
+    check(resumed.tick.target_deadline_ns <= hold.request.source_ns + hand_timeout_ns,
+          "策略原始期限必须一直传到驱动提交");
+    bridge.take_over();
+    const auto manual = bridge.step(hold);
+    check(manual.tick.takeover && manual.tick.hand_target == resumed.tick.hand_target,
+          "过渡期间应允许立即再接管，旧回包不得改变目标");
+    const auto fresh = observe();
+    check(fresh.request.generation != observation.request.generation, "重新接管必须切换观测代次");
+    Bridge::Action next{fresh.request, fresh.last_target, std::nullopt};
+    check(!fresh.protected_fingers[1], "该用例要求食指处于自由空间");
+    next.target[5] = 1.3;
+    const auto moving = bridge.step(next);
+    check(!moving.tick.takeover && !moving.tick.handover_blocked && moving.tick.handover_blending &&
+          moving.tick.hand_target == fresh.last_target, "新策略允许自由指大幅调整，但交还首帧必须连续");
+    auto sample = moving.observation;
+    auto last_angle = moving.tick.hand_target[5];
+    for (int n = 0; n < 15; ++n) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(15));
+        std::optional<Bridge::Action> reply;
+        if (sample) {
+            next.request = sample->request;
+            reply = next;
+        }
+        auto cycle = bridge.step(reply);
+        check(!cycle.tick.takeover && !cycle.tick.handover_blocked, "新策略不能因偏离交还起点而退回人工");
+        check(std::abs(cycle.tick.hand_target[5] - last_angle) <= .12 + 1e-6, "交还单帧移动过大");
+        last_angle = cycle.tick.hand_target[5];
+        sample = cycle.observation;
+    }
+    // 1.3 rad 的回归需要约 813 ms。前段应保留足够的减速余量，不能先跑满再截断。
+    const double distance = next.target[5] - fresh.last_target[5];
+    const double elapsed = (std::chrono::duration_cast<std::chrono::nanoseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count() - moving.tick.hand_submit_ns) * 1e-9;
+    const double u = std::min(1., elapsed / std::max(.5, 1.875 * std::abs(distance) / 3.));
+    const double progress = u*u*u*(10. + u*(-15. + 6.*u));
+    check(last_angle > fresh.last_target[5] + .03 &&
+          last_angle <= fresh.last_target[5] + distance * progress + .015,
+          "大角度交还应延长整段平滑曲线，不能只对超速部分截断");
     session.home_both_and_stop();
     session.stop();  // 双端卸力后的普通关闭必须幂等
     bool closed = false;

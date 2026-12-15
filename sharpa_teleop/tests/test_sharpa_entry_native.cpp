@@ -5,6 +5,32 @@ using namespace motorhand::native::sharpa;
 void check(bool x){if(!x)throw std::runtime_error("Sharpa入口参数回归失败");}
 template<class F>void rejects(F f){bool failed=false;try{f();}catch(const std::exception&){failed=true;}check(failed);}
 int main(){try{
+    // 真机与纯仿真使用相同的演示判定。仅解析参数，不连接设备。
+    for (bool simulation : {false, true}) {
+        std::vector<std::string> args{"takeover", "--loop", "--root", "/test", "--trajectory",
+            "/test/recordings/sharpa-demo-4actions-right.jsonl", "--hand", "right", "--glove-model", "16dof"};
+        if (simulation) args.insert(args.end(), {"--simulation", "--fake-glove"});
+        else args.insert(args.end(), {"--execute", "--serial", "OFFLINE", "--approved-firmware", "3.0.10"});
+        auto demo = parse_options(args);
+        check(demo.is_free_motion_demo(true) && !demo.is_free_motion_demo(false));
+        auto ordinary = demo;
+        ordinary.trajectory = "/test/recordings/recorded.jsonl";
+        check(!ordinary.is_free_motion_demo(true));
+        ordinary = demo; ordinary.loop = false; check(!ordinary.is_free_motion_demo(true));
+        ordinary = demo; ordinary.object = true; check(!ordinary.is_free_motion_demo(true));
+        ordinary = demo; ordinary.command = "replay"; check(!ordinary.is_free_motion_demo(true));
+        ordinary = demo; ordinary.left = true; check(!ordinary.is_free_motion_demo(true));
+        ordinary = demo; ordinary.glove_model = "12dof"; check(!ordinary.is_free_motion_demo(true));
+    }
+    for (const auto* mode : {"takeover", "replay"}) {
+        const auto loop = parse_options({mode, "--trajectory", "demo.jsonl", "--simulation",
+                                         "--fake-glove", "--loop"});
+        check(loop.loop && loop.simulation && loop.fake_glove && !loop.execute && loop.trajectory == "demo.jsonl");
+        check(!parse_options({mode, "--trajectory", "demo.jsonl"}).loop);
+    }
+    rejects([]{parse_options({"takeover","--loop"});});
+    rejects([]{parse_options({"sim","--loop"});});
+    rejects([]{parse_options({"force-linear","--loop","--execute"});});
     const std::vector<std::string> home{"servo-home","--execute","--serial","TEST-SN",
         "--hand","right","--glove-model","16dof","--mapping","test.json","--approved-firmware","3.0.10"};
     const auto real_home=parse_options(home);

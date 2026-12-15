@@ -1,5 +1,6 @@
 #include "common/session.hpp"
 #include "common/dual_home.hpp"
+#include "common/handover.hpp"
 #include "common/preflight.hpp"
 
 #include "encos_driver.hpp"
@@ -92,12 +93,17 @@ struct ControlSession<N, G>::Impl {
     JointArray<N> zero_reference{};
     bool takeover_has_raw = false;
     std::uint64_t takeover_offset_clock = 0;
+    RelativeTakeover<N, G> relative;
+    GraspGuard<N> grasp;
+    bool relative_mode = false, returning = false, reanchor = false;
+    std::string refusal;
+    std::uint64_t manual_since = 0, last_hand_submit_ns = 0;
     GloveVec<G> glove_anchor{};
     bool connected = false, enabled = false, closed = false, fault = false;
     bool requested_takeover = false, mode_takeover = false, mode_initialized = false;
     bool has_hand_target = false, inverse_was_fresh = false, need_glove_anchor = true;
     bool glove_output_started = false, hand_output_started = false;
-    std::uint64_t transition_elapsed = 0, transition_clock = 0, glove_transition_start = 0;
+    std::uint64_t transition_duration = 0, transition_elapsed = 0, transition_clock = 0, glove_transition_start = 0;
     std::uint64_t inverse_submit_stamp = 0, inverse_last_id = 0, inverse_min_id = 0, inverse_consumed_id = 0;
     std::uint64_t inverse_wait_start = 0, jac_submit_stamp = 0;
 
@@ -199,6 +205,7 @@ struct ControlSession<N, G>::Impl {
     JointArray<N> submit_position(const JointArray<N>& target, std::uint64_t until) {
         require_deadline(until);
         auto submitted = hand->submit_position(target, until);
+        last_hand_submit_ns = now_ns();
         check_target(submitted);
         last_hand_target = submitted;
         has_hand_target = true;
@@ -210,6 +217,7 @@ struct ControlSession<N, G>::Impl {
                 return true;
         return false;
     }
+    bool guard_grasp() const { return N == 22 && !options.free_motion_demo; }
     JointArray<N> measured_hold(const HandState<N>& frame) const {
         auto target = frame.position_rad;
         for (std::size_t i = 0; i < N; ++i) target[i] = std::clamp(target[i], lower[i], upper[i]);
@@ -217,8 +225,15 @@ struct ControlSession<N, G>::Impl {
     }
     void enter_mode(bool takeover, const HandState<N>& hand_frame, const GloveFrameT<G>& glove_frame) {
         const bool was_takeover = mode_initialized && mode_takeover;
+        relative_mode = N == 22 && takeover && mode_initialized && !mode_takeover;
+        if (N == 22 && takeover) {
+            manual_since = now_ns();
+            jacobian_result.reset();
+        }
+        returning = N == 22 && !takeover && was_takeover;
         mode_takeover = takeover; mode_initialized = true;
         hand_anchor = has_hand_target ? last_hand_target : measured_hold(hand_frame);
+        transition_duration = options.transition_ns;
         transition_elapsed = 0; transition_clock = now_ns();
         inverse_result.reset(); inverse_min_id = inverse_last_id; inverse_consumed_id = inverse_min_id;
         inverse_submit_stamp = 0; inverse_was_fresh = false; need_glove_anchor = true;
@@ -239,14 +254,26 @@ struct ControlSession<N, G>::Impl {
             output_worker = std::make_unique<CommonGloveOutputWorker<N, G>>(*glove, nullptr);
         }
     }
+    void plan_return(const JointArray<N>& destination) {
+        // 五次平滑曲线的最大斜率为 1.875。按最大角差统一延长各轴的加减速时间，
+        // 避免大角差时靠逐帧截速追赶，临近目标却没有减速余量。
+        double distance = 0.;
+        for (std::size_t i = 0; i < N; ++i)
+            distance = std::max(distance, std::abs(destination[i] - hand_anchor[i]));
+        const double ns = std::ceil(1.875e9 * distance / options.handover_max_velocity_rad_s);
+        if (!std::isfinite(ns) || ns >= static_cast<double>(std::numeric_limits<std::uint64_t>::max()))
+            throw std::invalid_argument("交还过渡时间无效");
+        transition_duration = std::max(options.transition_ns, static_cast<std::uint64_t>(ns));
+    }
     double hand_blend(std::uint64_t now, bool advance) {
         if (now < transition_clock) throw std::runtime_error("transition clock moved backwards");
         if (advance) {
-            const auto dt = now - transition_clock;
-            transition_elapsed += std::min(dt, options.transition_ns - std::min(transition_elapsed, options.transition_ns));
+            auto dt = now - transition_clock;
+            if (returning) dt = std::min<std::uint64_t>(dt, 40'000'000);
+            transition_elapsed += std::min(dt, transition_duration - transition_elapsed);
         }
         transition_clock = now;
-        return smooth(transition_elapsed, options.transition_ns);
+        return smooth(transition_elapsed, transition_duration);
     }
 };
 
@@ -364,20 +391,43 @@ template <std::size_t N, std::size_t G>
 void ControlSession<N, G>::request_takeover(bool takeover) {
     auto& s = *impl_;
     if (!s.enabled || s.closed || s.fault) throw std::runtime_error("session is not enabled");
+    if (s.requested_takeover != takeover) s.refusal.clear();
     s.requested_takeover = takeover;
 }
 
 template <std::size_t N, std::size_t G>
-ControlTick<N, G> ControlSession<N, G>::step_inference(const JointArray<N>& input, std::uint64_t source_ns) {
+ControlTick<N, G> ControlSession<N, G>::step_inference(const JointArray<N>& input, std::uint64_t source_ns,
+                                                       std::uint64_t action_deadline_ns) {
     auto& s = *impl_;
     try {
         if (!s.enabled || s.closed || s.fault || s.requested_takeover) throw std::runtime_error("session is not in inference mode");
         const auto cycle_start = now_ns();
+        const auto reject = [&](const char* reason) {
+            // 拒绝时保持人工，不经过退出、回零、失能或自动重试。
+            s.refusal = reason;
+            s.requested_takeover = true;
+            // 下一帧核对限速和手套运动，避免在交还被拒后继续追赶未完成的人工目标。
+            s.reanchor = true;
+            return step_takeover();
+        };
+        const bool handing_back = N == 22 && s.mode_initialized && s.mode_takeover;
+        if (handing_back && (source_ns < s.manual_since || source_ns > cycle_start ||
+                             (action_deadline_ns && cycle_start >= action_deadline_ns) ||
+                             cycle_start - source_ns >= hand_timeout_ns))
+            return reject("stale_action");
         require_fresh(source_ns, now_ns());
         const auto candidate = s.command_target(input);
         auto h = s.read_hand(true); auto g = s.read_glove(); auto pose = s.pose_for(g);
+        if (s.guard_grasp() && s.has_hand_target) s.grasp.observe(h, s.last_hand_target);
+        if (s.guard_grasp() && (handing_back || s.returning)) {
+            if (handing_back) s.grasp.begin_return();
+            const auto& anchor = handing_back ? s.last_hand_target : s.hand_anchor;
+            if (auto reason = s.grasp.conflict(anchor, candidate, h.received_ns, s.options))
+                return reject(reason);
+        }
         if (!s.mode_initialized || s.mode_takeover) {
             s.enter_mode(false, h, g);
+            if (s.returning) s.plan_return(candidate);
             h = s.read_hand(true); g = s.read_glove(); pose = s.pose_for(g);
         }
         bool fresh_inverse = !s.options.glove_output;
@@ -427,18 +477,36 @@ ControlTick<N, G> ControlSession<N, G>::step_inference(const JointArray<N>& inpu
             }
         }
         auto now = now_ns();
-        const double alpha = s.hand_blend(now, fresh_inverse && s.inverse_was_fresh);
+        const bool wait_contact = s.guard_grasp() && s.returning && s.grasp.waiting_for_contact();
+        const double alpha = s.hand_blend(now, fresh_inverse && s.inverse_was_fresh && !wait_contact);
         s.inverse_was_fresh = fresh_inverse;
-        JointArray<N> target = fresh_inverse ? blend(s.hand_anchor, candidate, alpha) :
+        JointArray<N> target = fresh_inverse && !wait_contact ? blend(s.hand_anchor, candidate, alpha) :
             (s.has_hand_target ? s.last_hand_target : s.measured_hold(h));
+        // 新计划可以与手动结束时的目标相距很远。限速从上一帧实发值开始，迟到的周期不补跳。
+        bool limited = false;
+        if (s.returning) {
+            // 从上一次完成提交计时，避免驱动写入的耗时差异放大实际帧间速度。
+            const double step = s.options.handover_max_velocity_rad_s *
+                std::min(0.04, static_cast<double>(now - s.last_hand_submit_ns) * 1e-9);
+            for (std::size_t i = 0; i < N; ++i) {
+                const double delta = target[i] - s.last_hand_target[i];
+                if (std::abs(delta) > step) {
+                    target[i] = s.last_hand_target[i] + std::copysign(step, delta);
+                    limited = true;
+                }
+            }
+        }
         s.check_target(target);
         auto until = std::min({deadline(source_ns), deadline(h.received_ns), deadline(g.oldest_ns)});
+        if (action_deadline_ns) until = std::min(until, action_deadline_ns);
         std::uint64_t glove_until = until;
         GloveVec<G> requested_glove{};
         if (s.inverse && fresh_inverse) {
             glove_until = std::min(glove_until, deadline(s.inverse_result->source_ns));
             const auto elapsed = now_ns() - s.glove_transition_start;
-            requested_glove = blend(s.glove_anchor, s.inverse_result->result.pose.motor_rad, smooth(elapsed, s.options.transition_ns));
+            double glove_alpha = smooth(elapsed, s.options.transition_ns);
+            if (s.returning) glove_alpha = std::min(alpha, glove_alpha);
+            requested_glove = blend(s.glove_anchor, s.inverse_result->result.pose.motor_rad, glove_alpha);
         }
         const auto completed = s.output_worker ? s.output_worker->poll() : std::nullopt;
         if (completed && completed->mode != GloveOutputMode::position)
@@ -446,15 +514,23 @@ ControlTick<N, G> ControlSession<N, G>::step_inference(const JointArray<N>& inpu
         require_deadline(until);
         if (s.inverse && fresh_inverse) require_deadline(glove_until);
         target = s.submit_position(target, until);
-        const auto hand_submit = now_ns();
+        const auto hand_submit = s.last_hand_submit_ns;
         if (s.inverse && fresh_inverse) {
             require_deadline(glove_until);
-            s.output_worker->submit_position(requested_glove, glove_until - timeout_ns, glove_until);
+            const auto glove_source = std::min({source_ns, h.received_ns, g.oldest_ns, s.inverse_result->source_ns});
+            s.output_worker->submit_position(requested_glove, glove_source, glove_until);
             s.glove_output_started = true;
         }
         const GloveVec<G> glove_target = completed ? completed->applied : GloveVec<G>{};
         const std::uint64_t glove_submit = completed ? completed->last_write_ns : 0;
         ControlTick<N, G> tick{h, g, target, glove_target, false, fresh_inverse, false, until};
+        if (s.returning && !wait_contact && !limited && s.transition_elapsed >= s.transition_duration && fresh_inverse) {
+            // 真机最后一级可能再次限速。只有实发目标到达后才让轨迹时钟恢复。
+            s.returning = !std::equal(target.begin(), target.end(), candidate.begin(),
+                [](double sent, double desired) { return std::abs(sent - desired) <= 1e-6; });
+        }
+        tick.handover_blending = s.returning;
+        tick.protected_fingers = s.grasp.fingers();
         tick.glove_pose = pose;
         tick.force_commanded = false;
         tick.glove_output_source_ns = completed ? completed->source_ns : 0;
@@ -480,6 +556,7 @@ ControlTick<N, G> ControlSession<N, G>::step_direct_positions(const JointArray<N
         auto pose = s.pose_for(g);
         if (!s.mode_initialized || s.mode_takeover) {
             s.enter_mode(false, h, g);
+            s.returning = false; // 显式双端位置/回零指令不属于恢复推理。
             h = s.read_hand(true);
             g = s.read_glove();
             pose = s.pose_for(g);
@@ -496,7 +573,7 @@ ControlTick<N, G> ControlSession<N, G>::step_direct_positions(const JointArray<N
         const auto until = std::min({deadline(source_ns), deadline(h.received_ns), deadline(g.oldest_ns)});
         require_deadline(until);
         target = s.submit_position(target, until);
-        const auto hand_submit = now_ns();
+        const auto hand_submit = s.last_hand_submit_ns;
         if (s.output_worker) {
             require_deadline(until);
             s.output_worker->submit_position(clamped_glove, source_ns, until);
@@ -523,67 +600,96 @@ ControlTick<N, G> ControlSession<N, G>::step_takeover() {
         if (!s.enabled || s.closed || s.fault || !s.requested_takeover) throw std::runtime_error("session is not in takeover mode");
         const auto cycle_start = now_ns();
         auto h = s.read_hand(true); auto g = s.read_glove(); auto pose = s.pose_for(g);
-        if (!s.mode_initialized || !s.mode_takeover) {
+        const bool entering = !s.mode_initialized || !s.mode_takeover;
+        if (entering) {
             s.enter_mode(true, h, g);
             h = s.read_hand(true); g = s.read_glove(); pose = s.pose_for(g);
             s.transition_clock = now_ns();
-            s.retarget->seed(s.options.zero_aligned_start ? s.zero_reference : s.hand_anchor);
             s.takeover_has_raw = false;
         }
+        // 人工姿态已稳定时保留最初的接管参考。否则重新求解时先验会变化，
+        // 即使手套回到接管原位，灵巧手也可能无法回到原目标。
+        if (s.reanchor && !entering && s.relative_mode &&
+            s.relative.settled(g.motor_rad, s.last_hand_target, s.options.takeover_motor_deadband_rad))
+            s.reanchor = false;
+        if (entering || s.reanchor) {
+            if (s.reanchor) {
+                s.hand_anchor = s.last_hand_target;
+                s.relative_mode = true;
+                s.reanchor = false;
+            }
+            s.retarget->seed(s.options.zero_aligned_start && !s.relative_mode ? s.zero_reference : s.hand_anchor);
+            if (s.relative_mode) {
+                const auto raw = s.command_target(s.retarget->solve(pose.points_m));
+                s.relative.begin(g.motor_rad, raw, s.hand_anchor);
+            }
+        }
+        if (s.guard_grasp() && s.has_hand_target) s.grasp.observe(h, s.last_hand_target);
         if (s.jacobian) {
-            if (auto completed = s.jacobian->poll()) s.jacobian_result = std::move(*completed);
+            if (auto completed = s.jacobian->poll(); completed && completed->source_ns >= s.manual_since)
+                s.jacobian_result = std::move(*completed);
             if (g.oldest_ns > s.jac_submit_stamp) {
                 s.jacobian->submit(pose, g.oldest_ns); s.jac_submit_stamp = g.oldest_ns;
             }
         }
-        const bool use_motor_motion = s.options.takeover_motor_deadband_rad > 0 &&
-            s.options.takeover_offset_motion_rad > 0 && !s.options.zero_aligned_start;
-        const bool hold_goal = use_motor_motion && s.takeover_has_raw && !s.takeover_input_moved(g);
-        JointArray<N> target = hold_goal ? s.takeover_goal : s.retarget->solve(pose.points_m);
-        if (!s.options.zero_aligned_start) target = s.command_target(target);
+        JointArray<N> target{};
         std::array<bool, N> saturated{};
         double zero_blend = 1.0;
-        if (s.options.zero_aligned_start) {
-            for (std::size_t i = 0; i < N; ++i) {
-                target[i] -= s.zero_reference[i];
-                saturated[i] = target[i] <= s.lower[i] || target[i] >= s.upper[i];
-                target[i] = std::clamp(target[i], s.lower[i], s.upper[i]);
-            }
-            zero_blend = s.hand_blend(now_ns(), true);
-            target = blend(s.hand_anchor, target, zero_blend);
-        } else if (!hold_goal && s.options.takeover_offset_motion_rad > 0) {
-            const auto now = now_ns();
-            const bool first_goal = !s.takeover_has_raw;
-            if (first_goal) {
-                for (std::size_t i = 0; i < N; ++i) s.takeover_offset[i] = s.hand_anchor[i] - target[i];
-                s.takeover_has_raw = true;
-            } else {
-                const double dt = now > s.takeover_offset_clock ? double(now - s.takeover_offset_clock) : 0.0;
-                const double time_decay = s.options.takeover_offset_tau_ns ?
-                    std::exp(-dt / double(s.options.takeover_offset_tau_ns)) : 1.0;
+        if (s.relative_mode) {
+            target = s.relative.update(g.motor_rad, s.hand_anchor, s.lower, s.upper,
+                s.options.takeover_motor_deadband_rad, [&] {
+                    // 参考和新姿态使用同一先验，避免优化器热启动历史带来累积漂移。
+                    s.retarget->seed(s.hand_anchor);
+                    return s.command_target(s.retarget->solve(pose.points_m));
+                });
+        } else {
+            const bool use_motor_motion = N == 20 && s.options.takeover_motor_deadband_rad > 0 &&
+                s.options.takeover_offset_motion_rad > 0 && !s.options.zero_aligned_start;
+            const bool hold_goal = use_motor_motion && s.takeover_has_raw && !s.takeover_input_moved(g);
+            target = hold_goal ? s.takeover_goal : s.retarget->solve(pose.points_m);
+            if (!s.options.zero_aligned_start) target = s.command_target(target);
+            if (s.options.zero_aligned_start) {
                 for (std::size_t i = 0; i < N; ++i) {
-                    const double delta = target[i] - s.takeover_last_raw[i];
-                    const double motion = std::abs(delta);
-                    const double next_offset = s.takeover_offset[i] *
-                        time_decay * std::exp(-motion / s.options.takeover_offset_motion_rad);
-                    if (use_motor_motion && delta * (next_offset - s.takeover_offset[i]) < 0)
-                        s.takeover_offset[i] += std::copysign(
-                            std::min(motion, std::abs(next_offset - s.takeover_offset[i])), -delta);
-                    else
-                        s.takeover_offset[i] = next_offset;
+                    target[i] -= s.zero_reference[i];
+                    saturated[i] = target[i] <= s.lower[i] || target[i] >= s.upper[i];
+                    target[i] = std::clamp(target[i], s.lower[i], s.upper[i]);
                 }
+                zero_blend = s.hand_blend(now_ns(), true);
+                target = blend(s.hand_anchor, target, zero_blend);
+            } else if (N == 20 && !hold_goal && s.options.takeover_offset_motion_rad > 0) {
+                const auto now = now_ns();
+                const bool first_goal = !s.takeover_has_raw;
+                if (first_goal) {
+                    for (std::size_t i = 0; i < N; ++i) s.takeover_offset[i] = s.hand_anchor[i] - target[i];
+                    s.takeover_has_raw = true;
+                } else {
+                    const double dt = now > s.takeover_offset_clock ? double(now - s.takeover_offset_clock) : 0.0;
+                    const double time_decay = s.options.takeover_offset_tau_ns ?
+                        std::exp(-dt / double(s.options.takeover_offset_tau_ns)) : 1.0;
+                    for (std::size_t i = 0; i < N; ++i) {
+                        const double delta = target[i] - s.takeover_last_raw[i];
+                        const double motion = std::abs(delta);
+                        const double next_offset = s.takeover_offset[i] *
+                            time_decay * std::exp(-motion / s.options.takeover_offset_motion_rad);
+                        if (use_motor_motion && delta * (next_offset - s.takeover_offset[i]) < 0)
+                            s.takeover_offset[i] += std::copysign(
+                                std::min(motion, std::abs(next_offset - s.takeover_offset[i])), -delta);
+                        else
+                            s.takeover_offset[i] = next_offset;
+                    }
+                }
+                s.takeover_offset_clock = now;
+                s.takeover_last_raw = target;
+                for (std::size_t i = 0; i < N; ++i)
+                    target[i] = std::clamp(target[i] + s.takeover_offset[i], s.lower[i], s.upper[i]);
+                if (use_motor_motion) {
+                    if (first_goal) target = s.hand_anchor;
+                    s.takeover_goal = target;
+                    s.takeover_last_motor = g.motor_rad;
+                }
+            } else if (!hold_goal) {
+                target = blend(s.hand_anchor, target, s.hand_blend(now_ns(), true));
             }
-            s.takeover_offset_clock = now;
-            s.takeover_last_raw = target;
-            for (std::size_t i = 0; i < N; ++i)
-                target[i] = std::clamp(target[i] + s.takeover_offset[i], s.lower[i], s.upper[i]);
-            if (use_motor_motion) {
-                if (first_goal) target = s.hand_anchor;
-                s.takeover_goal = target;
-                s.takeover_last_motor = g.motor_rad;
-            }
-        } else if (!hold_goal) {
-            target = blend(s.hand_anchor, target, s.hand_blend(now_ns(), true));
         }
         s.check_target(target);
         const auto until = std::min(deadline(h.received_ns), deadline(g.oldest_ns));
@@ -592,11 +698,11 @@ ControlTick<N, G> ControlSession<N, G>::step_takeover() {
             throw std::runtime_error("old glove output crossed mode barrier");
         require_deadline(until);
         target = s.submit_position(target, until);
-        const auto hand_submit = now_ns();
+        const auto hand_submit = s.last_hand_submit_ns;
         if (s.options.force_feedback) {
             require_deadline(until);
             auto effective_jacobian = s.jacobian_result;
-            if (s.options.zero_aligned_start && effective_jacobian) {
+            if (s.options.zero_aligned_start && !s.relative_mode && effective_jacobian) {
                 for (std::size_t row = 0; row < N; ++row)
                     for (std::size_t col = 0; col < G; ++col)
                         effective_jacobian->jacobian[row * G + col] *= saturated[row] ? 0.0 : zero_blend;
@@ -608,6 +714,9 @@ ControlTick<N, G> ControlSession<N, G>::step_takeover() {
         const GloveVec<G> actual = completed ? completed->applied : GloveVec<G>{};
         const std::uint64_t glove_submit = completed ? completed->last_write_ns : 0;
         ControlTick<N, G> tick{h, g, target, actual, true, true, computed && feedback.active, until};
+        tick.handover_blocked = !s.refusal.empty();
+        tick.handover_reason = s.refusal;
+        tick.protected_fingers = s.grasp.fingers();
         tick.glove_pose = pose; tick.virtual_hand_nm = feedback.virtual_hand_nm; tick.contact = feedback.contact;
         tick.linear_force = s.options.linear_force_feedback;
         tick.load_fraction = feedback.load_fraction;

@@ -1,5 +1,5 @@
 {
-  "default_robot": "wuji",
+  "default_robot": "sharpa",
   "default_mode": "force-linear",
   "default_feedback_mode": "linear",
   "default_hand": "right",

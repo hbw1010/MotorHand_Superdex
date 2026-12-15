@@ -11,6 +11,7 @@ int main(){
         for(int i=0;i<22;++i){d.joint_names[i]="right_"+std::to_string(i);d.lower_rad[i]=-1;d.upper_rad[i]=1;}
         {MotionRecorder out(file,d);JointArray<22>a{},b{};b[21]=.6;out.append(1000,a);out.append(1000001000,b);}
         auto motion=Motion::load(file,d);auto q=motion.at(500000000);
+        if (motion.demo_source()) throw std::runtime_error("用户录制轨迹不能按空手演示处理");
         if(std::abs(q[21]-.3)>1e-12||motion.duration_ns()!=1000000000)throw std::runtime_error("22轴插值错误");
         d.identity.left=true;bool rejected=false;try{Motion::load(file,d);}catch(const std::exception&){rejected=true;}
         if(!rejected)throw std::runtime_error("错误手侧未拒绝");

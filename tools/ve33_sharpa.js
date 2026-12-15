@@ -35,6 +35,12 @@ const btnStartSim = document.querySelector('#sharpa-start-sim');
 const btnDemo = document.querySelector('#sharpa-btn-demo');
 const btnStartReal = document.querySelector('#sharpa-start-real');
 const btnDemoReal = document.querySelector('#sharpa-btn-demo-real');
+const btnDemoStop = document.querySelector('#sharpa-btn-demo-stop');
+const demoNotice = document.querySelector('#sharpa-demo-notice');
+const virtualInput = document.querySelector('#sharpa-virtual-input');
+const virtualButtons = ['index', 'grip', 'restore'].map(gesture => ({
+  gesture, button: document.querySelector(`#sharpa-virtual-${gesture}`),
+}));
 const btnDemoHomeStop = document.querySelector('#sharpa-btn-demo-home-stop');
 const btnDemoHomeTakeover = document.querySelector('#sharpa-btn-demo-home-takeover');
 
@@ -43,6 +49,7 @@ const btnRefreshRec = document.querySelector('#sharpa-refresh-rec');
 const btnRecord = document.querySelector('#sharpa-btn-record');
 const btnReplay = document.querySelector('#sharpa-btn-replay');
 const takeoverBtn = document.querySelector('#sharpa-takeover-toggle');
+const handoverInfo = document.querySelector('#sharpa-handover');
 
 const jointsHeading = document.querySelector('#sharpa-joints-heading');
 const jointsColName = document.querySelector('#sharpa-joints-col-name');
@@ -76,15 +83,17 @@ const ROBOT_UI = {
 };
 
 function getRobotUi(robot) {
-  return ROBOT_UI[robot === 'sharpa' ? 'sharpa' : 'wuji'];
+  return ROBOT_UI[robot === 'wuji' ? 'wuji' : 'sharpa'];
 }
 
 let sharpaBusy = false;
 let servoHomeRequest = null;
+let takeoverPending = false;
+let takeoverEpoch = 0;
 let switchingToTask = null;
 let loadedHandModel = null;
 let switchingToHandModel = null;
-let currentRobot = 'wuji';
+let currentRobot = 'sharpa';
 let lastRenderedRobot = null;
 let dataTarget = (() => {
   try {
@@ -169,7 +178,7 @@ function renderStaticHeadings() {
 }
 
 function applyRobotUi(robot, {resetDevice = false} = {}) {
-  const r = robot === 'sharpa' ? 'sharpa' : 'wuji';
+  const r = robot === 'wuji' ? 'wuji' : 'sharpa';
   const ui = getRobotUi(r);
   currentRobot = r;
   for (const b of robotButtons) {
@@ -298,9 +307,29 @@ function updateRecordings(recordings, force = false) {
   if (prev && [...trajSel.options].some(o => o.value === prev)) trajSel.value = prev;
 }
 
+function isSharpaDemo(s) {
+  return s.robot === 'sharpa' && s.demo_running && s.frame?.handover_mode !== 'grasp';
+}
+
+function blockedSharpaDemo(s) {
+  return isSharpaDemo(s) && s.running && s.takeover && s.handover_blocked &&
+    !s.frame?.handover_mode && ['grasp_conflict', 'contact_lost', 'pose_mismatch'].includes(s.handover_reason);
+}
+
+function waitingForPose(s) {
+  return s.robot === 'sharpa' && s.running && s.takeover && s.frame?.handover_replanning === true &&
+    !blockedSharpaDemo(s);
+}
+
 function resolveStatusPresentation(s, ui, running, runningSim) {
   if (running && !runningSim && s.last_error)
     return {text: translateBackendText(s.last_error), color: '#f6a497'};
+  if (waitingForPose(s))
+    return {text: t('sharpa.wave_waiting', {robot: ui.shortLabel}), color: '#86deed'};
+  if (running && s.handover_blocked && s.takeover)
+    return {text: t('sharpa.handover_blocked', {robot: ui.shortLabel}), color: '#f4ca89'};
+  if (running && s.handover_blending && !s.takeover)
+    return {text: t(s.robot === 'sharpa' ? 'sharpa.wave_returning' : 'sharpa.handover_blending', {robot: ui.shortLabel}), color: '#86deed'};
   if (s.demo_running) {
     const isSimDemo = Boolean(s.demo_simulated);
     const kind = t(isSimDemo ? 'sharpa.sim_demo' : 'sharpa.real_demo');
@@ -364,13 +393,63 @@ function resolveRecordLabel(isRecording, canStartRecWhileSim) {
   return t('sharpa.record');
 }
 
-function resolveTakeoverLabel(canTakeover, taken, demoRunning = false, paused = false, homedHold = false, homingToTakeover = false) {
-  if (homingToTakeover) return t('sharpa.homing_dual');
-  if (!canTakeover) return t('sharpa.takeover');
-  if (taken) return t(demoRunning ? 'sharpa.takeover_resume_demo' : 'sharpa.takeover_resume_replay');
-  if (homedHold) return t('sharpa.takeover_zero');
-  if (demoRunning && !paused) return t('sharpa.takeover_pause_first');
-  return t(demoRunning ? 'sharpa.takeover_start' : 'sharpa.takeover');
+function needsDemoPause(s) {
+  return Boolean(s.demo_running && !s.takeover && !s.playback_paused && !s.homed_hold && !s.handover_blending);
+}
+
+function resolveTakeoverLabel(s) {
+  if (blockedSharpaDemo(s)) return t('sharpa.wave_demo_blocked_btn');
+  if (waitingForPose(s)) return t('sharpa.wave_waiting_btn');
+  if (s.homing_to_takeover) return t('sharpa.homing_dual');
+  if (!s.can_takeover) return t('sharpa.takeover');
+  if (s.takeover) return t(s.handover_blocked ? 'sharpa.handover_retry' : 'sharpa.handover');
+  if (s.homed_hold) return t('sharpa.takeover_zero');
+  if (needsDemoPause(s)) return t('sharpa.takeover_pause_first');
+  return t(s.demo_running ? 'sharpa.takeover_start' : 'sharpa.takeover');
+}
+
+function fingerNames(mask) {
+  if (!Array.isArray(mask) || mask.length !== 5 || !mask.every(v => typeof v === 'boolean')) return '';
+  return ['thumb', 'index', 'middle', 'ring', 'pinky']
+    .filter((_, idx) => mask[idx])
+    .map(name => t(`finger.${name}`)).join(getLang() === 'zh' ? '、' : ', ');
+}
+
+function renderHandover(s) {
+  const wave = s.robot === 'sharpa';
+  const demo = isSharpaDemo(s);
+  const blocked = s.takeover && s.handover_blocked && !waitingForPose(s);
+  const parts = [];
+  if (s.running && !s.last_error) {
+    if (waitingForPose(s)) {
+      parts.push(t('sharpa.wave_waiting_tip'));
+    } else if (demo && (!blocked || blockedSharpaDemo(s))) {
+      // 旧进程可能仍拒绝交还，不能把真实的受阻状态显示成已开始回正。
+      if (blocked) parts.push(t('sharpa.wave_demo_blocked'));
+      else if (s.handover_blending) parts.push(t('sharpa.wave_demo_blending'));
+      else if (s.takeover && s.can_takeover) parts.push(t('sharpa.wave_demo_manual'));
+    } else if (blocked) {
+      const reasons = ['grasp_conflict', 'pose_mismatch', 'stale_action', 'contact_lost'];
+      const reason = reasons.includes(s.handover_reason) ? s.handover_reason : 'unknown';
+      const specific = wave && (reason === 'grasp_conflict' || reason === 'pose_mismatch');
+      parts.push(t(`sharpa.${specific ? 'wave' : 'handover'}_${reason}`));
+    } else if (s.handover_blending) {
+      parts.push(t(wave ? 'sharpa.wave_blending' : 'sharpa.handover_blending_tip'));
+    } else if (wave && s.takeover && s.can_takeover) {
+      parts.push(t('sharpa.wave_manual'));
+    }
+    // 已保持的目标来自交还时的锁存状态，当前接触高亮不能替代它。
+    const held = wave && !demo && !s.takeover && fingerNames(s.frame?.held_fingers);
+    if (held) {
+      parts.push(t('sharpa.wave_held', {fingers: held}));
+    } else if (!demo && (blocked || s.handover_blending)) {
+      const fingers = fingerNames(s.protected_fingers);
+      if (fingers) parts.push(t('sharpa.handover_fingers', {fingers}));
+    }
+  }
+  const text = parts.join(' ');
+  handoverInfo.style.color = blocked ? 'var(--amber)' : 'var(--cyan)';
+  if (handoverInfo.textContent !== text) handoverInfo.textContent = text;
 }
 
 function renderJointRows(frame, running) {
@@ -485,11 +564,28 @@ function renderServoHome() {
   btnGlobalServoHome.title = t(label === 'glove' ? 'btn.servo_home_title' : `sharpa.servo_${label}_title`, vars);
 }
 
+function supportsSharpaDemo(s) {
+  return s?.robot === 'sharpa' && s.hand_model === '16dof' && s.hand === 'right';
+}
+
+function readyForSharpaHardwareDemo(s) {
+  return supportsSharpaDemo(s) && s.sharpa_demo_real_ready === true && !s.running &&
+    !s.last_error && !s.discovering && s.device_connected === true && s.glove_port && s.firmware &&
+    s.pn === 'WaveSE-R-01' && s.serial && !/^(SIM-|AUTO-)/i.test(s.serial) &&
+    (!selectedSerial || (s.serial === selectedSerial && selectedHand === 'right'));
+}
+
+function virtualInputAllowed(s) {
+  return supportsSharpaDemo(s) && s.running && s.running_simulated && s.demo_running &&
+    s.demo_simulated && s.demo_virtual_input_ready && s.takeover && s.can_takeover &&
+    s.pid && !s.last_error && !s.handover_blending && !waitingForPose(s) && !blockedSharpaDemo(s);
+}
+
 function render(s, {forceLists = false, recordSample = true} = {}) {
   if (!s) return;
   lastState = s;
-  const busy = sharpaBusy || servoHoming();
-  const backendRobot = s.robot === 'sharpa' ? 'sharpa' : 'wuji';
+  const busy = sharpaBusy || servoHoming() || takeoverPending;
+  const backendRobot = s.robot === 'wuji' ? 'wuji' : 'sharpa';
   if (lastRenderedRobot !== backendRobot) {
     applyRobotUi(backendRobot, {resetDevice: lastRenderedRobot !== null});
     lastRenderedRobot = backendRobot;
@@ -516,7 +612,13 @@ function render(s, {forceLists = false, recordSample = true} = {}) {
   updateRecordings(s.recordings, forceLists);
   updateDiscoveredDevices(s.discovered_devices || [], forceLists, s);
 
+  const showDemo = isWuji || supportsSharpaDemo(s);
   const demoRunning = Boolean(s.demo_running);
+  const waveDemoActive = isSharpaDemo(s);
+  const waveReturning = waveDemoActive && s.handover_blending && !s.takeover;
+  const outdated = !isWuji && showDemo && s.sharpa_demo_supported !== true;
+  const notice = outdated ? t('sharpa.wave_old_service') : '';
+  if (demoNotice.textContent !== notice) demoNotice.textContent = notice;
   const demoSim = Boolean(demoRunning && s.demo_simulated);
   const demoReal = Boolean(demoRunning && !s.demo_simulated);
   const paused = Boolean(s.playback_paused);
@@ -537,17 +639,18 @@ function render(s, {forceLists = false, recordSample = true} = {}) {
   }
 
   btnDiscover.disabled = busy || running || !s.binary_ready;
-  btnStartSim.disabled = busy || (running && !demoSim) || homingAny || !s.sim_binary_ready;
+  btnStartSim.disabled = busy || waveDemoActive || (running && !demoSim) || homingAny || !s.sim_binary_ready;
   if (btnDemo) {
-    btnDemo.hidden = !isWuji;
+    btnDemo.hidden = !showDemo;
+    btnDemo.title = t(isWuji ? 'sharpa.sim_demo_title' : 'sharpa.wave_sim_title');
     if (!demoSim) {
-      btnDemo.disabled = busy || (running && !runningSim) || homingAny || !s.sim_binary_ready;
+      btnDemo.disabled = busy || outdated || (running && (!isWuji || !runningSim)) || homingAny || !s.sim_binary_ready;
       btnDemo.dataset.active = 'no';
       btnDemo.textContent = t('sharpa.sim_demo');
-    } else if (homingAny) {
+    } else if (homingAny || waveReturning) {
       btnDemo.disabled = true;
       btnDemo.dataset.active = 'no';
-      btnDemo.textContent = t('sharpa.homing_short');
+      btnDemo.textContent = t(waveReturning ? 'sharpa.wave_returning_short' : 'sharpa.homing_short');
     } else if (taken) {
       btnDemo.disabled = true;
       btnDemo.dataset.active = 'no';
@@ -562,18 +665,21 @@ function render(s, {forceLists = false, recordSample = true} = {}) {
       btnDemo.textContent = t('sharpa.pause_demo');
     }
   }
-  btnStartReal.disabled = busy || !s.binary_ready || (running && !runningSim) || homingAny;
+  btnStartReal.disabled = busy || waveDemoActive || !s.binary_ready || (running && !runningSim) || homingAny;
   btnStartReal.textContent = t(runningSim ? 'sharpa.switch_real' : 'sharpa.start_real');
   if (btnDemoReal) {
-    btnDemoReal.hidden = !isWuji;
+    btnDemoReal.hidden = !showDemo;
+    btnDemoReal.title = t(isWuji ? 'sharpa.real_demo_title'
+      : (demoReal || readyForSharpaHardwareDemo(s)) ? 'sharpa.wave_real_title' : 'sharpa.wave_verify');
     if (!demoReal) {
-      btnDemoReal.disabled = busy || !s.binary_ready || (running && !runningSim) || homingAny;
+      btnDemoReal.disabled = busy || outdated || !s.binary_ready || (running && !runningSim) || homingAny ||
+        (!isWuji && !readyForSharpaHardwareDemo(s));
       btnDemoReal.dataset.active = 'no';
-      btnDemoReal.textContent = t(runningSim ? 'sharpa.switch_real_demo' : 'sharpa.real_demo');
-    } else if (homingAny) {
+      btnDemoReal.textContent = t(isWuji && runningSim ? 'sharpa.switch_real_demo' : 'sharpa.real_demo');
+    } else if (homingAny || waveReturning) {
       btnDemoReal.disabled = true;
       btnDemoReal.dataset.active = 'no';
-      btnDemoReal.textContent = t('sharpa.homing_short');
+      btnDemoReal.textContent = t(waveReturning ? 'sharpa.wave_returning_short' : 'sharpa.homing_short');
     } else if (taken) {
       btnDemoReal.disabled = true;
       btnDemoReal.dataset.active = 'no';
@@ -591,7 +697,7 @@ function render(s, {forceLists = false, recordSample = true} = {}) {
   if (btnDemoHomeTakeover) {
     const showInDemo = demoRunning && !taken && (paused || homingToTakeover || homedHold);
     const showInReplay = !demoRunning && running && !taken && (canTakeover || homingToTakeover || homedHold);
-    const showHomeTakeover = showInDemo || showInReplay;
+    const showHomeTakeover = isWuji && (showInDemo || showInReplay);
     btnDemoHomeTakeover.hidden = !showHomeTakeover;
     btnDemoHomeTakeover.disabled = busy || !showHomeTakeover || homingAny || homedHold;
     btnDemoHomeTakeover.textContent = t(
@@ -603,16 +709,20 @@ function render(s, {forceLists = false, recordSample = true} = {}) {
     );
   }
   if (btnDemoHomeStop) {
-    const showHomeStop = demoRunning && !taken && (paused || homedHold || homingToStop);
+    const showHomeStop = isWuji && demoRunning && !taken && (paused || homedHold || homingToStop);
     btnDemoHomeStop.hidden = !showHomeStop;
     btnDemoHomeStop.disabled = busy || !showHomeStop || homingAny;
     btnDemoHomeStop.textContent = t(homingToStop ? 'sharpa.homing_dual_sync' : 'sharpa.home_stop');
   }
+  virtualInput.hidden = !virtualInputAllowed(s);
+  for (const {button} of virtualButtons) button.disabled = virtualInput.hidden || busy;
+  btnDemoStop.hidden = !waveDemoActive || !running || outdated;
+  btnDemoStop.disabled = busy || btnDemoStop.hidden || !s.pid;
   btnStop.disabled = !servoHoming() && !running;
   if (devicePicker) devicePicker.disabled = busy || running;
   const switching = Boolean(switchingToTask || switchingToHandModel);
-  for (const b of taskButtons) b.disabled = switching || servoHoming();
-  for (const b of handModelButtons) b.disabled = switching || busy;
+  for (const b of taskButtons) b.disabled = switching || servoHoming() || waveDemoActive;
+  for (const b of handModelButtons) b.disabled = switching || busy || waveDemoActive;
   if (btnConnectMotorHand) {
     const port = s.glove_port || '';
     btnConnectMotorHand.disabled = busy || running;
@@ -630,10 +740,11 @@ function render(s, {forceLists = false, recordSample = true} = {}) {
   btnRecord.textContent = resolveRecordLabel(isRecording, canStartRecWhileSim);
   btnReplay.disabled = busy || (running && !canReplayWhileSim) || !s.sim_binary_ready || !trajSel.value;
 
-  const takeoverBlockedByMovingDemo = demoRunning && !taken && !paused && !homedHold;
-  takeoverBtn.disabled = busy || !canTakeover || homingAny || takeoverBlockedByMovingDemo;
+  takeoverBtn.disabled = busy || waitingForPose(s) || blockedSharpaDemo(s) || !running || !canTakeover ||
+    !s.pid || s.robot !== currentRobot || homingAny || needsDemoPause(s);
   takeoverBtn.dataset.active = taken ? 'yes' : 'no';
-  takeoverBtn.textContent = resolveTakeoverLabel(canTakeover, taken, demoRunning, paused, homedHold, homingToTakeover);
+  takeoverBtn.textContent = resolveTakeoverLabel(s);
+  renderHandover(s);
 
   const gloveJoints = Array.isArray(s.demo_axes_joints) ? s.demo_axes_joints : [];
   if (telemetryViewMode === 'table') {
@@ -669,6 +780,7 @@ onLangChange(() => {
 });
 
 async function postSharpa(payload, {preserveMessage = false} = {}) {
+  const epoch = takeoverEpoch;
   sharpaBusy = true;
   if (!preserveMessage) {
     msgEl.textContent = '';
@@ -681,6 +793,7 @@ async function postSharpa(payload, {preserveMessage = false} = {}) {
       signal: AbortSignal.timeout(15000),
     });
     const data = await res.json().catch(() => ({}));
+    if (payload.action === 'set_takeover' && epoch !== takeoverEpoch) return null;
     if (!res.ok) {
       msgEl.textContent = data.error ? translateBackendText(data.error) : t('vr.req_failed', {status: res.status});
       if (data.status) render(data.status);
@@ -691,6 +804,7 @@ async function postSharpa(payload, {preserveMessage = false} = {}) {
     if (data.status) render(data.status);
     return data;
   } catch (err) {
+    if (payload.action === 'set_takeover' && epoch !== takeoverEpoch) return null;
     msgEl.textContent = t('sharpa.msg_comm_failed', {err: err.message || err});
     return null;
   } finally {
@@ -750,10 +864,12 @@ async function startSimulation({recordOutput = false, replaceRunning = false} = 
 }
 
 async function poll() {
+  const epoch = takeoverEpoch;
   try {
     const res = await fetch('/api/v1/control', {signal: AbortSignal.timeout(1200)});
     if (!res.ok) throw Error(res.status);
     const data = await res.json();
+    if (takeoverPending || epoch !== takeoverEpoch) return;
     if (data.task && data.task !== 'sharpa_real') {
       window.location.replace(`${window.location.pathname}?t=${Date.now()}`);
       return;
@@ -784,7 +900,9 @@ async function poll() {
     render(data.sharpa);
   } catch {
     // 轮询失败后不能凭过期快照驱动真机，保留急停能力。
-    if (lastState) lastState = {...lastState, servo_home_target: 'blocked'};
+    if (lastState) lastState = {...lastState, servo_home_target: 'blocked', can_takeover: false};
+    takeoverBtn.disabled = true;
+    virtualInput.hidden = true;
     renderServoHome();
     if (switchingToTask || switchingToHandModel) {
       taskSwitchStatus.textContent = t(switchingToHandModel ? 'sharpa.msg_switching_model' : 'sharpa.msg_switching_task_generic');
@@ -921,69 +1039,68 @@ btnStartSim.addEventListener('click', () => startSimulation({
   recordOutput: false,
   replaceRunning: Boolean(lastState?.demo_running && lastState?.demo_simulated),
 }));
-if (btnDemo) {
-  btnDemo.addEventListener('click', async () => {
-    if (lastState?.demo_running && lastState?.demo_simulated) {
-      if (lastState?.takeover) return;
-      if (lastState?.playback_paused) {
-        const data = await postSharpa({action: 'resume_demo'});
-        if (data?.ok) msgEl.textContent = t('sharpa.msg_demo_sim_resumed');
-      } else {
-        const data = await postSharpa({action: 'pause_demo'});
-        if (data?.ok) msgEl.textContent = t('sharpa.msg_demo_sim_paused');
-      }
-      return;
-    }
-    const data = await postSharpa({
-      action: 'start_demo',
-      hand: 'right',
-      simulation: true,
-      fake_glove: true,
-      hardness: defaultHardness,
-      rate: defaultRateHz,
-    });
+async function demoAction(simulation) {
+  const s = lastState;
+  const button = simulation ? btnDemo : btnDemoReal;
+  if (!s || button.disabled || button.hidden || sharpaBusy || servoHoming() || s.robot !== currentRobot) return;
+  const wave = s.robot === 'sharpa';
+  if (wave && s.sharpa_demo_supported !== true) return;
+  if (s.demo_running && Boolean(s.demo_simulated) === simulation) {
+    if (s.takeover || !s.pid || (wave && s.handover_blending)) return;
+    const resume = Boolean(s.playback_paused || s.homed_hold);
+    const data = await postSharpa({action: resume ? 'resume_demo' : 'pause_demo', robot: s.robot, pid: s.pid});
     if (data?.ok) {
-      msgEl.textContent = t('sharpa.msg_demo_sim_started');
+      const kind = simulation ? 'sim' : 'real';
+      msgEl.textContent = t(wave && !resume ? 'sharpa.wave_paused'
+        : `sharpa.msg_demo_${kind}_${resume ? 'resumed' : 'paused'}`);
     }
+    return;
+  }
+  const base = {
+    action: 'start_demo', robot: s.robot, glove_model: s.hand_model, simulation,
+    fake_glove: simulation, hardness: defaultHardness, rate: defaultRateHz,
+  };
+  if (simulation) {
+    const data = await postSharpa({...base, hand: 'right', execute: false});
+    if (data?.ok) msgEl.textContent = t(wave ? 'sharpa.wave_sim_started' : 'sharpa.msg_demo_sim_started');
+    return;
+  }
+  if (wave && !readyForSharpaHardwareDemo(s)) return;
+  const switching = Boolean(s.running_simulated);
+  const heading = t(switching ? 'sharpa.confirm_real_demo_switch' : 'sharpa.confirm_real_demo_start');
+  const prompt = wave ? t('sharpa.wave_confirm', {serial: s.serial, port: s.glove_port})
+                      : t('sharpa.confirm_real_demo', {heading});
+  if (!confirm(prompt)) return;
+  setDataTarget('real');
+  const identity = wave
+    ? {hand: s.hand, serial: s.serial, firmware: s.firmware, pn: s.pn, glove_port: s.glove_port}
+    : {hand: selectedHand, serial: selectedSerial, firmware: selectedFirmware};
+  const data = await postSharpa({
+    ...base, ...identity, execute: true, feedback_mode: currentFeedbackMode, replace_running: switching,
+  });
+  if (data?.ok) msgEl.textContent = t(wave ? 'sharpa.wave_real_started' : 'sharpa.msg_demo_real_started');
+}
+
+btnDemo?.addEventListener('click', () => demoAction(true));
+btnDemoReal?.addEventListener('click', () => demoAction(false));
+btnDemoStop.addEventListener('click', async () => {
+  const s = lastState;
+  if (btnDemoStop.hidden || btnDemoStop.disabled || sharpaBusy || !s?.running ||
+      !s.demo_running || s.robot !== 'sharpa' || !s.pid || !s.sharpa_demo_supported) return;
+  const data = await postSharpa({action: 'stop_demo', robot: s.robot, pid: s.pid});
+  if (data?.ok && data.status?.running === false && data.status.exit_code === 0 && !data.status.last_error)
+    msgEl.textContent = t('sharpa.wave_stopped');
+});
+
+for (const {gesture, button} of virtualButtons) {
+  button.addEventListener('click', async () => {
+    const s = lastState;
+    if (button.disabled || sharpaBusy || servoHoming() || takeoverPending || !virtualInputAllowed(s)) return;
+    await postSharpa({action: 'demo_axes', robot: s.robot, pid: s.pid, gesture});
+    render(lastState, {recordSample: false});
   });
 }
-if (btnDemoReal) {
-  btnDemoReal.addEventListener('click', async () => {
-    if (lastState?.demo_running && !lastState?.demo_simulated) {
-      if (lastState?.takeover) return;
-      if (lastState?.playback_paused) {
-        const data = await postSharpa({action: 'resume_demo'});
-        if (data?.ok) msgEl.textContent = t('sharpa.msg_demo_real_resumed');
-      } else {
-        const data = await postSharpa({action: 'pause_demo'});
-        if (data?.ok) msgEl.textContent = t('sharpa.msg_demo_real_paused');
-      }
-      return;
-    }
-    const switching = Boolean(lastState?.running_simulated);
-    const heading = t(switching ? 'sharpa.confirm_real_demo_switch' : 'sharpa.confirm_real_demo_start');
-    if (!confirm(t('sharpa.confirm_real_demo', {heading}))) {
-      return;
-    }
-    setDataTarget('real');
-    const data = await postSharpa({
-      action: 'start_demo',
-      hand: selectedHand,
-      simulation: false,
-      fake_glove: false,
-      execute: true,
-      serial: selectedSerial,
-      firmware: selectedFirmware,
-      feedback_mode: currentFeedbackMode,
-      hardness: defaultHardness,
-      rate: defaultRateHz,
-      replace_running: switching,
-    });
-    if (data?.ok) {
-      msgEl.textContent = t('sharpa.msg_demo_real_started');
-    }
-  });
-}
+
 if (btnDemoHomeTakeover) {
   btnDemoHomeTakeover.addEventListener('click', async () => {
     if (!lastState?.running || lastState?.takeover || lastState?.homing_to_stop || lastState?.homing_to_takeover || lastState?.homed_hold) return;
@@ -1010,6 +1127,8 @@ btnStartReal.addEventListener('click', () => {
   startRealHardware({recordOutput: false});
 });
 function emergencyStop() {
+  takeoverEpoch++;
+  takeoverBtn.disabled = true;
   return postSharpa({action: 'stop', emergency: true});
 }
 btnStop.addEventListener('click', emergencyStop);
@@ -1133,7 +1252,29 @@ btnReplay.addEventListener('click', async () => {
   });
 });
 
-takeoverBtn.addEventListener('click', () => postSharpa({action: 'toggle_takeover'}));
+async function requestTakeoverChange() {
+  const s = lastState;
+  if (!s?.running || !s.can_takeover || !s.pid || s.robot !== currentRobot || sharpaBusy || takeoverPending || servoHoming()) return;
+  if (needsDemoPause(s)) {
+    msgEl.textContent = t('sharpa.msg_pause_before_space');
+    return;
+  }
+  if (takeoverBtn.disabled) return;
+  // 明确发送用户看到的目标控制权。轮询晚到、重复点击都不能反向切换。
+  takeoverPending = true;
+  takeoverEpoch++;
+  render(s, {recordSample: false});
+  try {
+    const data = await postSharpa({action: 'set_takeover', takeover: !s.takeover, robot: s.robot, pid: s.pid});
+    if (!data?.status) lastState = {...lastState, can_takeover: false};
+  } finally {
+    takeoverPending = false;
+    takeoverEpoch++;
+    render(lastState, {recordSample: false});
+  }
+}
+
+takeoverBtn.addEventListener('click', requestTakeoverChange);
 
 window.addEventListener('keydown', event => {
   if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
@@ -1147,11 +1288,7 @@ window.addEventListener('keydown', event => {
   if (!lastState?.running || servoHoming()) return;
   if (event.code === 'Space' && lastState.can_takeover) {
     event.preventDefault();
-    if (lastState.demo_running && !lastState.takeover && !lastState.playback_paused) {
-      msgEl.textContent = t('sharpa.msg_pause_before_space');
-      return;
-    }
-    postSharpa({action: 'toggle_takeover'});
+    return requestTakeoverChange();
   }
 });
 

@@ -436,14 +436,7 @@ int run_for_glove(const wj::EntryOptions& a) {
                 homed_hold = false;
                 playback_paused = false;
                 if (takeover) fake_takeover_start = begin;
-                if (playback) {
-                    if (takeover) {
-                        if (playback->playing()) playback->pause(ns, inverse_ready);
-                    } else {
-                        if (!playback->playing()) playback->resume(ns);
-                        inverse_ready = false;
-                    }
-                }
+                if (playback) playback->set_takeover(takeover, ns, inverse_ready);
                 session.request_takeover(takeover);
             }
             if (fake_ptr && takeover && homing_action == HomingAction::none) {

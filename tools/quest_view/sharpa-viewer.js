@@ -19,7 +19,7 @@ const resetBtn = document.querySelector("#sharpa-reset-cam");
 const padToggleBtn = document.querySelector("#wuji-pad-toggle");
 
 function robotDisplayName(robot) {
-  return robot === "sharpa" ? "Sharpa WaveSE (22-DOF)" : "WujiHand2 (20-DOF)";
+  return robot === "wuji" ? "WujiHand2 (20-DOF)" : "Sharpa WaveSE (22-DOF)";
 }
 
 function gloveDisplayName(gloveModel) {
@@ -67,6 +67,10 @@ if (container) {
 
   const leftStage = buildStageScene("#182331", envTex, { addStudioLights: false });
   const rightStage = buildStageScene("#162130", envTex, { addStudioLights: true });
+  const graspBall = new THREE.Mesh(
+    new THREE.SphereGeometry(1, 40, 28),
+    new THREE.MeshStandardMaterial({ color: 0xf3a242, roughness: 0.55 }),
+  );
 
   const camera = new THREE.PerspectiveCamera(38, 1, 0.01, 20);
   const controls = new OrbitControls(camera, renderer.domElement);
@@ -90,7 +94,7 @@ if (container) {
   const wujiSoftPadObjects = [];
   let loadedKey = null;
   let currentGlove = "16dof";
-  let currentRobot = "wuji";
+  let currentRobot = "sharpa";
   let lastSceneData = null;
   let loadPhase = "init";
   let showWujiPads = true;
@@ -250,6 +254,16 @@ if (container) {
   function applySceneFrame(data) {
     if (!data || !data.bodies) return;
     lastSceneData = data;
+    const showBall = data.robot === "sharpa" && data.simulated && data.show_object &&
+      Array.isArray(data.object_pos) && data.object_pos.length === 3 && data.object_radius > 0;
+    if (showBall) {
+      if (!graspBall.parent) rightStage.worldGroup.add(graspBall);
+      graspBall.scale.setScalar(data.object_radius);
+      graspBall.position.fromArray(data.object_pos);
+    } else {
+      // Box3 也会计算不可见物体的包围盒，切换场景时从组内移除。
+      graspBall.removeFromParent();
+    }
     for (const [name, pose] of Object.entries(data.bodies)) {
       const node = bodyNodes.get(name);
       if (node) {
@@ -378,7 +392,7 @@ if (container) {
         const data = await resp.json();
         const prevRunning = sceneRunning;
         sceneRunning = Boolean(data.running);
-        const robot = data.robot || "wuji";
+        const robot = data.robot || "sharpa";
         const hand = data.hand || "right";
         const gloveModel = data.glove_model || "16dof";
         const key = `${robot}:${hand}:${gloveModel}`;

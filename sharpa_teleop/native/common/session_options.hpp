@@ -30,9 +30,14 @@ struct ControlOptionsT {
     const std::atomic<bool>* force_stop_requested = nullptr;
     std::uint64_t transition_ns = 500'000'000;
     bool inverse_follows_command = true;
+    // 空手演示没有持物任务。运动中的跟踪误差和负载不作为交还条件。
+    bool free_motion_demo = false;
     double takeover_offset_motion_rad = 0.10;
     std::uint64_t takeover_offset_tau_ns = 0;
     double takeover_motor_deadband_rad = 0.0;
+    // 限制交还期间自由指的每秒运动量，不限制新计划与人工末姿态的总角差。
+    double handover_max_velocity_rad_s = 3.;
+    double handover_grasp_delta_rad = .005;
 };
 using ControlOptions = ControlOptionsT<12>;
 using ControlOptions16 = ControlOptionsT<16>;
@@ -50,5 +55,8 @@ inline void validate_control_options(const ControlOptionsT<G>& options) {
     if (!options.transition_ns) throw std::invalid_argument("transition duration must be positive");
     if (!std::isfinite(options.takeover_motor_deadband_rad) || options.takeover_motor_deadband_rad < 0)
         throw std::invalid_argument("takeover motor deadband must be finite and nonnegative");
+    if (!std::isfinite(options.handover_max_velocity_rad_s) || options.handover_max_velocity_rad_s <= 0 ||
+        !std::isfinite(options.handover_grasp_delta_rad) || options.handover_grasp_delta_rad < 0)
+        throw std::invalid_argument("交还限速或握持保护阈值无效");
 }
 }

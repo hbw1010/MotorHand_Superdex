@@ -76,6 +76,11 @@ class SharpaWebIntegrationTest(unittest.TestCase):
             snap = mgr.scene_snapshot()
             self.assertTrue(snap["ready"])
             self.assertEqual(snap["robot"], "sharpa")
+            # 原生仿真球在掌心局部坐标固定，FK 视窗还包含掌根自身的坐标偏移。
+            palm = snap["bodies"]["sharpa_right_hand_C_MC"]
+            for i, offset in enumerate((.065, 0., .14)):
+                self.assertAlmostEqual(snap["object_pos"][i], palm[i] + offset, places=6)
+            self.assertAlmostEqual(snap["object_radius"], .035)
             glb = bridge.glb_bytes("right", "16dof", "sharpa")
             self.assertIsNotNone(glb)
             self.assertGreater(len(glb), 100_000)

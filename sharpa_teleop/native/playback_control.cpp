@@ -50,6 +50,15 @@ void PlaybackClock::resume(std::uint64_t now_ns) {
     transition_remaining_ns_ = transition_ns_;
 }
 
+void PlaybackClock::set_takeover(bool manual, std::uint64_t now_ns, bool& inverse_ready) {
+    if (manual) {
+        if (playing()) pause(now_ns, inverse_ready);
+    } else {
+        if (!playing()) resume(now_ns);
+        inverse_ready = false;
+    }
+}
+
 TerminalKeys::TerminalKeys(int fd) : fd_(fd) {
     if (!::isatty(fd_)) return;
     if (::tcgetattr(fd_, &saved_termios_) != 0) throw system_error("tcgetattr", errno);

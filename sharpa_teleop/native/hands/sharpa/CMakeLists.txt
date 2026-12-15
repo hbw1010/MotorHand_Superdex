@@ -114,3 +114,8 @@ target_include_directories(wuji_16dof_native_test PRIVATE "${CONTROL_ROOT}")
 set_target_properties(wuji_16dof_native_test PROPERTIES BUILD_RPATH "${WUJI_RPATH}")
 add_test(NAME wuji_16dof_native_test COMMAND wuji_16dof_native_test)
 set_tests_properties(wuji_16dof_native_test PROPERTIES WORKING_DIRECTORY "${SHARPA_ROOT}" TIMEOUT 60)
+
+add_executable(policy_handover_native_test "${SHARPA_ROOT}/tests/test_policy_handover_native.cpp")
+target_link_libraries(policy_handover_native_test PRIVATE sharpa_control_core)
+target_compile_options(policy_handover_native_test PRIVATE -UNDEBUG)
+add_test(NAME policy_handover_native_test COMMAND policy_handover_native_test)

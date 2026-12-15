@@ -9,9 +9,15 @@ namespace motorhand::native::sharpa {
 struct EntryOptions {
     std::string command, serial, pn, firmware = "3.0.10", feedback_mode = "driver-impedance", glove_model = "12dof";
     std::filesystem::path project_root, trajectory, output, mapping, retarget_config;
-    bool left = false, execute = false, simulation = false, fake_glove = false, feedback = false, object = false, help = false, skip_glove_home = false;
+    bool left = false, execute = false, simulation = false, fake_glove = false, feedback = false, object = false, help = false, skip_glove_home = false, loop = false;
     int rate = 50, port = 8766, control_port = 0;
     double duration_s = 0, hardness = .3, takeover_at_s = -1;
+    // 内置演示才允许空手交还。普通轨迹也能循环，不能根据 --loop 单独判断。
+    bool is_free_motion_demo(bool demo_source) const {
+        return demo_source && command == "takeover" && loop && !object && !left &&
+               glove_model == "16dof" && trajectory.lexically_normal() ==
+                   (project_root / "recordings/sharpa-demo-4actions-right.jsonl").lexically_normal();
+    }
 };
 inline EntryOptions parse_options(const std::vector<std::string>& args) {
     EntryOptions o;
@@ -35,6 +41,7 @@ inline EntryOptions parse_options(const std::vector<std::string>& args) {
         else if (a == "--no-object") o.object = false;
         else if (a == "--with-object") o.object = true;
         else if (a == "--no-glove-home") o.skip_glove_home = true;
+        else if (a == "--loop") o.loop = true;
         else if (a == "--help") o.help = true;
         else if (a == "--serial" || a == "--sharpa-serial") o.serial = value();
         else if (a == "--expected-pn") o.pn = value();
@@ -67,6 +74,8 @@ inline EntryOptions parse_options(const std::vector<std::string>& args) {
     if (o.feedback_mode != "driver-impedance" && o.feedback_mode != "torque" && o.feedback_mode != "linear")
         throw std::invalid_argument("反馈模式必须是driver-impedance、torque或linear");
     if ((o.command == "replay" || o.command == "takeover") && o.trajectory.empty()) throw std::invalid_argument("回放/接管必须提供22轴轨迹");
+    if (o.loop && o.command != "replay" && o.command != "takeover")
+        throw std::invalid_argument("--loop 仅适用于回放和接管");
     if (o.command == "servo-home") home.validate(o);
     if (o.pn.empty()) o.pn = o.left ? "WaveSE-L-01" : "WaveSE-R-01";
     return o;

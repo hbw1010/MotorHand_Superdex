@@ -4,6 +4,7 @@
 #include "device.hpp"
 #include "feedback.hpp"
 #include "common/session.hpp"
+#include "common/handover.hpp"
 #include "common/preflight.hpp"
 #include "encos_driver.hpp"
 #include "playback_control.hpp"
@@ -270,6 +271,7 @@ int run_for_glove(const sh::EntryOptions& a) {
         fake = std::move(p);
     }
     ControlOptionsT<G> o;
+    o.free_motion_demo = motion && a.is_free_motion_demo(motion->demo_source());
     if constexpr (is_16dof) {
         o.asset_root = a.project_root / "assets/hand_motor_16dof";
     } else {
@@ -292,9 +294,7 @@ int run_for_glove(const sh::EntryOptions& a) {
         o.driver_impedance_override = impedance;
     }
     o.feedback_hardness = a.hardness; o.zero_aligned_start = false;
-    if (replay) {
-        o.takeover_motor_deadband_rad = 0.002;
-    } else o.takeover_offset_motion_rad = 0;
+    o.takeover_motor_deadband_rad = .002;
     o.home_hand_on_enable = true; o.skip_glove_home = a.skip_glove_home; o.stop_requested = &stopped;
     o.force_stop_requested = &force_stopped;
     std::unique_ptr<HandFeedback<22, G>> feedback;
@@ -331,8 +331,13 @@ int run_for_glove(const sh::EntryOptions& a) {
         session.enable(); bool takeover = !replay; session.request_takeover(takeover);
         const auto start = Clock::now(); auto last_print = start; bool inverse_ready = false, automatic_takeover = false;
         FeedbackWindowT<G> feedback_window;
-        PlaybackClock playback(motion ? motion->duration_ns() : 1, now_ns());
-        if (takeover) playback.pause(now_ns());
+        // 与 Wuji 共用播放时钟。平滑过渡只在 ControlSession 内计算一次。
+        std::optional<PlaybackClock> playback;
+        if (motion) playback.emplace(motion->duration_ns(), now_ns(), 0, a.loop);
+        bool playback_paused = false, hold_ready = false, handover_blending = false;
+        FingerMask contacts{}, held_fingers{};
+        JointArray<22> last_hand_target{};
+        GloveVec<G> last_glove_position{};
         std::cout << (a.simulation ? "Sharpa仿真" : "Sharpa真机") << "已开始；手侧=" << (a.left ? "left" : "right")
                   << "，手套=" << (is_16dof ? "16dof" : "12dof")
                   << "，反馈=" << (a.feedback ? a.feedback_mode : "关闭") << "。"
@@ -341,6 +346,7 @@ int run_for_glove(const sh::EntryOptions& a) {
             const auto begin = Clock::now(); const auto ns = now_ns();
             const double elapsed = std::chrono::duration<double>(begin - start).count();
             bool toggle = false, req_servo_home = false;
+            std::optional<bool> pause_request;
             for (auto key = keys.read(); key != KeyEvent::none; key = keys.read()) {
                 if (key == KeyEvent::quit) stopped.store(true);
                 if (key == KeyEvent::toggle) toggle = true;
@@ -351,6 +357,8 @@ int run_for_glove(const sh::EntryOptions& a) {
                 else if (cmd == "toggle") toggle = true;
                 else if (cmd == "takeover" && !takeover) toggle = true;
                 else if (cmd == "replay" && takeover) toggle = true;
+                else if (cmd == "pause") pause_request = true;
+                else if (cmd == "resume") pause_request = false;
                 else if (cmd == "axes auto") manual_demo_axes_active = false;
                 else if (cmd.rfind("axes ", 0) == 0) {
                     std::istringstream iss(cmd.substr(5));
@@ -374,11 +382,22 @@ int run_for_glove(const sh::EntryOptions& a) {
             }
             if (replay && toggle) {
                 takeover = !takeover;
-                if (takeover) playback.pause(ns, inverse_ready);
-                else { playback.resume(ns); inverse_ready = false; }
+                playback_paused = false;
+                held_fingers = (takeover || o.free_motion_demo) ? FingerMask{} : contacts;
+                playback->set_takeover(takeover, ns, inverse_ready);
                 session.request_takeover(takeover);
+            } else if (replay && !takeover && !handover_blending && pause_request) {
+                if (*pause_request && playback->playing()) {
+                    playback->pause(ns, false);
+                    playback_paused = true;
+                } else if (!*pause_request && playback_paused) {
+                    playback->resume(ns);
+                    playback_paused = false;
+                    inverse_ready = false;
+                }
             }
-            if (fake_ptr && takeover) {
+            if (replay && toggle) manual_demo_axes_active = false;
+            if (fake_ptr && takeover && (!replay || manual_demo_axes_active)) {
                 GloveVec<G> target{};
                 if (manual_demo_axes_active) {
                     for (std::size_t i = 0; i < G; ++i) {
@@ -403,13 +422,48 @@ int run_for_glove(const sh::EntryOptions& a) {
                 }
                 fake_ptr->set_manual_target(target);
             }
-            const auto position = playback.position(ns, inverse_ready);
-            auto tick = takeover ? session.step_takeover() : session.step_inference(motion->at(position), ns);
+            const auto position = playback ? playback->position(ns, inverse_ready) : std::uint64_t{0};
+            // 预设动作直接按当前时刻采样。暂停时保留双端实发姿态，人工接管时保留力反馈。
+            const bool hold = playback_paused && hold_ready;
+            auto tick = [&]() -> ControlTick<22, G> {
+                if (takeover) return session.step_takeover();
+                if (hold) return session.step_direct_positions(last_hand_target, last_glove_position, ns);
+                auto target = playback_paused ? last_hand_target : motion->at(position);
+                // 与 WujiHand2 真机演示一致，空手交还后全部关节直接跟随当前轨迹。
+                if (!o.free_motion_demo) target = preserve_grasp(target, last_hand_target, held_fingers);
+                return session.step_inference(target, ns);
+            }();
+            if (replay) {
+                if (fake_ptr && tick.takeover && (toggle || !takeover)) {
+                    // 位置输出线程已退出位置模式。每次接管或交还被拒，从该帧实测姿态重新起步。
+                    manual_demo_axes_active = false;
+                    fake_ptr->set_manual_target(tick.glove.motor_rad);
+                }
+                if (!hold) {
+                    last_hand_target = tick.hand_target;
+                    last_glove_position = tick.glove.motor_rad;
+                    hold_ready = tick.inverse_fresh && !tick.takeover && !tick.handover_blending;
+                }
+                contacts = tick.protected_fingers;
+                takeover = tick.takeover;
+                handover_blending = tick.handover_blending;
+                if (takeover && playback->playing()) {
+                    // 回正途中发生接触冲突，保住当前目标并将控制权退回人手。
+                    playback->pause(ns, false);
+                    held_fingers = {};
+                }
+            }
             inverse_ready = tick.inverse_fresh;
             if (recorder) recorder->append(tick.hand, tick.hand_target);
             if (a.feedback) feedback_window.observe(tick, calibration);
             auto j = state_json(tick.hand);
             j["schema_version"] = 2;
+            j["handover_blocked"] = tick.handover_blocked;
+            j["handover_mode"] = o.free_motion_demo ? "demo" : "grasp";
+            j["held_fingers"] = held_fingers;
+            j["handover_reason"] = tick.handover_reason;
+            j["handover_blending"] = tick.handover_blending;
+            j["protected_fingers"] = tick.protected_fingers;
             j["glove_model"] = is_16dof ? "16dof" : "12dof";
             j["glove_dof"] = G;
             j["joint_names"] = actual.joint_names;
@@ -468,7 +522,12 @@ int run_for_glove(const sh::EntryOptions& a) {
             j["jacobian_source_ns"] = tick.jacobian_source_ns;
             j["force_commanded"] = tick.force_commanded; j["force_geometry_valid"] = tick.force_geometry_valid;
             j["contact"] = o.linear_force_feedback ? decltype(tick.contact){} : tick.contact; j["scene_path"] = scene_path.string(); j["simulated"] = a.simulation;
-            j["mode"] = replay ? (takeover ? "takeover" : "replay") : a.command; j["can_takeover"] = replay;
+            j["mode"] = replay ? (takeover ? "takeover" : (playback_paused ? "paused" : "replay")) : a.command;
+            j["can_takeover"] = replay;
+            j["playback_paused"] = playback_paused;
+            j["playback_position_s"] = static_cast<double>(position) * 1e-9;
+            j["playback_duration_s"] = motion ? static_cast<double>(motion->duration_ns()) * 1e-9 : 0.;
+            j["playback_loop"] = a.loop;
             j["demo_axes_active"] = manual_demo_axes_active;
             if (simulation) {
                 auto s = simulation->snapshot();
@@ -477,7 +536,7 @@ int run_for_glove(const sh::EntryOptions& a) {
             if (std::chrono::duration<double>(begin - last_print).count() >= 1) {
                 std::ostringstream status;
                 status << std::fixed << std::setprecision(1)
-                       << "t=" << elapsed << "s mode=" << (replay ? (takeover ? "接管" : "回放") : "遥操");
+                       << "t=" << elapsed << "s mode=" << (replay ? (takeover ? "接管" : (playback_paused ? "暂停" : "回放")) : "遥操");
                 if (feedback_window.ticks) {
                     const int peak = feedback_window.peak_axis(0, static_cast<int>(G));
                     j["feedback_window"] = feedback_window.summary();
@@ -496,7 +555,7 @@ int run_for_glove(const sh::EntryOptions& a) {
             }
             publisher.send(j);
             if (a.duration_s > 0 && elapsed >= a.duration_s) break;
-            if (replay && !takeover && inverse_ready && position >= motion->duration_ns()) break;
+            if (replay && !takeover && !playback_paused && !a.loop && inverse_ready && !handover_blending && position >= motion->duration_ns()) break;
             std::this_thread::sleep_until(begin + std::chrono::nanoseconds(1000000000 / a.rate));
         }
         session.stop(); if (recorder) recorder->finish(); return 0;
@@ -520,6 +579,7 @@ int main(int argc, char** argv) {
             std::cout << "Sharpa: discover | inspect | servo-home | teleop | force-contact | force-linear | record | replay | takeover | sim | sim-teleop\n"
                       << "双端回零 servo-home --execute --serial SN --approved-firmware VERSION --hand right|left --glove-model 12dof|16dof --mapping FILE，离线用 servo-home --simulation --fake-glove\n"
                       << "--glove-model 12dof|16dof --serial SN --hand right|left --approved-firmware VERSION --execute --feedback --duration 秒 --trajectory 文件 --output 文件 --curves-port 8766\n"
+                      << "replay / takeover 可选 --loop 循环回放；暂停后保位，交还时边播放边平滑跟随当前轨迹。\n"
                       << "仿真默认无物体；--with-object可恢复抓握球。sharpa-viewer并排显示Motorhand与Sharpa。\n"
                       << "真机输出需--execute；sim不访问硬件；sim-teleop默认仅读取真实手套。\n";
             return 0;

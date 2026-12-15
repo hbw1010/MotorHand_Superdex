@@ -74,6 +74,8 @@ public:
             throw std::runtime_error("轨迹设备身份不匹配");
         const auto limits=safe_command_limits(d);
         Motion result;
+        result.demo_source_ = !d.identity.left && serial.empty() &&
+                              h.value("target_source", "") == "sharpa-demo-4actions";
         while(std::getline(f,line)){
             if(line.empty())continue;const auto row=nlohmann::json::parse(line);
             if(!row.at("t_ns").is_number_unsigned())throw std::runtime_error("轨迹时间必须为非负整数");
@@ -89,6 +91,7 @@ public:
         if(result.frames_.size()<2)throw std::runtime_error("轨迹至少需要两帧");return result;
     }
     std::uint64_t duration_ns()const{return times_.back();}
+    bool demo_source() const { return demo_source_; }
     JointArray<22> at(std::uint64_t t)const{
         if(t>=times_.back())return frames_.back();
         auto hi=std::upper_bound(times_.begin(),times_.end(),t)-times_.begin();
@@ -97,6 +100,7 @@ public:
         for(int i=0;i<22;++i)q[i]=frames_[lo][i]+a*(frames_[hi][i]-frames_[lo][i]);return q;
     }
 private:
+    bool demo_source_ = false;
     std::vector<std::uint64_t>times_;std::vector<JointArray<22>>frames_;
 };
 }

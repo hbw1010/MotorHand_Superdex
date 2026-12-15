@@ -29,8 +29,10 @@ RECORDINGS_DIR = SHARPA_ROOT / "recordings"
 from motorhand.hand_profiles import AVAILABLE_HAND_MODELS, get_hand_profile, get_hand_runtime
 try:
     from wuji_demo import demo_stage_for_position, export_wuji_demo_jsonl
+    from sharpa_demo import export_sharpa_demo_jsonl, sharpa_demo_stage_for_position
 except ImportError:
     from tools.wuji_demo import demo_stage_for_position, export_wuji_demo_jsonl
+    from tools.sharpa_demo import export_sharpa_demo_jsonl, sharpa_demo_stage_for_position
 
 SHARPA_FINGER_PREFIXES = ("thumb", "index", "middle", "ring", "pinky")
 AVAILABLE_ROBOTS = ("wuji", "sharpa")
@@ -508,7 +510,7 @@ class SharpaSceneBridge:
 def load_web_config() -> dict:
     """读取真机力反馈 Web 默认配置（sharpa_teleop/config/web_config.json）。"""
     defaults = {
-        "default_robot": "wuji",
+        "default_robot": "sharpa",
         "default_mode": "force-linear",
         "default_feedback_mode": "linear",
         "default_hand": "right",
@@ -547,6 +549,24 @@ DUAL_HOME_OK = "MOTORHAND_DUAL_HOME_OK"
 UNCONFIRMED_STOP = "灵巧手失能和手套卸力未确认，请立即现场检查"
 SHARPA_PREFLIGHT_EXIT = 20
 SHARPA_PREFLIGHT_MESSAGE = "Sharpa启动预检未通过，本次未使能或回零"
+
+
+def _handover_status(frame: dict | None) -> dict:
+    """只读原生控制权和保护状态，不能用视图的接触高亮推断控制决策。"""
+    frame = frame or {}
+    taken = frame.get("takeover") is True
+    blocked = taken and frame.get("handover_blocked") is True
+    reason = frame.get("handover_reason")
+    fingers = frame.get("protected_fingers")
+    if not (isinstance(fingers, list) and len(fingers) == 5 and all(type(v) is bool for v in fingers)):
+        fingers = [False] * 5
+    return {
+        "takeover": taken,
+        "handover_blocked": blocked,
+        "handover_reason": reason if blocked and isinstance(reason, str) else "",
+        "handover_blending": frame.get("takeover") is False and frame.get("handover_blending") is True,
+        "protected_fingers": list(fingers),
+    }
 
 
 class SharpaPreflightRejected(RuntimeError):
@@ -706,6 +726,7 @@ class SharpaManager:
         self._demo_axes: list[float] = [0.0] * get_hand_profile(self._hand_model).dof
         self._glove_joint_names: list[str] = [m.joint for m in get_hand_runtime(self._hand_model).load_mapping().motors]
         self._demo_session: bool = False
+        self._demo_takeover_anchor: list[float] | None = None
         self._demo_simulated: bool = False
         self._demo_stage: str = ""
         self._demo_stage_index: int = 0
@@ -725,8 +746,14 @@ class SharpaManager:
         self._append_log(f"力反馈模式已切换为: {label_cn}")
         return self.status()
 
+    def require_demo_stopped(self) -> None:
+        with self._lock:
+            if self._robot == "sharpa" and self._demo_session and self.is_running():
+                raise ValueError("请先手动停止当前 Sharpa 演示，再启动或切换任务")
+
     @_exclusive_control
     def set_robot(self, robot: str) -> dict:
+        self.require_demo_stopped()
         target = normalize_robot(robot)
         if self.is_running():
             self.stop()
@@ -753,6 +780,7 @@ class SharpaManager:
 
     @_exclusive_control
     def set_hand_model(self, hand_model: str) -> dict:
+        self.require_demo_stopped()
         spec = get_hand_profile(hand_model)
         if self.is_running():
             self.stop()
@@ -1134,7 +1162,8 @@ class SharpaManager:
         return "", hand, options
 
     @_exclusive_control
-    def start(self, options: dict) -> dict:
+    def start(self, options: dict, *, demo_session: bool = False) -> dict:
+        self.require_demo_stopped()
         replace_running = bool(options.get("replace_running", False))
         with self._lock:
             is_running = self._proc is not None and self._proc.poll() is None
@@ -1167,7 +1196,9 @@ class SharpaManager:
         if mode not in VALID_MODES:
             raise ValueError(f"不支持的运行模式: {mode}")
         simulation = mode in SIM_MODES or bool(options.get("simulation", False))
-        if not simulation:
+        sharpa_demo = demo_session and self._robot == "sharpa"
+        # 真机演示只能使用用户确认的串口和已体检设备，不在确认后重新扫描替换。
+        if not simulation and not sharpa_demo:
             self._auto_connect_glove_port()
             if self._robot == "sharpa":
                 _ensure_sharpa_subnet(self._append_log)
@@ -1219,7 +1250,7 @@ class SharpaManager:
         telemetry_port = _free_udp_port()
         control_port = _free_udp_port()
         zero_for_model = self.zero_path if (self.zero_path is not None and glove_model == self._hand_model) else spec.default_zero_path
-        mapping_path = build_runtime_mapping(zero_for_model, hand_model=glove_model,
+        mapping_path = build_runtime_mapping(None if sharpa_demo and simulation else zero_for_model, hand_model=glove_model,
                                              require_zero=not simulation and mode in HARDWARE_OUTPUT_MODES)
 
         cmd = [
@@ -1263,9 +1294,13 @@ class SharpaManager:
             cmd += ["--output", output_path]
 
         env = os.environ.copy()
-        env["MOTORHAND_GLOVE_DRIVER"] = "2"
-        if self.glove_port:
-            env["MOTORHAND_GLOVE_PORT"] = self.glove_port
+        if simulation and (mode == "sim" or options.get("fake_glove")):
+            env.pop("MOTORHAND_GLOVE_PORT", None)
+            env.pop("MOTORHAND_GLOVE_DRIVER", None)
+        else:
+            env["MOTORHAND_GLOVE_DRIVER"] = "2"
+            if self.glove_port:
+                env["MOTORHAND_GLOVE_PORT"] = self.glove_port
 
         sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         sock.bind(("127.0.0.1", telemetry_port))
@@ -1298,10 +1333,10 @@ class SharpaManager:
             self._with_object = bool(simulation and options.get("with_object", True))
             self._demo_axes_active = False
             self._demo_axes = [0.0] * spec.dof
-            self._demo_session = bool(options.get("demo_session", False))
+            self._demo_session = demo_session
+            self._demo_takeover_anchor = None
             self._demo_simulated = bool(self._demo_session and simulation)
-            self._demo_stage = "1/4 手掌完全张开（含侧摆）" if self._demo_session else ""
-            self._demo_stage_index = 1 if self._demo_session else 0
+            self._demo_stage_index, self._demo_stage = self._stage_at(0.) if demo_session else (0, "")
             self._logs.clear()
         if self._scene_bridge is not None:
             self._scene_bridge.ensure_hand(hand, glove_model, self._robot)
@@ -1393,6 +1428,11 @@ class SharpaManager:
                         if self._device_connected and not self._stopping:
                             self._home_fault = False
                     if self._demo_session:
+                        if self._demo_simulated and self._robot == "sharpa":
+                            if not frame.get("takeover"):
+                                self._demo_takeover_anchor = None
+                            elif self._demo_takeover_anchor is None and self._virtual_demo_ready():
+                                self._demo_takeover_anchor = list(frame["glove_motor_rad"])
                         if frame.get("homing_to_stop"):
                             self._demo_stage_index = 0
                             self._demo_stage = "双端同步回零中…"
@@ -1403,7 +1443,7 @@ class SharpaManager:
                             self._demo_stage_index = 0
                             self._demo_stage = "双端已回零保位 · 等待人手接管"
                         elif "playback_position_s" in frame:
-                            idx, label = demo_stage_for_position(float(frame["playback_position_s"]))
+                            idx, label = self._stage_at(float(frame["playback_position_s"]))
                             self._demo_stage_index = idx
                             self._demo_stage = label
                 if frame.get("fault") is True and self._check_teleop_fault(sock):
@@ -1461,66 +1501,160 @@ class SharpaManager:
                         self._last_error += f"。{UNCONFIRMED_STOP}"
         self._append_log(f"{bin_name} 已退出 (code={code})")
 
+    def _can_takeover(self, frame: dict | None) -> bool:
+        return bool(frame and frame.get("can_takeover") is True and type(frame.get("takeover")) is bool
+                    and not (frame.get("homing_to_stop") or frame.get("homing_to_takeover") or frame.get("fault"))
+                    and not self._stopping and not self._servo_home_busy and not self._last_error
+                    and self._latest_frame_ts and time.monotonic() - self._latest_frame_ts <= .5)
+
+    def set_takeover(self, takeover: bool, *, robot: str, pid: int) -> dict:
+        if type(takeover) is not bool or type(pid) is not int or pid <= 0 or robot not in AVAILABLE_ROBOTS:
+            raise ValueError("控制权请求参数无效")
+        return self.send_control("takeover" if takeover else "replay", expected_pid=pid, expected_robot=robot)
+
     @_exclusive_control
-    def send_control(self, command: str) -> dict:
+    def send_control(self, command: str, *, expected_pid: int | None = None,
+                     expected_robot: str | None = None) -> dict:
         if command not in ("toggle", "takeover", "replay", "pause", "resume", "home_stop", "home_takeover", "home_hold", "stop"):
             raise ValueError(f"无效控制命令: {command}")
         with self._lock:
-            running = self._proc is not None and self._proc.poll() is None
+            proc = self._proc
             port = self._control_port
             demo_session = self._demo_session
             frame = self._latest_frame or {}
             in_takeover = bool(frame.get("takeover"))
             paused = bool(frame.get("playback_paused"))
-        if not running or not port:
-            raise ValueError("当前没有运行中的控制会话")
-        if demo_session and not in_takeover and command in ("toggle", "takeover") and not paused:
+            if proc is None or proc.poll() is not None or not port:
+                raise ValueError("当前没有运行中的控制会话")
+            if self._robot == "sharpa" and command in ("home_stop", "home_hold", "home_takeover"):
+                raise ValueError("Sharpa 请使用全局双端伺服回零")
+            if command in ("pause", "resume") and (
+                    self._robot == "sharpa" or expected_robot is not None or expected_pid is not None):
+                if (not demo_session or not self._can_takeover(frame) or in_takeover
+                        or frame.get("handover_blending") or expected_robot != self._robot or expected_pid != proc.pid):
+                    raise ValueError("请核对当前演示会话后再操作")
+                if paused == (command == "pause"):
+                    return self.status()
+            if command == "toggle":
+                command = "replay" if in_takeover else "takeover"
+            switching = command in ("takeover", "replay")
+            if switching:
+                if ((expected_pid is not None and proc.pid != expected_pid)
+                        or (expected_robot is not None and self._robot != expected_robot)
+                        or not self._can_takeover(frame)):
+                    raise ValueError("会话已变化或控制状态过期，请核对当前状态后再操作")
+                if (command == "takeover") == in_takeover:
+                    return self.status()
+        if (demo_session and command == "takeover" and not paused
+                and not frame.get("homed_hold") and not frame.get("handover_blending")):
             raise ValueError("请先点击「暂停演示」保持当前位姿不失力，再点击「人手接管」")
         if command == "home_stop" and (not demo_session or in_takeover or not paused):
             raise ValueError("请先点击「暂停演示」保持当前位姿，再执行双端同步回零并关闭")
         if command in ("home_takeover", "home_hold") and demo_session and not in_takeover and not paused:
             raise ValueError("请先点击「暂停演示」保持当前位姿，再执行双端同步回零待接管")
+        sent_at = time.monotonic()
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
             s.sendto(command.encode("ascii"), ("127.0.0.1", port))
         self._append_log(f"已发送实时控制指令: {command}")
 
         # 等待 C++ 控制进程在下一个遥测帧确认状态切换（≤350ms），避免前端按钮收到旧帧状态闪烁
-        if command in ("pause", "resume", "toggle", "takeover", "replay", "home_stop", "home_takeover", "home_hold"):
-            deadline = time.monotonic() + 0.35
+        if command != "stop":
+            deadline = sent_at + 0.35
             while time.monotonic() < deadline:
                 with self._lock:
                     f = self._latest_frame or {}
                     cur_paused = bool(f.get("playback_paused"))
-                    cur_takeover = bool(f.get("takeover"))
                     cur_homing_stop = bool(f.get("homing_to_stop"))
                     cur_homing_takeover = bool(f.get("homing_to_takeover"))
                     cur_homed_hold = bool(f.get("homed_hold"))
-                    still_running = self._proc is not None and self._proc.poll() is None
-                if command == "pause" and cur_paused:
-                    break
-                if command == "resume" and not cur_paused:
-                    break
-                if command == "takeover" and cur_takeover:
-                    break
-                if command == "replay" and not cur_takeover:
-                    break
-                if command == "toggle" and cur_takeover != in_takeover:
-                    break
+                    still_running = self._proc is proc and proc.poll() is None
+                    if switching and still_running and self._latest_frame_ts > sent_at:
+                        # 重试时旧拒绝状态还会连续上报。先等新状态，避免它掩盖随后的交还过渡。
+                        changed_denial = (command == "replay" and _handover_status(f)["handover_blocked"]
+                                          and (not frame.get("handover_blocked")
+                                               or f.get("handover_reason") != frame.get("handover_reason")))
+                        if f.get("takeover") is (command == "takeover") or changed_denial:
+                            return self.status()
+                if command in ("pause", "resume") and still_running and self._latest_frame_ts > sent_at:
+                    if cur_paused == (command == "pause") and not f.get("takeover"):
+                        return self.status()
                 if command == "home_stop" and (cur_homing_stop or not still_running):
                     break
                 if command in ("home_takeover", "home_hold") and (cur_homing_takeover or cur_homed_hold):
                     break
                 time.sleep(0.012)
+            if command in ("pause", "resume"):
+                raise RuntimeError("演示状态切换未确认，请检查当前状态")
+            if switching:
+                with self._lock:
+                    if (command == "replay" and self._proc is proc and proc.poll() is None
+                            and self._latest_frame_ts > sent_at
+                            and _handover_status(self._latest_frame)["handover_blocked"]):
+                        return self.status()
+                raise RuntimeError("控制权切换未确认，请核对当前状态后再操作")
+        return self.status()
+
+    def _stage_at(self, position_s: float) -> tuple[int, str]:
+        stage = sharpa_demo_stage_for_position if self._robot == "sharpa" else demo_stage_for_position
+        return stage(position_s)
+
+    def _virtual_demo_ready(self) -> bool:
+        f = self._latest_frame or {}
+        axes = f.get("glove_motor_rad")
+        return bool(self._robot == "sharpa" and self._hand_model == "16dof" and self._hand == "right"
+                    and self._demo_session and self._demo_simulated and self._session_simulated
+                    and self._session_fake_glove and self.is_running() and self._can_takeover(f)
+                    and f.get("simulated") is True and f.get("takeover") is True
+                    and f.get("robot") == "sharpa" and f.get("hand") == "right" and f.get("glove_model") == "16dof"
+                    and isinstance(axes, list) and len(axes) == 16
+                    and all(type(q) in (int, float) and math.isfinite(q) for q in axes))
+
+    def _virtual_gesture(self, gesture: str, robot: str, pid: int) -> dict:
+        with self._lock:
+            proc, anchor = self._proc, self._demo_takeover_anchor
+            if (not self._virtual_demo_ready() or anchor is None or robot != "sharpa" or proc.pid != pid):
+                raise ValueError("仅可在当前 Sharpa 仿真演示的人手接管阶段调整虚拟手套")
+            start = self._latest_frame["glove_motor_rad"]
+            goal = anchor.copy()
+            port = self._control_port
+        if gesture == "index":
+            goal[4] += .05
+        elif gesture == "grip":
+            goal[4:12] = [.92, 1.15] * 4
+        elif gesture != "restore":
+            raise ValueError("未知虚拟手势")
+        # 这些坐标按 16 轴模型排序。原生 axes 通道按电机 ID 排序，发送前转换。
+        motors = get_hand_runtime("16dof").load_mapping().motors
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            for step in range(1, 31):
+                axes = [0.] * 16
+                for i, motor in enumerate(motors):
+                    lo, hi = motor.model_rad_limits()
+                    q = start[i] + (goal[i] - start[i]) * (step / 30.)
+                    axes[motor.motor_id - 1] = min(hi, max(lo, q))
+                payload = "axes " + " ".join(f"{v:.9f}" for v in axes)
+                with self._lock:
+                    if (self._proc is not proc or not self._virtual_demo_ready()
+                            or self._demo_takeover_anchor is not anchor):
+                        raise RuntimeError("接管状态已变化，已停止虚拟手套动作")
+                    sock.sendto(payload.encode("ascii"), ("127.0.0.1", port))
+                    self._demo_axes = axes
+                    self._demo_axes_active = True
+                if step < 30:
+                    time.sleep(.02)
         return self.status()
 
     @_exclusive_control
-    def send_demo_axes(self, values: list[float] | None, *, active: bool | None = None) -> dict:
+    def send_demo_axes(self, values: list[float] | None, *, active: bool | None = None,
+                       gesture: str | None = None, robot: str | None = None, pid: int | None = None) -> dict:
         with self._lock:
-            running = self._proc is not None and self._proc.poll() is None
+            if not (self.is_running() and self._control_port and self._session_simulated and self._session_fake_glove):
+                raise ValueError("虚拟输入仅适用于离线仿真和虚拟手套")
             port = self._control_port
             spec = get_hand_profile(self._hand_model)
-        if not running or not port:
-            raise ValueError("请先启动 WujiHand2 离线仿真 (sim) 再使用交互式全轴控制")
+            sharpa_demo = self._demo_session and self._robot == "sharpa"
+        if gesture is not None or sharpa_demo:
+            return self._virtual_gesture(gesture, robot, pid)
         use_manual = (values is not None) if active is None else bool(active)
         if not use_manual:
             payload = "axes auto"
@@ -1530,6 +1664,8 @@ class SharpaManager:
             if not isinstance(values, list) or len(values) != spec.dof:
                 raise ValueError(f"演示关节数组长度应为 {spec.dof}")
             clean = [float(v) for v in values]
+            if not all(math.isfinite(v) for v in clean):
+                raise ValueError("虚拟手套角度必须有限")
             payload = "axes " + " ".join(f"{v:.5f}" for v in clean)
             with self._lock:
                 self._demo_axes_active = True
@@ -1538,64 +1674,69 @@ class SharpaManager:
             s.sendto(payload.encode("ascii"), ("127.0.0.1", port))
         return self.status()
 
+    def _sharpa_demo_real_ready(self) -> bool:
+        verified = self._last_inspect or self._latest_frame or {}
+        return bool(self._robot == "sharpa" and self._hand == "right" and self._hand_model == "16dof"
+                    and self._pn == ROBOT_META["sharpa"]["expected_pn_right"] and not self.is_running()
+                    and self._servo_home_target(False) == "dual" and verified.get("enabled") is False)
+
     @_exclusive_control
-    def start_demo(self, *, hand: str | None = None, simulation: bool = True,
+    def start_demo(self, *, robot: str | None = None, hand: str | None = None, simulation: bool = True,
                    fake_glove: bool | None = None, execute: bool = False,
-                   serial: str = "", firmware: str = "",
-                   hardness: float = 1.0, rate: int = 50,
-                   feedback_mode: str | None = None,
-                   replace_running: bool = True) -> dict:
-        """通过 C++ motorhand_wuji takeover 双向求解链路启动 WujiHand2 四动作循环演示（支持仿真与真机）。"""
-        sim_mode = bool(simulation)
-        use_fake_glove = bool(sim_mode if fake_glove is None else fake_glove)
-        if not sim_mode and use_fake_glove:
-            raise ValueError("真机演示不支持虚拟手套 (--fake-glove)")
-        if (not sim_mode or not use_fake_glove) and not execute:
-            raise ValueError("真机演示会驱动真实设备，需显式安全确认 (--execute)")
+                   serial: str = "", firmware: str = "", pn: str = "", glove_model: str | None = None,
+                   glove_port: str = "", hardness: float = 1.0, rate: int = 50,
+                   feedback_mode: str | None = None, replace_running: bool = True) -> dict:
+        """演示轨迹、仿真与真机身份均由当前机型决定，禁止自动切换执行器。"""
+        self.require_demo_stopped()
+        target = self._robot
+        if (robot != target and not (robot is None and target == "wuji")) or type(simulation) is not bool:
+            raise ValueError("演示机型与当前会话不匹配，请重新选择")
+        target_hand = hand or self._hand
+        use_fake_glove = simulation if fake_glove is None else fake_glove
+        if target == "sharpa":
+            if (target_hand != "right" or self._hand != "right" or self._hand_model != "16dof"
+                    or glove_model not in (None, "16dof")):
+                raise ValueError("Sharpa 演示仅支持右手与 16 轴手套")
+            if simulation:
+                if self.is_running() and not (self._session_simulated and self._session_fake_glove):
+                    raise ValueError("请先停止当前设备会话，再启动纯仿真演示")
+                use_fake_glove, execute, serial, firmware, pn = True, False, "", "", ""
+            elif (not self._sharpa_demo_real_ready() or execute is not True or use_fake_glove is not False
+                  or serial != self._serial or firmware != self._firmware or pn != self._pn
+                  or glove_port != self.glove_port or glove_model != self._hand_model or hand != self._hand):
+                raise ValueError("请确认 Sharpa 右手已失能，并重新识别真机和手套后再启动演示")
+            export = export_sharpa_demo_jsonl
+        else:
+            if not simulation and use_fake_glove:
+                raise ValueError("真机演示不支持虚拟手套 (--fake-glove)")
+            if (not simulation or not use_fake_glove) and execute is not True:
+                raise ValueError("真机演示会驱动真实设备，需显式安全确认 (--execute)")
+            if not simulation and not serial.strip():
+                serial, target_hand, opts = self._resolve_auto_device(
+                    target_hand, {"firmware": firmware}, ROBOT_META["wuji"])
+                firmware = opts.get("firmware", firmware)
+            export = export_wuji_demo_jsonl
 
-        with self._lock:
-            cur_hand = self._hand
-            cur_robot = self._robot
-        if cur_robot != "wuji":
-            self.set_robot("wuji")
-
-        target_hand = hand if hand in ("right", "left") else cur_hand
-        if target_hand not in ("right", "left"):
-            target_hand = "right"
-
-        resolved_serial = str(serial or "").strip()
-        resolved_firmware = str(firmware or "").strip()
-        if not sim_mode and not resolved_serial:
-            resolved_serial, target_hand, extra_opts = self._resolve_auto_device(
-                target_hand,
-                {"firmware": resolved_firmware},
-                ROBOT_META["wuji"],
-            )
-            resolved_firmware = str(extra_opts.get("firmware", resolved_firmware)).strip()
-
-        demo_traj = RECORDINGS_DIR / f"wuji-demo-4actions-{target_hand}.jsonl"
-        export_wuji_demo_jsonl(demo_traj, hand=target_hand, rate_hz=100)
-
+        demo_traj = RECORDINGS_DIR / f"{target}-demo-4actions-{target_hand}.jsonl"
+        export(demo_traj, hand=target_hand, rate_hz=100)
         return self.start({
-            "robot": "wuji",
-            "mode": "takeover",
-            "simulation": sim_mode,
-            "fake_glove": use_fake_glove,
-            "loop": True,
-            "hand": target_hand,
-            "serial": resolved_serial,
-            "firmware": resolved_firmware,
-            "trajectory": str(demo_traj),
-            "hardness": float(hardness),
-            "rate": int(rate),
-            "with_object": False,
-            "feedback": True,
-            "feedback_mode": feedback_mode or self._feedback_mode,
-            "skip_glove_home": True,
-            "execute": bool(execute),
-            "replace_running": bool(replace_running),
-            "demo_session": True,
-        })
+            "robot": target, "mode": "takeover", "simulation": simulation, "fake_glove": use_fake_glove,
+            "loop": True, "hand": target_hand, "serial": serial, "firmware": firmware, "pn": pn,
+            "trajectory": str(demo_traj), "hardness": float(hardness), "rate": int(rate),
+            "with_object": False, "feedback": True,
+            "feedback_mode": feedback_mode or self._feedback_mode, "skip_glove_home": True,
+            "execute": execute, "replace_running": bool(replace_running),
+        }, demo_session=True)
+
+    @_exclusive_control
+    def stop_demo(self, *, robot: str | None, pid: int | None) -> dict:
+        # 锁住检查到停止之间的会话切换。原有 Wuji 客户端不传目标，急停不经过此锁。
+        with self._lock:
+            if self._robot == "sharpa" or robot is not None or pid is not None:
+                if (robot != self._robot or type(pid) is not int or not self._demo_session
+                        or not self.is_running() or pid != self._proc.pid):
+                    raise ValueError("请核对当前演示会话后再操作")
+        return self.stop()
 
     def stop(self, *, emergency: bool = False) -> dict:
         with self._lock:
@@ -1995,7 +2136,7 @@ class SharpaManager:
                 contact_fingers, wuji_joint_forces, glove_joint_forces = extract_scene_forces(
                     frame, self._glove_joint_names
                 )
-        return self._scene_bridge.snapshot(
+        scene = self._scene_bridge.snapshot(
             running=running, simulated=simulated,
             show_object=show_object, contact_fingers=contact_fingers,
             wuji_joint_forces=wuji_joint_forces,
@@ -2006,6 +2147,8 @@ class SharpaManager:
             homing_to_takeover=homing_to_takeover,
             homed_hold=homed_hold,
         )
+        scene.update(_handover_status(frame if running else None))
+        return scene
 
     def status(self) -> dict:
         with self._lock:
@@ -2050,6 +2193,9 @@ class SharpaManager:
                 "servo_home_target": self._servo_home_target(running),
                 "servo_home_busy": self._servo_home_busy,
                 "demo_running": demo_running,
+                "sharpa_demo_supported": True,
+                "sharpa_demo_real_ready": self._sharpa_demo_real_ready(),
+                "demo_virtual_input_ready": self._demo_takeover_anchor is not None and self._virtual_demo_ready(),
                 "demo_simulated": bool(demo_running and self._demo_simulated),
                 "playback_paused": bool(running and frame is not None and frame.get("playback_paused")),
                 "homing_to_stop": bool(running and frame is not None and frame.get("homing_to_stop")),
@@ -2070,8 +2216,8 @@ class SharpaManager:
                 "device_connected": self._device_connected,
                 "has_scanned": self._has_scanned,
                 "discovering": self._discovering,
-                "can_takeover": bool(running and (self._mode == "takeover" or (frame and frame.get("can_takeover")))),
-                "takeover": bool(frame.get("takeover")) if frame is not None else False,
+                "can_takeover": running and self._can_takeover(frame),
+                **_handover_status(frame if running else None),
                 "exit_code": self._exit_code,
                 "last_error": self._last_error,
                 "active_output": self._active_output,
@@ -2092,7 +2238,7 @@ def run_sharpa_web_host(port: int, web_control, glove_port: str | None,
     """在切换到 sharpa_real 标签时承载同一端口的 Web 控制台与 WujiHand2 独立控制进程。"""
     web_cfg = load_web_config()
     initial_model = web_control.current_hand_model() if hasattr(web_control, "current_hand_model") else "16dof"
-    default_robot = normalize_robot(web_cfg.get("default_robot", "wuji"))
+    default_robot = normalize_robot(web_cfg.get("default_robot") or "sharpa")
     manager = SharpaManager(glove_port=glove_port, zero_path=zero_path, hand_model=initial_model, robot=default_robot)
     scene_bridge = SharpaSceneBridge(hand=web_cfg.get("default_hand", "right"), glove_model=initial_model, robot=default_robot)
     manager.attach_scene_bridge(scene_bridge)
@@ -2107,7 +2253,8 @@ def run_sharpa_web_host(port: int, web_control, glove_port: str | None,
         if stop_event.is_set():
             return
         try:
-            manager.discover(robot="auto", auto_connect=True)
+            # 启动仅查询配置机型，用户主动点击「自动识别」时才搜索全部机型。
+            manager.discover(robot=default_robot, auto_connect=True)
         except Exception as exc:
             manager._append_log(f"启动自动识别提示: {exc}")
 
@@ -2286,6 +2433,7 @@ def run_sharpa_web_host(port: int, web_control, glove_port: str | None,
                         "status": manager.status(),
                     })
                 elif self.path == "/api/v1/hand-model":
+                    manager.require_demo_stopped()
                     target = str(message.get("hand_model") or message.get("model") or "").strip().lower()
                     spec = get_hand_profile(target)
                     if manager.is_running():
@@ -2298,11 +2446,13 @@ def run_sharpa_web_host(port: int, web_control, glove_port: str | None,
                 elif self.path == "/api/v1/control":
                     action = message.get("action")
                     if action == "switch_task":
+                        manager.require_demo_stopped()
                         if manager.is_running():
                             manager.stop()
                         web_control.command(message)
                         self.reply(HTTPStatus.NO_CONTENT, b"", "text/plain")
                     elif action == "switch_hand_model":
+                        manager.require_demo_stopped()
                         if manager.is_running():
                             manager.stop()
                         web_control.command(message)
@@ -2342,12 +2492,14 @@ def run_sharpa_web_host(port: int, web_control, glove_port: str | None,
                         st = manager.start(message)
                         self.reply_json(200, {"ok": True, "status": st})
                     elif action == "start_demo":
-                        sim_flag = bool(message.get("simulation", True))
+                        sim_flag = message.get("simulation", True)
                         st = manager.start_demo(
-                            hand=message.get("hand"),
+                            robot=message.get("robot"), hand=message.get("hand"),
+                            glove_model=message.get("glove_model"), glove_port=message.get("glove_port", ""),
+                            pn=message.get("pn", ""),
                             simulation=sim_flag,
                             fake_glove=message.get("fake_glove", sim_flag),
-                            execute=bool(message.get("execute", False)),
+                            execute=message.get("execute", False),
                             serial=str(message.get("serial", "")),
                             firmware=str(message.get("firmware", "")),
                             hardness=float(message.get("hardness", 1.0)),
@@ -2357,10 +2509,10 @@ def run_sharpa_web_host(port: int, web_control, glove_port: str | None,
                         )
                         self.reply_json(200, {"ok": True, "status": st})
                     elif action == "pause_demo":
-                        st = manager.send_control("pause")
+                        st = manager.send_control("pause", expected_robot=message.get("robot"), expected_pid=message.get("pid"))
                         self.reply_json(200, {"ok": True, "status": st})
                     elif action == "resume_demo":
-                        st = manager.send_control("resume")
+                        st = manager.send_control("resume", expected_robot=message.get("robot"), expected_pid=message.get("pid"))
                         self.reply_json(200, {"ok": True, "status": st})
                     elif action == "home_stop_demo":
                         st = manager.send_control("home_stop")
@@ -2369,7 +2521,7 @@ def run_sharpa_web_host(port: int, web_control, glove_port: str | None,
                         st = manager.send_control("home_takeover")
                         self.reply_json(200, {"ok": True, "status": st})
                     elif action == "stop_demo":
-                        st = manager.stop()
+                        st = manager.stop_demo(robot=message.get("robot"), pid=message.get("pid"))
                         self.reply_json(200, {"ok": True, "status": st})
                     elif action == "stop":
                         st = manager.stop(emergency=message.get("emergency") is True)
@@ -2381,11 +2533,13 @@ def run_sharpa_web_host(port: int, web_control, glove_port: str | None,
                         st = manager.send_control("toggle")
                         self.reply_json(200, {"ok": True, "status": st})
                     elif action == "set_takeover":
-                        cmd = "takeover" if bool(message.get("takeover")) else "replay"
-                        st = manager.send_control(cmd)
+                        st = manager.set_takeover(message.get("takeover"), robot=message.get("robot"),
+                                                  pid=message.get("pid"))
                         self.reply_json(200, {"ok": True, "status": st})
                     elif action == "demo_axes":
-                        st = manager.send_demo_axes(message.get("values"), active=message.get("active"))
+                        st = manager.send_demo_axes(message.get("values"), active=message.get("active"),
+                                                    gesture=message.get("gesture"), robot=message.get("robot"),
+                                                    pid=message.get("pid"))
                         self.reply_json(200, {"ok": True, "status": st})
                     elif action == "refresh":
                         self.reply_json(200, {"ok": True, "status": manager.status()})

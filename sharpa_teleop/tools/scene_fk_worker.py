@@ -531,7 +531,9 @@ def _load_dexterous_hand_spec(robot: str, hand: str):
     palm_id = orig.body(f"{hand}_hand_C_MC").id
     hand_pos = np.array([0.0, 0.15, 0.12], dtype=float) - orig_data.xpos[palm_id]
     hand_quat = [1.0, 0.0, 0.0, 0.0]
-    object_pos = (hand_pos + np.array([0.065, 0.0, 0.14], dtype=float)).tolist()
+    # 仿真球挂在手掌下，先从掌系变换到模型世界，再加视窗的整体平移。
+    object_pos = (hand_pos + orig_data.xpos[palm_id] +
+                  orig_data.xmat[palm_id].reshape(3, 3) @ np.array([0.065, 0.0, 0.14])).tolist()
     object_radius = 0.035
     return hand_spec, orig, prefix, hand_pos, hand_quat, object_pos, object_radius
 

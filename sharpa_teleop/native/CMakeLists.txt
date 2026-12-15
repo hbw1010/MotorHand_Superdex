@@ -178,3 +178,8 @@ target_include_directories(encos_16dof_protocol_test PRIVATE
 target_link_libraries(encos_16dof_protocol_test PRIVATE nlohmann_json::nlohmann_json Threads::Threads util)
 add_test(NAME encos_16dof_protocol_test COMMAND encos_16dof_protocol_test)
 set_tests_properties(encos_16dof_protocol_test PROPERTIES WORKING_DIRECTORY "${TELEOP_ROOT}" TIMEOUT 30)
+
+add_executable(policy_handover_native_test "${TELEOP_ROOT}/tests/test_policy_handover_native.cpp")
+target_link_libraries(policy_handover_native_test PRIVATE sharpa_control_core)
+target_compile_options(policy_handover_native_test PRIVATE -UNDEBUG)
+add_test(NAME policy_handover_native_test COMMAND policy_handover_native_test)

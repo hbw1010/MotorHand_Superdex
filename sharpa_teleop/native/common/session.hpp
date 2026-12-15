@@ -43,6 +43,9 @@ template <std::size_t N, std::size_t G = 12> struct ControlTick {
     std::array<std::uint64_t, G> glove_driver_estimate_received_ns{}, glove_driver_velocity_received_ns{};
     CommonDriverImpedanceObservation<N, G> glove_impedance_observation{};
     std::uint64_t contact_evaluated_ns{}, impedance_planned_ns{};
+    std::array<bool, 5> protected_fingers{};  // 拇、食、中、环、小
+    bool handover_blocked{}, handover_blending{};
+    std::string handover_reason;
 };
 
 template <std::size_t N, std::size_t G = 12> class ControlSession {
@@ -57,7 +60,8 @@ public:
     const HandDescriptor<N>& descriptor() const;
     HandState<N> read_hand_state();
     void enable();
-    ControlTick<N, G> step_inference(const JointArray<N>&, std::uint64_t source_ns);
+    ControlTick<N, G> step_inference(const JointArray<N>&, std::uint64_t source_ns,
+                                     std::uint64_t action_deadline_ns = 0);
     ControlTick<N, G> step_direct_positions(const JointArray<N>& hand_target, const GloveVec<G>& glove_target,
                                             std::uint64_t source_ns);
     ControlTick<N, G> step_takeover();

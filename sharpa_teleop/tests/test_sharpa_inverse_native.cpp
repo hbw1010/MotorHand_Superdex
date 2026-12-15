@@ -23,13 +23,15 @@ std::uint64_t now_ns() {
 // 保留独立的受阻实测位置，模拟驱动提交的限速目标。
 class BlockedHand final : public HandDevice<22> {
 public:
-    explicit BlockedHand(const sharpa::Model& model) {
+    explicit BlockedHand(const sharpa::Model& model, bool sdk_load = false) {
         desc.identity = {"sharpa", "OFFLINE", "test", false};
         desc.joint_names = model.joint_names();
         desc.lower_rad = model.lower_limits();
         desc.upper_rad = model.upper_limits();
         desc.online_source = HandStatusSource::complete_state_packet;
         desc.enabled_source = HandStatusSource::device_report;
+        desc.load_unit = HandLoadUnit::newton_metre;
+        desc.load_source = sdk_load ? "sharpa-sdk-reported-joint-torque" : "sharpa-mujoco-contact-joint-torque";
     }
     void connect() override {connected = true;}
     void enable() override {enabled = true;}
@@ -40,6 +42,10 @@ public:
     HandState<22> read() override {
         HandState<22> state;
         state.identity = desc.identity;
+        state.load_source = desc.load_source;
+        state.load_unit = desc.load_unit;
+        state.has_load = true;
+        state.load[7] = load;
         state.online_source = desc.online_source;
         state.enabled_source = desc.enabled_source;
         state.connected = connected;
@@ -48,6 +54,7 @@ public:
         state.received_ns = now_ns();
         return state;
     }
+    double load = 0;
     void send(const JointArray<22>& target, std::uint64_t deadline) override {
         submit_position(target, deadline);
     }
@@ -64,12 +71,14 @@ private:
 };
 
 void verify_handover(const std::filesystem::path& root,
-                     const std::array<EncosMotorCalibration, 12>& cal) {
+                     const std::array<EncosMotorCalibration, 12>& cal, bool demo = false) {
     auto model = std::make_unique<sharpa::Model>(root/"sharpa_teleop/assets/sharpa-hand", false);
-    auto hand = std::make_unique<BlockedHand>(*model);
+    auto hand = std::make_unique<BlockedHand>(*model, demo);
+    auto* blocked = hand.get();
     auto glove = std::make_unique<simulation::FakeGlove>(cal);
     auto* manual = glove.get();
     ControlOptions options;
+    options.free_motion_demo = demo;
     options.asset_root = root/"sharpa_teleop/assets/hand_motor_ve40";
     options.glove_mapping = root/"hardware/encos_g4_gateway_12dof/config/right_sim_mapping_12dof.json";
     options.glove_output = false;
@@ -91,6 +100,8 @@ void verify_handover(const std::filesystem::path& root,
     auto before = session.step_inference(requested, now_ns());
     if (before.hand_target[7] != .04 || before.hand.position_rad[7] != 0.)
         throw std::runtime_error("回放必须区分限速后的提交值和受阻实测");
+    const auto obsolete = now_ns();
+    blocked->load = .25;
     session.request_takeover(true);
     auto taken = session.step_takeover();
     if (taken.glove.motor_rad != closed || taken.hand_target != before.hand_target)
@@ -105,6 +116,56 @@ void verify_handover(const std::filesystem::path& root,
     std::this_thread::sleep_for(std::chrono::milliseconds(45));
     if (session.step_takeover().hand_target != before.hand_target)
         throw std::runtime_error("电机噪声消耗了接管保持偏移");
+
+    session.request_takeover(false);
+    auto stale = session.step_inference(before.hand_target, obsolete);
+    if (!stale.takeover || !stale.handover_blocked || stale.handover_reason != "stale_action")
+        throw std::runtime_error("必须拒绝接管前的旧推理结果");
+    session.request_takeover(false);
+    auto rejected = session.step_inference({}, now_ns());
+    if (demo) {
+        // 与设备上报相同的负载单位和来源。空手演示不能因运动中负载变化而锁指或要求二次交还。
+        if (rejected.takeover || rejected.handover_blocked || !rejected.handover_blending ||
+            rejected.hand_target != before.hand_target || rejected.protected_fingers[1])
+            throw std::runtime_error("真机演示被估算握持拦截或首帧跳变");
+        auto tick = rejected;
+        for (int i = 0; i < 12; ++i) {
+            blocked->load = i % 2 ? .25 : 0.;
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            tick = session.step_inference({}, now_ns());
+            if (tick.takeover || tick.handover_blocked || tick.protected_fingers[1])
+                throw std::runtime_error("演示回正途中被估算的接触变化退回人工");
+        }
+        if (tick.handover_blending || std::abs(tick.hand_target[7]) > 1e-6)
+            throw std::runtime_error("演示手指没有跟上期望位置");
+        session.stop();
+        return;
+    }
+    if (!rejected.takeover || rejected.handover_reason != "grasp_conflict" ||
+        !rejected.protected_fingers[1] || rejected.hand_target != before.hand_target)
+        throw std::runtime_error("受阻时不能交还给会解除预紧的目标");
+    if (!session.step_takeover().handover_blocked)
+        throw std::runtime_error("拒绝交还必须等待下一次显式请求");
+    session.request_takeover(false);
+    auto safe = session.step_inference(before.hand_target, now_ns());
+    if (safe.takeover || safe.handover_blocked || !safe.handover_blending ||
+        safe.hand_target != before.hand_target) throw std::runtime_error("兼容目标应平滑接入");
+    // 本测试的过渡仅 1 ns。即便插值已到终点，掉载尚在消抖期也不能交还。
+    blocked->load = .025;
+    const auto pending = session.step_inference(before.hand_target, now_ns());
+    if (!pending.handover_blending || pending.takeover || pending.hand_target != before.hand_target)
+        throw std::runtime_error("交还尾帧负载骤降，必须暂停过渡并继续观察");
+    std::this_thread::sleep_for(std::chrono::milliseconds(90));
+    const auto lost = session.step_inference(before.hand_target, now_ns());
+    if (!lost.takeover || lost.handover_reason != "contact_lost")
+        throw std::runtime_error("持续掉载必须退回人工");
+    blocked->load = .25;
+    session.request_takeover(false);
+    safe = session.step_inference(before.hand_target, now_ns());
+    if (safe.takeover || !safe.handover_blending) throw std::runtime_error("恢复接触后允许显式重试");
+    auto conflict = session.step_inference({}, now_ns());
+    if (!conflict.takeover || conflict.hand_target != before.hand_target)
+        throw std::runtime_error("过渡期间突然张手要退回人工，不放松夹持");
 
     manual->set_manual_target(Vec12{});
     std::this_thread::sleep_for(std::chrono::milliseconds(45));
@@ -137,5 +198,6 @@ int main(int argc,char** argv){try{
             throw std::runtime_error("最终电机目标必须严格满足原始标定限位");
     }
     verify_handover(root, cal);
+    verify_handover(root, cal, true);
     std::cout<<"Sharpa共同逆解、限速锚点与接管往返保持通过\n";
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

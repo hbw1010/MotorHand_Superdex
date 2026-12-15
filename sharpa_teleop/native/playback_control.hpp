@@ -16,6 +16,7 @@ public:
     std::uint64_t position(std::uint64_t now_ns, bool ready = true);
     void pause(std::uint64_t now_ns, bool ready = true);
     void resume(std::uint64_t now_ns);
+    void set_takeover(bool manual, std::uint64_t now_ns, bool& inverse_ready);
     bool playing() const noexcept { return playing_; }
     bool looping() const noexcept { return loop_; }
     std::uint64_t duration_ns() const noexcept { return duration_ns_; }

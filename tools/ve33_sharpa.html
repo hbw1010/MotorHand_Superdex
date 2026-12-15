@@ -68,8 +68,13 @@ output{min-width:38px;color:var(--cyan);font-size:14px;font-variant-numeric:tabu
 .status-pill{display:inline-flex;align-items:center;padding:4px 11px;border-radius:999px;background:#101c2a;border:1px solid #2c4357;font-size:13.5px;font-weight:600;color:var(--soft)}
 .detected-pill{display:inline-flex;align-items:center;padding:4px 10px;border-radius:999px;background:#101c2a;border:1px solid #2c4357;font-size:13px;color:var(--soft)}
 .detected-pill.ok{color:var(--mint);border-color:#3a7d6d;background:#112924}
-#sharpa-message{margin:0;font-size:13px;color:var(--amber)}
-#sharpa-message:empty{display:none}
+#sharpa-demo-notice,#sharpa-message,#sharpa-handover{margin:0;font-size:13px;color:var(--amber)}
+#sharpa-demo-notice:empty,#sharpa-message:empty,#sharpa-handover:empty{display:none}
+#sharpa-virtual-input{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px;background:#101c2a;border:1px solid #335366;border-radius:8px}
+#sharpa-virtual-input[hidden]{display:none}
+#sharpa-virtual-input p{flex:1 1 300px;margin:0;color:var(--soft);font-size:13px}
+#sharpa-virtual-input strong{display:block;color:var(--cyan);font-size:14px}
+#sharpa-handover{line-height:1.6;border-left:3px solid currentColor;padding-left:10px}
 
 .sharpa-btn-real{background:var(--mint);color:#08251e;border-color:#5ec4a8}
 .sharpa-btn-sim{background:#9ec5ff;color:#0a1d38;border-color:#6ea3f0}
@@ -192,7 +197,7 @@ tbody tr:hover{background:#1b3040}
 
 <section id="sharpa-panel" data-i18n-aria="sharpa.panel_aria" aria-label="Real-hand force feedback console">
   <!-- 1. Synced split-screen 3D viewport -->
-  <div id="sharpa-preview" data-i18n-aria="sharpa.preview_aria" aria-label="Synced split-screen 3D visualization for MotorHand and WujiHand2">
+  <div id="sharpa-preview" data-i18n-aria="sharpa.preview_aria" aria-label="Synced split-screen 3D visualization for MotorHand and Sharpa WaveSE">
     <div class="split-divider" aria-hidden="true"></div>
     <div class="sharpa-3d-overlay">
       <div class="pane-hud">
@@ -204,7 +209,7 @@ tbody tr:hover{background:#1b3040}
       </div>
     </div>
     <div class="split-sync-tip" data-i18n="sharpa.sync_tip">Synced Dual View · Drag Rotate · Scroll Zoom · Right-Drag Pan</div>
-    <button type="button" id="wuji-pad-toggle" class="wuji-pad-toggle" aria-pressed="true" data-i18n="sharpa.pads_on" data-i18n-title="sharpa.pads_title" title="Toggle WujiHand2 palm and fingertip soft pads visibility">Soft Pads: ON</button>
+    <button type="button" id="wuji-pad-toggle" class="wuji-pad-toggle" hidden aria-pressed="true" data-i18n="sharpa.pads_on" data-i18n-title="sharpa.pads_title" title="Toggle WujiHand2 palm and fingertip soft pads visibility">Soft Pads: ON</button>
   </div>
 
   <!-- 2. Two-row control bar -->
@@ -212,8 +217,8 @@ tbody tr:hover{background:#1b3040}
     <div class="control-row">
       <div class="control-group">
         <nav id="robot-tabs" class="robot-tabs" data-i18n-aria="sharpa.robot_tabs_aria" aria-label="Dexterous hand selector">
-          <button type="button" class="robot-tab" data-robot="wuji" aria-pressed="true">WujiHand2</button>
-          <button type="button" class="robot-tab" data-robot="sharpa" aria-pressed="false">Sharpa WaveSE</button>
+          <button type="button" class="robot-tab" data-robot="wuji" aria-pressed="false">WujiHand2</button>
+          <button type="button" class="robot-tab" data-robot="sharpa" aria-pressed="true">Sharpa WaveSE</button>
         </nav>
         <button type="button" id="sharpa-discover" class="sharpa-btn-secondary" data-i18n="sharpa.discover">Auto Discover</button>
         <span id="sharpa-detected-badge" class="detected-pill" data-i18n="sharpa.not_scanned">Not Scanned</span>
@@ -223,9 +228,10 @@ tbody tr:hover{background:#1b3040}
           <button type="button" class="fb-mode-tab" data-fb-mode="driver-impedance" aria-pressed="false" data-i18n="sharpa.fb_impedance" data-i18n-title="sharpa.fb_impedance_title" title="Contact-gated driver position impedance (Pos + Kp + Kd)">Position Impedance</button>
         </nav>
         <button type="button" id="sharpa-start-sim" class="sharpa-btn-sim" data-i18n="sharpa.start_sim">Start Sim</button>
-        <button type="button" id="sharpa-btn-demo" class="sharpa-btn-demo" data-active="no" data-i18n="sharpa.sim_demo" data-i18n-title="sharpa.sim_demo_title" title="4-action sim loop: 1. Full Open (w/ Splay) → 2. Sequential 4-Finger Pinch → 3. Full Open &amp; Close → 4. Parallel Fist">Sim Demo</button>
+        <button type="button" id="sharpa-btn-demo" class="sharpa-btn-demo" hidden data-active="no" data-i18n="sharpa.sim_demo" data-i18n-title="sharpa.sim_demo_title" title="4-action sim loop: 1. Full Open (w/ Splay) → 2. Sequential 4-Finger Pinch → 3. Full Open &amp; Close → 4. Parallel Fist">Sim Demo</button>
         <button type="button" id="sharpa-start-real" class="sharpa-btn-real" data-i18n="sharpa.start_real">Start Real</button>
-        <button type="button" id="sharpa-btn-demo-real" class="sharpa-btn-demo-real" data-active="no" data-i18n="sharpa.real_demo" data-i18n-title="sharpa.real_demo_title" title="4-action hardware demo loop (drives real WujiHand2 + physical MotorHand together; click Pause Demo first before takeover or sync home)">Real Demo</button>
+        <button type="button" id="sharpa-btn-demo-real" class="sharpa-btn-demo-real" hidden data-active="no" data-i18n="sharpa.real_demo" data-i18n-title="sharpa.real_demo_title" title="4-action hardware demo loop (drives real WujiHand2 + physical MotorHand together; click Pause Demo first before takeover or sync home)">Real Demo</button>
+        <button type="button" id="sharpa-btn-demo-stop" class="sharpa-btn-secondary" hidden disabled data-i18n="sharpa.wave_stop" data-i18n-title="sharpa.wave_stop_title">Stop Demo</button>
         <button type="button" id="sharpa-btn-demo-home-takeover" class="sharpa-btn-demo-home-takeover" hidden data-i18n="sharpa.home_takeover" data-i18n-title="sharpa.home_takeover_title" title="Smoothly sync-home both WujiHand2 and MotorHand to zero (~1.8s, avoids 120° wrap boundary), then click &quot;Zero-Pose Takeover (Space)&quot;">Home &amp; Hold</button>
         <button type="button" id="sharpa-btn-demo-home-stop" class="sharpa-btn-demo-home" hidden data-i18n="sharpa.home_stop" data-i18n-title="sharpa.home_stop_title" title="Available while demo is paused: smoothly sync-home both WujiHand2 and MotorHand (~1.8s) and safely stop demo">Sync Home &amp; Stop</button>
       </div>
@@ -243,9 +249,19 @@ tbody tr:hover{background:#1b3040}
         <button type="button" id="sharpa-refresh-rec" class="sharpa-btn-secondary" style="padding:6px 9px;font-size:13px" data-i18n="sharpa.refresh">Refresh</button>
         <button type="button" id="sharpa-btn-replay" class="sharpa-btn-replay" data-i18n="sharpa.replay">Replay Data</button>
       </div>
-      <button type="button" id="sharpa-takeover-toggle" class="sharpa-btn-takeover" data-active="no" disabled data-i18n="sharpa.takeover">Human Takeover (Space)</button>
+      <button type="button" id="sharpa-takeover-toggle" aria-describedby="sharpa-handover" class="sharpa-btn-takeover" data-active="no" disabled data-i18n="sharpa.takeover">Human Takeover (Space)</button>
     </div>
 
+    <p id="sharpa-demo-notice" role="status"></p>
+    <div id="sharpa-virtual-input" hidden>
+      <p><strong data-i18n="sharpa.virtual_title">Virtual glove · Simulation only</strong><span data-i18n="sharpa.virtual_tip">Adjust the fingers and press Space to hand back control. Playback continues as all fingers smoothly catch up to the current trajectory.</span></p>
+      <div class="control-group">
+        <button type="button" class="sharpa-btn-secondary" id="sharpa-virtual-index" disabled data-i18n="sharpa.virtual_index">Flex Index Slightly</button>
+        <button type="button" class="sharpa-btn-secondary" id="sharpa-virtual-grip" disabled data-i18n="sharpa.virtual_grip">Close Four Fingers</button>
+        <button type="button" class="sharpa-btn-secondary" id="sharpa-virtual-restore" disabled data-i18n="sharpa.virtual_restore">Restore Takeover Pose (optional)</button>
+      </div>
+    </div>
+    <p id="sharpa-handover" role="status" aria-atomic="true"></p>
     <p id="sharpa-message" role="status"></p>
   </div>
 
@@ -268,10 +284,10 @@ tbody tr:hover{background:#1b3040}
     <div class="drawer-body">
       <div class="sharpa-grid" id="sharpa-table-wrap">
         <div>
-          <h2 id="sharpa-joints-heading" style="margin:0 0 8px">WujiHand2 20-DOF Live Pose &amp; Force Feedback</h2>
+          <h2 id="sharpa-joints-heading" style="margin:0 0 8px">Sharpa WaveSE 22-DOF Live Pose &amp; Force Feedback</h2>
           <div class="g4-table">
             <table>
-              <thead><tr><th>#</th><th id="sharpa-joints-col-name">WujiHand2 Joint</th><th data-i18n="sharpa.col_actual">Actual rad</th><th data-i18n="sharpa.col_target">Target rad</th><th id="sharpa-joints-col-load" data-i18n="sharpa.col_load_a">Load Current A</th><th data-i18n="sharpa.col_contact">Contact</th></tr></thead>
+              <thead><tr><th>#</th><th id="sharpa-joints-col-name">Sharpa WaveSE Joint</th><th data-i18n="sharpa.col_actual">Actual rad</th><th data-i18n="sharpa.col_target">Target rad</th><th id="sharpa-joints-col-load" data-i18n="sharpa.col_load_nm">Load Torque N·m</th><th data-i18n="sharpa.col_contact">Contact</th></tr></thead>
               <tbody id="sharpa-joints-body"></tbody>
             </table>
           </div>
