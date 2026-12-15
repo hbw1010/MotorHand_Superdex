@@ -1,4 +1,5 @@
 #include "sharpa_device.hpp"
+#include "hands/sharpa/joint_limits.hpp"
 #include <mujoco/mujoco.h>
 #include <tinyxml2.h>
 #include <algorithm>
@@ -63,6 +64,7 @@ struct SharpaDevice::Impl {
   for(int i=0;i<22;++i){
    if(descriptor.joint_names[i].rfind(prefix,0)!=0 || !names.insert(descriptor.joint_names[i]).second || !std::isfinite(descriptor.lower_rad[i]) || !std::isfinite(descriptor.upper_rad[i]) || descriptor.lower_rad[i]>=descriptor.upper_rad[i] || descriptor.lower_rad[i]>0 || descriptor.upper_rad[i]<0)fail("无效22轴描述或零位");
   }
+  descriptor.command_limits=sharpa::safe_command_limits(descriptor);
   descriptor.identity.model="sharpa";descriptor.identity.serial=left?"SIM-SHARPA-LEFT":"SIM-SHARPA-RIGHT";descriptor.identity.firmware="mujoco-4.0.0";
   descriptor.online_source=HandStatusSource::complete_state_packet;descriptor.enabled_source=HandStatusSource::device_report;descriptor.load_unit=HandLoadUnit::newton_metre;descriptor.load_source=sharpa_contact_load_source;
   state.identity=descriptor.identity;state.online_source=descriptor.online_source;state.enabled_source=descriptor.enabled_source;state.load_unit=descriptor.load_unit;state.load_source=descriptor.load_source;state.has_velocity=state.has_load=true;
@@ -76,7 +78,10 @@ struct SharpaDevice::Impl {
   }
  }
  void disable_locked(){active=false;homed=false;deadline=0;if(model&&actuators_ready)actuators_enabled(false);state.enabled.fill(false);}
- void write_target(const JointArray<22>& q){for(int i=0;i<22;++i)data->ctrl[actuator[i]]=q[i];snapshot.target_rad=q;}
+ void write_target(const JointArray<22>& q){
+  snapshot.target_rad=descriptor.command_limits->project(q);
+  for(int i=0;i<22;++i)data->ctrl[actuator[i]]=snapshot.target_rad[i];
+ }
  void publish(){
   state.connected=connected;state.online.fill(connected);state.enabled.fill(active);state.load.fill(0);snapshot.contact_count=0;
   if(object_geom>=0){
@@ -159,11 +164,15 @@ void SharpaDevice::home(const std::atomic<bool>* cancel){
  }
 }
 void SharpaDevice::send(const JointArray<22>& q,std::uint64_t source){
+ submit_position(q,source);
+}
+JointArray<22> SharpaDevice::submit_position(const JointArray<22>& q,std::uint64_t source){
  auto& s=*impl_;std::lock_guard<std::mutex> lock(s.mutex);s.ready();if(!s.active||!s.homed)fail("发送前必须使能并回零");
  for(int i=0;i<22;++i)if(!std::isfinite(q[i])||q[i]<s.descriptor.lower_rad[i]||q[i]>s.descriptor.upper_rad[i])fail("目标非有限或超出限位");
  const auto now=now_ns();if(source<=now || !s.state.received_ns || s.state.received_ns>now || now-s.state.received_ns>=hand_timeout_ns)fail("目标原始期限或物理反馈已过期");
  s.deadline=std::min({source,now+hand_timeout_ns,s.state.received_ns+hand_timeout_ns});s.write_target(q);
  if(now_ns()>=s.deadline){s.disable_locked();fail("目标写入跨越原始期限");}
+ return s.snapshot.target_rad;
 }
 void SharpaDevice::disable(){auto& s=*impl_;std::lock_guard<std::mutex> lock(s.mutex);s.disable_locked();}
 void SharpaDevice::close(){

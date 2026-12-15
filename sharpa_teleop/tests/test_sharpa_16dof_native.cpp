@@ -1,5 +1,6 @@
 #include "common/driver_impedance.hpp"
 #include "common/session.hpp"
+#include "common/dual_home.hpp"
 #include "hands/sharpa/entry_options.hpp"
 #include "hands/sharpa/feedback.hpp"
 #include "hands/sharpa/model.hpp"
@@ -25,6 +26,57 @@ namespace {
 
 void check(bool cond, const char* msg) {
     if (!cond) throw std::runtime_error(msg);
+}
+
+void test_dual_home_coordination() {
+    std::atomic<bool> stop{false}, hand{false}, glove{false};
+    auto wait_for_peer = [](auto& ready, auto& other, const auto& cancel) {
+        ready = true;
+        while (!other && !cancel) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        check(other, "双端必须并发启动");
+    };
+    run_dual_home([&](const auto& c){ wait_for_peer(hand,glove,c); },
+                  [&](const auto& c){ wait_for_peer(glove,hand,c); }, &stop, nullptr);
+    check(hand && glove, "双端均应完成回零");
+    for (const bool cancel_first : {true,false}) {
+        stop = cancel_first;
+        hand = false; glove = false;
+        bool failed = false;
+        try {
+            run_dual_home([&](const auto& c){
+                hand = true;
+                while (!c) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }, [&](const auto&){
+                glove = true;
+                throw std::runtime_error("手套故障");
+            }, &stop, nullptr);
+        } catch (const std::exception&) { failed = true; }
+        check(failed, "取消或任一端失败均不得报告成功");
+        if (cancel_first) check(!hand && !glove, "已急停时不启动任何一端");
+    }
+    stop = false;
+    bool interrupted = false;
+    try {
+        run_dual_home([&](const auto& c){stop = true; while (!c) std::this_thread::yield();},
+                      [&](const auto& c){while (!c) std::this_thread::yield();}, &stop, nullptr);
+    } catch (const std::exception&) { interrupted = true; }
+    check(interrupted, "同步回零必须可被停止信号打断");
+    stop = false;
+    hand = false;
+    bool original_error = false;
+    try {
+        run_dual_home([&](const auto& c){
+            hand = true;
+            while (!c) std::this_thread::yield();
+            throw std::runtime_error("机械手已取消");
+        }, [&](const auto& c){
+            while (!hand && !c) std::this_thread::yield();
+            throw std::runtime_error("手套卸力失败");
+        }, &stop, nullptr);
+    } catch (const std::exception& e) {
+        original_error = std::string(e.what()).find("手套卸力失败") != std::string::npos;
+    }
+    check(original_error, "另一端的取消提示不能掩盖原始回零错误");
 }
 
 std::array<EncosMotorCalibration, 16> make_calibration_16(double torque_limit_nm) {
@@ -154,7 +206,19 @@ void test_control_session_16dof() {
     ControlSession<22, 16> session(opts, std::move(device), std::move(model), std::move(feedback), std::move(fake));
     session.connect();
     session.enable();
+    JointArray<22> requested{};
+    requested[1] = -.34;
+    requested[3] = .34;
+    const auto now = std::chrono::steady_clock::now().time_since_epoch();
+    const auto direct = session.step_direct_positions(requested, {},
+        std::chrono::duration_cast<std::chrono::nanoseconds>(now).count());
+    const double thumb_limit = std::acos(-1.) / 12;
+    check(std::abs(direct.hand_target[1] + thumb_limit) < 1e-7 &&
+          std::abs(direct.hand_target[3] - thumb_limit) < 1e-7,
+          "直接目标和会话反馈必须使用同一安全区间");
     session.request_takeover(true);
+    // 等位置输出线程切到接管模式后再注入手势，避免上一帧的零位命令覆盖它。
+    session.step_takeover();
 
     GloveVec<16> custom_axes{};
     custom_axes[12] = 0.25;
@@ -166,6 +230,9 @@ void test_control_session_16dof() {
     ControlTick<22, 16> last{};
     for (int i = 0; i < 6; ++i) {
         last = session.step_takeover();
+        for (int axis : {1, 3})
+            check(std::abs(last.hand_target[axis]) <= thumb_limit + 1e-7,
+                  "接管过渡目标必须保留拇指侧摆安全余量");
         std::this_thread::sleep_for(std::chrono::milliseconds(15));
     }
     check(last.takeover, "16-DOF ControlSession step_takeover 应处于接管态");
@@ -174,7 +241,11 @@ void test_control_session_16dof() {
         check(std::abs(last.glove.motor_rad[i] - custom_axes[i]) < 1e-4,
               "16-DOF FakeGlove 交互式全轴覆盖应精确反映在遥操作帧中");
     }
-    session.stop();
+    session.home_both_and_stop();
+    session.stop();  // 双端卸力后的普通关闭必须幂等
+    bool closed = false;
+    try { session.read_hand_state(); } catch (const std::exception&) { closed = true; }
+    check(closed, "双端回零后不得留在遥操模式");
 }
 
 }  // namespace
@@ -182,6 +253,7 @@ void test_control_session_16dof() {
 int main() {
     try {
         test_entry_options_16dof();
+        test_dual_home_coordination();
         test_hand16_kinematics_and_retarget();
         test_control_session_16dof();
         std::cout << "Sharpa 16-DOF 并列原生回归测试全部通过\n";

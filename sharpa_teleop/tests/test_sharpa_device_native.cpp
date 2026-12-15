@@ -12,6 +12,7 @@ struct Fake : Transport {
   DeviceInfo info{"test-sn", "WaveSE-R-01", "3.0.10", "", false, true};
   Packet packet;
   std::vector<std::string> writes;
+  std::vector<JointArray<22>> positions;
   std::atomic<bool> enabled{};
   bool connected{}, mode_throws{}, auto_packet = true, fault{};
   std::uint64_t query_delay{};
@@ -69,6 +70,7 @@ struct Fake : Transport {
   }
   void set_positions(const JointArray<22> &q) override {
     writes.push_back("position");
+    positions.push_back(q);
     packet.angles.assign(q.begin(), q.end());
   }
   void release(const std::string &sn) override {
@@ -132,6 +134,8 @@ HandDescriptor<22> descriptor() {
     d.lower_rad[i] = -1;
     d.upper_rad[i] = 1;
   }
+  d.joint_names[1] = "right_thumb_CMC_AA";
+  d.joint_names[3] = "right_thumb_MCP_AA";
   return d;
 }
 DeviceOptions options() {
@@ -317,6 +321,140 @@ void home_then_send() {
   assert(std::equal(submitted.begin(), submitted.end(), f->packet.angles.begin()));
   d.disable();
   d.close();
+}
+
+HandDescriptor<22> thumb_descriptor(bool left = false) {
+  auto d = descriptor();
+  const std::string side = left ? "left_" : "right_";
+  d.identity.left = left;
+  d.joint_names[1] = side + "thumb_CMC_AA";
+  d.joint_names[3] = side + "thumb_MCP_AA";
+  for (int i : {1, 3}) {
+    d.lower_rad[i] = -.3491;
+    d.upper_rad[i] = .3491;
+  }
+  return d;
+}
+
+void home_and_send_respect_safe_limits() {
+  const double limit = 15. * std::acos(-1.) / 180.;
+  for (bool left : {false, true}) {
+    auto t = std::make_unique<Fake>();
+    auto *f = t.get();
+    auto o = options();
+    o.left = f->info.left = left;
+    if (left)
+      o.expected_pn = f->info.pn = "WaveSE-L-01";
+    f->packet.angles[1] = -.32;
+    f->packet.angles[3] = .33;
+    Device d(o, thumb_descriptor(left), std::move(t));
+    d.connect();
+    const auto measured = d.read();
+    assert(measured.position_rad[1] == -.32 && measured.position_rad[3] == .33);
+    d.enable();
+    d.home();
+    assert(!f->positions.empty());
+    assert(std::abs(f->positions.front()[1] + limit) < 1e-7);
+    assert(std::abs(f->positions.front()[3] - limit) < 1e-7);
+    JointArray<22> q{};
+    assert(f->positions.back() == q);
+    q[1] = .3491;
+    q[3] = -.3491;
+    q[5] = 1.;
+    auto applied = d.submit_position(q, f->now + hand_timeout_ns);
+    assert(applied == f->positions.back());
+    assert(applied[1] > 0 && applied[1] < limit);
+    assert(std::abs(applied[1] - o.max_velocity_rad_s * .002) < 1e-8);
+    for (int i = 0; i < 4; ++i) {
+      f->sleep_ns(90'000'000);
+      applied = d.submit_position(q, f->now + hand_timeout_ns);
+      assert(applied == f->positions.back());
+    }
+    assert(std::abs(applied[1] - limit) < 1e-7);
+    assert(std::abs(applied[3] + limit) < 1e-7);
+    assert(std::abs(applied[5] - .965) < 1e-7);
+    for (const auto &write : f->positions) {
+      for (int i : {1, 3})
+        assert(std::abs(static_cast<float>(write[i])) <= limit);
+      assert(std::abs(write[5]) <= .965);
+    }
+  }
+}
+
+void safety_configuration_cannot_bypass_device_limits() {
+  auto d = thumb_descriptor();
+  std::swap(d.joint_names[1], d.joint_names[2]);
+  rejects([&] { Device bad(options(), d, std::make_unique<Fake>()); });
+  d = thumb_descriptor();
+  d.command_limits = JointLimits<22>{d.lower_rad, d.upper_rad};
+  d.command_limits->upper[3] = .177;
+  Device narrowed(options(), d, std::make_unique<Fake>());
+  const auto& limits = *narrowed.descriptor().command_limits;
+  assert(limits.upper[3] == .177 && limits.upper[1] <= std::acos(-1.)/12);
+  d.command_limits->lower[1] = .01;
+  rejects([&] { Device bad(options(), d, std::make_unique<Fake>()); });
+  d.command_limits->lower[1] = std::numeric_limits<double>::quiet_NaN();
+  rejects([&] { Device bad(options(), d, std::make_unique<Fake>()); });
+}
+
+void cancelled_manual_home_never_enables_after_preflight() {
+  struct CancelOnRead final : Fake {
+    std::atomic<bool> stop{};
+    bool has_fault() override { stop = true; return false; }
+  };
+  for (bool explicit_enable : {false, true}) {
+    auto transport = std::make_unique<CancelOnRead>();
+    auto* f = transport.get();
+    f->info.position_mode = explicit_enable;
+    Device d(options(), thumb_descriptor(), std::move(transport));
+    d.connect();
+    rejects([&]{ d.enable_for_home(&f->stop); });
+    assert(!f->enabled && f->positions.empty());
+    assert((f->writes == std::vector<std::string>{"connect", "start"}));
+  }
+}
+
+void unsafe_commands_do_not_reach_sdk() {
+  for (double value : {-.3492, .3492, std::numeric_limits<double>::quiet_NaN()}) {
+    auto t = std::make_unique<Fake>();
+    auto *f = t.get();
+    Device d(options(), thumb_descriptor(), std::move(t));
+    d.connect();
+    d.enable();
+    d.home();
+    const auto count = f->positions.size();
+    JointArray<22> q{};
+    q[3] = value;
+    rejects([&] { d.send(q, f->now + hand_timeout_ns); });
+    assert(!f->enabled && f->positions.size() == count);
+  }
+}
+
+void thumb_feedback_outside_physical_limits_stops_motion() {
+  for (int axis : {1, 3}) {
+    for (bool active : {false, true}) {
+      auto t = std::make_unique<Fake>();
+      auto *f = t.get();
+      f->info.sdk_source = f->info.position_mode = axis == 3;
+      Device d(options(), thumb_descriptor(), std::move(t));
+      d.connect();
+      if (active) {
+        d.enable();
+        d.home();
+      }
+      const auto count = f->positions.size();
+      // 复现真机 J1、J3 的两个越界方向，SDK 尚未报告故障。
+      f->packet.angles[axis] = axis == 1 ? -.3902 : .3968;
+      if (active) {
+        rejects([&] { d.send({}, f->now + hand_timeout_ns); });
+        assert(f->writes.back() == "disable");
+      } else {
+        rejects([&] { d.enable(); });
+        assert((f->writes == std::vector<std::string>{"connect", "start"}));
+      }
+      assert(!f->enabled && f->positions.size() == count);
+    }
+  }
 }
 void configured_position_mode_does_not_repeat_slow_sdk_setup() {
   auto t = std::make_unique<Fake>();
@@ -516,8 +654,9 @@ void original_deadline_no_position() {
 void fault_message_preserves_sdk_details() {
   auto t = std::make_unique<Fake>();
   auto *f = t.get();
-  Device d(options(), descriptor(), std::move(t));
+  Device d(options(), thumb_descriptor(), std::move(t));
   d.connect();
+  f->packet.angles[1] = -.39;
   f->fault = true;
   bool caught = false;
   try {
@@ -530,6 +669,36 @@ void fault_message_preserves_sdk_details() {
   }
   assert(caught);
   assert(!f->enabled);
+}
+
+void preflight_limit_alarm_is_not_a_running_fault() {
+  struct LimitFault final : Fake {
+    std::string fault_details() const override { return "code=1281(0x0501), joints=[3]"; }
+  };
+  for (int phase : {0, 1, 2}) {
+    auto t = std::make_unique<LimitFault>();
+    auto *f = t.get();
+    Device d(options(), thumb_descriptor(), std::move(t));
+    d.connect();
+    if (phase == 1) d.enable();
+    if (phase == 2) f->enabled = true; // 其他控制器使能，绝不可报告为失能
+    f->packet.angles[3] = .39684;
+    f->fault = true;
+    bool caught = false;
+    try { d.read(); }
+    catch (const std::runtime_error& e) {
+      const std::string message = e.what();
+      assert(message.find("0x0501") != std::string::npos);
+      assert(message.find("joints=[3]") != std::string::npos);
+      assert((message.find("预检未通过") != std::string::npos) == (phase == 0));
+      assert(message.find("J3") != std::string::npos && message.find("22.74") != std::string::npos);
+      caught = true;
+    }
+    assert(caught && f->positions.empty());
+    if (phase == 0) assert((f->writes == std::vector<std::string>{"connect","start"}));
+    if (phase == 1) assert(!f->enabled && f->writes.back()=="disable");
+    if (phase == 2) assert(f->enabled);
+  }
 }
 
 void sequence_wrap_and_fault() {
@@ -569,6 +738,11 @@ void read_clock_conversion_preserves_packet_age() {
 
 } // namespace
 int main() {
+  home_and_send_respect_safe_limits();
+  safety_configuration_cannot_bypass_device_limits();
+  cancelled_manual_home_never_enables_after_preflight();
+  unsafe_commands_do_not_reach_sdk();
+  thumb_feedback_outside_physical_limits_stops_motion();
   configured_position_mode_does_not_repeat_slow_sdk_setup();
   late_enable_confirmation_uses_remaining_budget();
   enable_confirmation_requires_fresh_packets();
@@ -576,6 +750,7 @@ int main() {
   blocking_sdk_cannot_hold_deadline_monitor();
   unconfirmed_disable_keeps_live_handle();
   fault_message_preserves_sdk_details();
+  preflight_limit_alarm_is_not_a_running_fault();
   slow_sdk_query_cannot_return_stale_state();
   watchdog_stops_without_more_calls();
   original_deadline_no_position();

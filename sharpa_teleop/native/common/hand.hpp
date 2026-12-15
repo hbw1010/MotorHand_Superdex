@@ -1,9 +1,11 @@
 #pragma once
 #include "types.hpp"
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 
@@ -20,6 +22,16 @@ struct HandIdentity {
         return model==b.model && serial==b.serial && firmware==b.firmware && left==b.left;
     }
 };
+template<std::size_t N> struct JointLimits {
+    JointArray<N> lower{}, upper{};
+    JointArray<N> project(JointArray<N> target) const {
+        for (std::size_t i=0;i<N;++i) {
+            if (!std::isfinite(target[i])) throw std::invalid_argument("关节目标非有限");
+            target[i]=std::clamp(target[i],lower[i],upper[i]);
+        }
+        return target;
+    }
+};
 template<std::size_t N> struct HandDescriptor {
     HandIdentity identity;
     std::array<std::string,N> joint_names;
@@ -28,6 +40,8 @@ template<std::size_t N> struct HandDescriptor {
     HandStatusSource enabled_source=HandStatusSource::unavailable;
     HandLoadUnit load_unit=HandLoadUnit::unavailable;
     std::string load_source;
+    // lower_rad / upper_rad 保留物理范围。设备可为运动目标提供更窄的区间。
+    std::optional<JointLimits<N>> command_limits;
 };
 template<std::size_t N> struct HandState {
     JointArray<N> position_rad{}, velocity_rad_s{}, load{};
@@ -85,7 +99,13 @@ public:
     virtual HandState<N> read()=0;
     virtual const HandDescriptor<N>& descriptor() const=0;
     virtual void enable()=0;
+    virtual void enable_for_home(const std::atomic<bool>* stop) {
+        if (stop && stop->load()) throw std::runtime_error("回零使能已取消");
+        enable();
+    }
     virtual void home(const std::atomic<bool>* stop_requested=nullptr)=0;
+    // 手动双端回零可使用独立的斜坡时长，不改变设备启动流程。
+    virtual void servo_home(const std::atomic<bool>* stop) { home(stop); }
     virtual void send(const JointArray<N>&,std::uint64_t original_deadline_ns)=0;
     // 返回本次提交的目标。设备侧限速时，返回处理后传给驱动的角度。
     virtual JointArray<N> submit_position(const JointArray<N>& target,std::uint64_t original_deadline_ns) {

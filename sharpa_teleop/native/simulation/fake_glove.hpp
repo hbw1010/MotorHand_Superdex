@@ -19,6 +19,9 @@ public:
     std::array<EncosMotorCalibration, G> calibration() const override;
     std::array<std::uint64_t, G> last_command_write_ns() const override;
     void home() override;
+    void home_soft(double, double, const std::atomic<bool>* abort) override {
+        if (!abort || !abort->load()) home();
+    }
     void enable_force() override;
     VecG write_position(const VecG&, std::uint64_t original_deadline_ns) override;
     VecG write_torque(const VecG&, std::uint64_t original_deadline_ns) override;

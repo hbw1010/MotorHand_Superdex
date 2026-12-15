@@ -29,7 +29,8 @@ void check(const char* operation, int status, const Error& error) {
 }
 }  // namespace
 
-WujiDevice::WujiDevice(const WujiIdentity& identity, const std::string& approved_firmware) {
+WujiDevice::WujiDevice(const WujiIdentity& identity, const std::string& approved_firmware,
+                       std::unique_ptr<real_hand::Transport> transport) {
     require_text(identity.serial, "serial");
     require_text(identity.address, "address");
     require_text(identity.firmware, "preflight firmware");
@@ -62,7 +63,8 @@ WujiDevice::WujiDevice(const WujiIdentity& identity, const std::string& approved
     options.timeout_ms = 1000;
     options.auto_home = 0;
     Error error{};
-    hand_ = real_hand_create(&options, error.data(), error.size());
+    hand_ = transport ? real_hand::create_with_transport(options, std::move(transport))
+                      : real_hand_create(&options, error.data(), error.size());
     if (!hand_) throw std::runtime_error(failure("create", -1, error));
 }
 
@@ -76,10 +78,12 @@ void WujiDevice::connect() {
     check("connect", status, error);
 }
 
-RealHandState WujiDevice::read() {
+RealHandState WujiDevice::read(bool reject_faults) {
     RealHandState state{};
     Error error{};
-    const int status = real_hand_read_state(hand_, &state, error.data(), error.size());
+    const int status = reject_faults
+        ? real_hand::read_checked(hand_, &state, error.data(), error.size())
+        : real_hand_read_state(hand_, &state, error.data(), error.size());
     check("read", status, error);
     return state;
 }
@@ -88,6 +92,12 @@ void WujiDevice::enable() {
     Error error{};
     const int status = real_hand_enable(hand_, error.data(), error.size());
     check("enable", status, error);
+}
+
+void WujiDevice::enable_for_home(const std::atomic<bool>* stop) {
+    Error error{};
+    const int status = real_hand::enable_for_home(hand_, stop, error.data(), error.size());
+    check("回零使能", status, error);
 }
 
 void WujiDevice::home(const std::atomic<bool>* stop_requested) {

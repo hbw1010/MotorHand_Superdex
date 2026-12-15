@@ -48,7 +48,8 @@ struct RealHand {
     Angles position{}, velocity{};
     uint64_t step_at = 0, command_at = 0, source_deadline_ns = 0;
 
-    explicit RealHand(const RealHandOptions &o) : options(o) {
+    explicit RealHand(const RealHandOptions &o, std::unique_ptr<real_hand::Transport> injected = {})
+        : options(o) {
         if (o.model != 2) throw std::invalid_argument("本轮仅支持 model=2 的 Wuji Hand2");
         if (o.hand != 0 && o.hand != 1) throw std::invalid_argument("hand 必须为 0 或 1");
         if (!o.serial_number || !*o.serial_number) throw std::invalid_argument("必须显式提供序列号");
@@ -81,7 +82,7 @@ struct RealHand {
         options.address = address.c_str();
         options.approved_firmware_version = approved.c_str();
         options.preflight_firmware_version = preflight.c_str();
-        transport = real_hand::make_transport();
+        transport = injected ? std::move(injected) : real_hand::make_transport();
         watchdog = std::thread([this] { watch(); });
     }
     ~RealHand() {
@@ -145,10 +146,16 @@ struct RealHand {
             throw LatchedFault(fault);
         }
     }
-    void wait_enabled(bool expected, uint64_t after) {
+    void check_enable_request(const std::atomic<bool>* stop) const {
+        require(!interrupt.load() && !terminate.load() && !(stop && stop->load()),
+                "Wuji使能已取消");
+    }
+    void wait_enabled(bool expected, uint64_t after, const std::atomic<bool>* stop = nullptr) {
         const auto deadline = Clock::now() + std::chrono::duration<double>(options.enable_timeout);
         do {
+            if (expected) check_enable_request(stop);
             auto f = sample(false, !expected);
+            if (expected) check_enable_request(stop);
             if (f.diagnostics_ns > after && std::all_of(f.enabled.begin(), f.enabled.end(),
                     [expected](uint8_t v) { return v == static_cast<uint8_t>(expected); })) return;
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
@@ -356,33 +363,52 @@ struct RealHand {
         phase = 3;
         throw LatchedFault(fault);
     }
-    void enable() {
+    Feedback idle_feedback(const std::atomic<bool>* stop) {
+        check_enable_request(stop);
+        const auto f = sample(false);
+        check_enable_request(stop);
+        require(std::none_of(f.enabled.begin(), f.enabled.end(), [](uint8_t v) { return v != 0; }),
+                "Wuji存在外部使能的关节，拒绝回零");
+        validate(f.positions);
+        return f;
+    }
+    void enable(bool for_home = false, const std::atomic<bool>* stop = nullptr) {
         require_ready();
+        if (for_home) require(phase == 1 && !authorized, "Wuji空闲回零要求新的只读连接");
         if (phase == 2) return;
         require(!approved.empty() && !preflight.empty() && identity.firmware == preflight && preflight == approved,
                 "使能要求同设备官方只读预检的固件版本与显式审批版本完全相等");
-        authorized = true;
-        interrupt.store(false);
+        if (for_home) idle_feedback(stop);
+        else interrupt.store(false);
         try {
-            // 配置或发布部分失败，也必须走实际停止确认路径。
-            stopped_confirmed = false;
-            attempted = true;
-            // 用户显式enable接管指定手；先确认失能，再仅清错一次。
-            const auto stopped_at = monotonic_ns();
-            transport->stop(false);
-            wait_enabled(false, stopped_at);
-            const auto cleared_at = monotonic_ns();
-            transport->clear_fault();
-            const auto f = wait_cleared(cleared_at);
-            validate(f.positions);
+            if (!for_home) {
+                // 普通接管保留原有的失能、清错和二次确认流程。
+                authorized = attempted = true;
+                stopped_confirmed = false;
+                const auto stopped_at = monotonic_ns();
+                transport->stop(false);
+                wait_enabled(false, stopped_at);
+                const auto cleared_at = monotonic_ns();
+                transport->clear_fault();
+                const auto f = wait_cleared(cleared_at);
+                validate(f.positions);
+                position = f.positions;
+            }
+            check_enable_request(stop);
             transport->prepare(options);
-            position = f.positions;
+            if (for_home) position = idle_feedback(stop).positions;
             velocity.fill(0);
             step_at = monotonic_ns();
+            check_enable_request(stop);
             transport->send(position);
+            // 防止准备和发布期间出现外部使能或新故障。回零不接管其他控制器。
+            if (for_home) idle_feedback(stop);
+            check_enable_request(stop);
+            authorized = attempted = true;
+            stopped_confirmed = false;
             const auto before = monotonic_ns();
             transport->enable();
-            wait_enabled(true, before);
+            wait_enabled(true, before, stop);
             phase = 2;
             if (options.auto_home) home();
             command_at = monotonic_ns();
@@ -438,10 +464,10 @@ struct RealHand {
         else if (fault.empty()) phase = 4;
         if (fault_pending) throw LatchedFault(fault);
     }
-    void read(RealHandState &out) {
+    void read(RealHandState &out, bool reject_faults = false) {
         require_ready();
         Feedback f;
-        try { f = sample(phase == 2, phase != 2); }
+        try { f = sample(phase == 2, phase != 2 && !reject_faults); }
         catch (const std::exception &e) { if (phase == 2) fail(e); throw; }
         out = {};
         std::copy(f.positions.begin(), f.positions.end(), out.positions);
@@ -508,6 +534,21 @@ template<class F> int call(RealHand *h, char *error, size_t size, F &&fn) noexce
     catch (...) { message(error, size, "原生控制未知异常"); return -2; }
 }
 }
+namespace real_hand {
+RealHand* create_with_transport(const RealHandOptions& options, std::unique_ptr<Transport> transport) {
+    if (!transport) throw std::invalid_argument("Wuji传输实例不能为空");
+    return new RealHand(options, std::move(transport));
+}
+int read_checked(RealHand* h, RealHandState* state, char* error, size_t size) {
+    return call(h, error, size, [&] {
+        if (!state) throw std::invalid_argument("空状态指针");
+        h->read(*state, true);
+    });
+}
+int enable_for_home(RealHand* h, const std::atomic<bool>* stop, char* error, size_t size) {
+    return call(h, error, size, [&] { h->enable(true, stop); });
+}
+} // namespace real_hand
 extern "C" {
 int real_hand_abi_version(void) { return 6; }
 RealHand *real_hand_create(const RealHandOptions *o, char *error, size_t size) {

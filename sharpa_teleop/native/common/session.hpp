@@ -62,6 +62,9 @@ public:
                                             std::uint64_t source_ns);
     ControlTick<N, G> step_takeover();
     void request_takeover(bool);
+    void home_both_and_stop();
+    // 控制循环外层报错时也必须直接失能，不执行正常停机回零。
+    void stop_on_fault();
     void stop();
 private:
     struct Impl;

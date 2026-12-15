@@ -80,6 +80,7 @@ function getRobotUi(robot) {
 }
 
 let sharpaBusy = false;
+let servoHomeRequest = null;
 let switchingToTask = null;
 let loadedHandModel = null;
 let switchingToHandModel = null;
@@ -298,6 +299,8 @@ function updateRecordings(recordings, force = false) {
 }
 
 function resolveStatusPresentation(s, ui, running, runningSim) {
+  if (running && !runningSim && s.last_error)
+    return {text: translateBackendText(s.last_error), color: '#f6a497'};
   if (s.demo_running) {
     const isSimDemo = Boolean(s.demo_simulated);
     const kind = t(isSimDemo ? 'sharpa.sim_demo' : 'sharpa.real_demo');
@@ -452,9 +455,40 @@ function renderGloveRows(frame, jointKeys, running) {
   gloveBody.replaceChildren(...trs);
 }
 
+function servoHoming() {
+  return Boolean(servoHomeRequest || lastState?.servo_home_busy);
+}
+
+function servoHomeTarget(s) {
+  if (!s || s.servo_home_busy !== false || !s.glove_port || s.discovering ||
+      !['sharpa', 'wuji'].includes(s.robot) || s.robot !== currentRobot ||
+      !['left', 'right'].includes(s.hand) || !['12dof', '16dof'].includes(s.hand_model) ||
+      typeof s.serial !== 'string' || switchingToTask || switchingToHandModel) return null;
+  if (s.servo_home_target === 'glove') return 'glove';
+  // 双端动作只认后台本次核验的实机，不使用录制目标或本地缓存的设备身份。
+  if (s.servo_home_target !== 'dual' || s.device_connected !== true || !s.serial.trim() ||
+      /^(SIM-|AUTO-)/i.test(s.serial.trim()) || s.running_simulated !== false || s.demo_simulated ||
+      s.frame?.simulated || (s.running && ['sim', 'sim-teleop'].includes(s.mode)) ||
+      (selectedSerial && (s.serial !== selectedSerial || s.hand !== selectedHand))) return null;
+  return 'dual';
+}
+
+function renderServoHome() {
+  if (!btnGlobalServoHome) return;
+  const active = servoHoming();
+  const target = servoHomeTarget(lastState);
+  const label = servoHomeRequest === 'unknown' ? 'unknown' : active ? 'busy' : (target || 'blocked');
+  const vars = {robot: getRobotUi(currentRobot).shortLabel};
+  btnGlobalServoHome.disabled = active || sharpaBusy || !target;
+  btnGlobalServoHome.dataset.active = active ? 'yes' : 'no';
+  btnGlobalServoHome.textContent = t(`sharpa.servo_${label}`, vars);
+  btnGlobalServoHome.title = t(label === 'glove' ? 'btn.servo_home_title' : `sharpa.servo_${label}_title`, vars);
+}
+
 function render(s, {forceLists = false, recordSample = true} = {}) {
   if (!s) return;
   lastState = s;
+  const busy = sharpaBusy || servoHoming();
   const backendRobot = s.robot === 'sharpa' ? 'sharpa' : 'wuji';
   if (lastRenderedRobot !== backendRobot) {
     applyRobotUi(backendRobot, {resetDevice: lastRenderedRobot !== null});
@@ -494,20 +528,20 @@ function render(s, {forceLists = false, recordSample = true} = {}) {
   const taken = Boolean(s.takeover);
 
   for (const b of robotButtons) {
-    b.disabled = sharpaBusy || running || homingAny;
+    b.disabled = busy || running || homingAny;
     b.setAttribute('aria-pressed', String(b.dataset.robot === currentRobot));
   }
   for (const b of fbModeButtons) {
-    b.disabled = sharpaBusy || running || homingAny;
+    b.disabled = busy || running || homingAny;
     b.setAttribute('aria-pressed', String(b.dataset.fbMode === currentFeedbackMode));
   }
 
-  btnDiscover.disabled = sharpaBusy || running || !s.binary_ready;
-  btnStartSim.disabled = sharpaBusy || (running && !demoSim) || homingAny || !s.sim_binary_ready;
+  btnDiscover.disabled = busy || running || !s.binary_ready;
+  btnStartSim.disabled = busy || (running && !demoSim) || homingAny || !s.sim_binary_ready;
   if (btnDemo) {
     btnDemo.hidden = !isWuji;
     if (!demoSim) {
-      btnDemo.disabled = sharpaBusy || (running && !runningSim) || homingAny || !s.sim_binary_ready;
+      btnDemo.disabled = busy || (running && !runningSim) || homingAny || !s.sim_binary_ready;
       btnDemo.dataset.active = 'no';
       btnDemo.textContent = t('sharpa.sim_demo');
     } else if (homingAny) {
@@ -519,21 +553,21 @@ function render(s, {forceLists = false, recordSample = true} = {}) {
       btnDemo.dataset.active = 'no';
       btnDemo.textContent = t('sharpa.takeover_short');
     } else if (paused || homedHold) {
-      btnDemo.disabled = sharpaBusy;
+      btnDemo.disabled = busy;
       btnDemo.dataset.active = 'resume';
       btnDemo.textContent = t('sharpa.resume_demo');
     } else {
-      btnDemo.disabled = sharpaBusy;
+      btnDemo.disabled = busy;
       btnDemo.dataset.active = 'pause';
       btnDemo.textContent = t('sharpa.pause_demo');
     }
   }
-  btnStartReal.disabled = sharpaBusy || !s.binary_ready || (running && !runningSim) || homingAny;
+  btnStartReal.disabled = busy || !s.binary_ready || (running && !runningSim) || homingAny;
   btnStartReal.textContent = t(runningSim ? 'sharpa.switch_real' : 'sharpa.start_real');
   if (btnDemoReal) {
     btnDemoReal.hidden = !isWuji;
     if (!demoReal) {
-      btnDemoReal.disabled = sharpaBusy || !s.binary_ready || (running && !runningSim) || homingAny;
+      btnDemoReal.disabled = busy || !s.binary_ready || (running && !runningSim) || homingAny;
       btnDemoReal.dataset.active = 'no';
       btnDemoReal.textContent = t(runningSim ? 'sharpa.switch_real_demo' : 'sharpa.real_demo');
     } else if (homingAny) {
@@ -545,11 +579,11 @@ function render(s, {forceLists = false, recordSample = true} = {}) {
       btnDemoReal.dataset.active = 'no';
       btnDemoReal.textContent = t('sharpa.takeover_short');
     } else if (paused || homedHold) {
-      btnDemoReal.disabled = sharpaBusy;
+      btnDemoReal.disabled = busy;
       btnDemoReal.dataset.active = 'resume';
       btnDemoReal.textContent = t('sharpa.resume_demo');
     } else {
-      btnDemoReal.disabled = sharpaBusy;
+      btnDemoReal.disabled = busy;
       btnDemoReal.dataset.active = 'pause';
       btnDemoReal.textContent = t('sharpa.pause_demo');
     }
@@ -559,7 +593,7 @@ function render(s, {forceLists = false, recordSample = true} = {}) {
     const showInReplay = !demoRunning && running && !taken && (canTakeover || homingToTakeover || homedHold);
     const showHomeTakeover = showInDemo || showInReplay;
     btnDemoHomeTakeover.hidden = !showHomeTakeover;
-    btnDemoHomeTakeover.disabled = sharpaBusy || !showHomeTakeover || homingAny || homedHold;
+    btnDemoHomeTakeover.disabled = busy || !showHomeTakeover || homingAny || homedHold;
     btnDemoHomeTakeover.textContent = t(
       homingToTakeover
         ? 'sharpa.homing_dual'
@@ -571,31 +605,33 @@ function render(s, {forceLists = false, recordSample = true} = {}) {
   if (btnDemoHomeStop) {
     const showHomeStop = demoRunning && !taken && (paused || homedHold || homingToStop);
     btnDemoHomeStop.hidden = !showHomeStop;
-    btnDemoHomeStop.disabled = sharpaBusy || !showHomeStop || homingAny;
+    btnDemoHomeStop.disabled = busy || !showHomeStop || homingAny;
     btnDemoHomeStop.textContent = t(homingToStop ? 'sharpa.homing_dual_sync' : 'sharpa.home_stop');
   }
-  btnStop.disabled = sharpaBusy || !running;
+  btnStop.disabled = !servoHoming() && !running;
+  if (devicePicker) devicePicker.disabled = busy || running;
+  const switching = Boolean(switchingToTask || switchingToHandModel);
+  for (const b of taskButtons) b.disabled = switching || servoHoming();
+  for (const b of handModelButtons) b.disabled = switching || busy;
   if (btnConnectMotorHand) {
     const port = s.glove_port || '';
-    btnConnectMotorHand.disabled = sharpaBusy || running;
+    btnConnectMotorHand.disabled = busy || running;
     btnConnectMotorHand.dataset.mhState = port ? 'connected' : 'idle';
     btnConnectMotorHand.textContent = port
       ? t('mh.connected_port_btn', {port: port.replace(/^\/dev\//, '')})
       : t('mh.connect_btn');
   }
-  if (btnGlobalServoHome) {
-    btnGlobalServoHome.disabled = sharpaBusy || (!s.glove_port && !running);
-  }
+  renderServoHome();
 
   const isRecording = running && Boolean(s.active_output);
   const canStartRecWhileSim = running && runningSim && !demoRunning && !isRecording && !s.can_takeover;
   const canReplayWhileSim = running && runningSim && !demoRunning && dataTarget === 'sim' && !isRecording;
-  btnRecord.disabled = sharpaBusy || (running && !isRecording && !canStartRecWhileSim) || !s.sim_binary_ready;
+  btnRecord.disabled = busy || (running && !isRecording && !canStartRecWhileSim) || !s.sim_binary_ready;
   btnRecord.textContent = resolveRecordLabel(isRecording, canStartRecWhileSim);
-  btnReplay.disabled = sharpaBusy || (running && !canReplayWhileSim) || !s.sim_binary_ready || !trajSel.value;
+  btnReplay.disabled = busy || (running && !canReplayWhileSim) || !s.sim_binary_ready || !trajSel.value;
 
   const takeoverBlockedByMovingDemo = demoRunning && !taken && !paused && !homedHold;
-  takeoverBtn.disabled = sharpaBusy || !canTakeover || homingAny || takeoverBlockedByMovingDemo;
+  takeoverBtn.disabled = busy || !canTakeover || homingAny || takeoverBlockedByMovingDemo;
   takeoverBtn.dataset.active = taken ? 'yes' : 'no';
   takeoverBtn.textContent = resolveTakeoverLabel(canTakeover, taken, demoRunning, paused, homedHold, homingToTakeover);
 
@@ -648,6 +684,8 @@ async function postSharpa(payload, {preserveMessage = false} = {}) {
     if (!res.ok) {
       msgEl.textContent = data.error ? translateBackendText(data.error) : t('vr.req_failed', {status: res.status});
       if (data.status) render(data.status);
+      if (payload.action === 'servo_home' && data.preflight_rejected === true)
+        return {ok: false, preflight_rejected: true, error: data.error, status: data.status};
       return null;
     }
     if (data.status) render(data.status);
@@ -741,8 +779,13 @@ async function poll() {
         b.disabled = Boolean(switchingToTask) || Boolean(switchingToHandModel);
       }
     }
-    if (data.sharpa) render(data.sharpa);
+    if (!data.sharpa) throw Error('Missing Sharpa status');
+    if (servoHomeRequest === 'unknown') servoHomeRequest = null;
+    render(data.sharpa);
   } catch {
+    // 轮询失败后不能凭过期快照驱动真机，保留急停能力。
+    if (lastState) lastState = {...lastState, servo_home_target: 'blocked'};
+    renderServoHome();
     if (switchingToTask || switchingToHandModel) {
       taskSwitchStatus.textContent = t(switchingToHandModel ? 'sharpa.msg_switching_model' : 'sharpa.msg_switching_task_generic');
     }
@@ -758,7 +801,7 @@ async function poll() {
 for (const btn of taskButtons) {
   btn.addEventListener('click', async () => {
     const target = btn.dataset.task;
-    if (!target || target === 'sharpa_real' || switchingToTask || switchingToHandModel) return;
+    if (!target || target === 'sharpa_real' || switchingToTask || switchingToHandModel || servoHoming()) return;
     switchingToTask = target;
     for (const b of taskButtons) {
       b.disabled = true;
@@ -784,7 +827,7 @@ for (const btn of taskButtons) {
 for (const btn of handModelButtons) {
   btn.addEventListener('click', async () => {
     const target = btn.dataset.handModel;
-    if (!target || target === loadedHandModel || switchingToHandModel || switchingToTask) return;
+    if (!target || target === loadedHandModel || switchingToHandModel || switchingToTask || servoHoming()) return;
     switchingToHandModel = target;
     for (const b of handModelButtons) {
       b.disabled = true;
@@ -966,7 +1009,10 @@ btnStartReal.addEventListener('click', () => {
   setDataTarget('real');
   startRealHardware({recordOutput: false});
 });
-btnStop.addEventListener('click', () => postSharpa({action: 'stop'}));
+function emergencyStop() {
+  return postSharpa({action: 'stop', emergency: true});
+}
+btnStop.addEventListener('click', emergencyStop);
 btnRefreshRec.addEventListener('click', () => postSharpa({action: 'refresh'}));
 
 if (btnConnectMotorHand) {
@@ -997,21 +1043,33 @@ if (btnConnectMotorHand) {
 
 if (btnGlobalServoHome) {
   btnGlobalServoHome.addEventListener('click', async () => {
-    btnGlobalServoHome.dataset.active = 'yes';
-    btnGlobalServoHome.textContent = t('btn.servo_home_running');
-    if (taskSwitchStatus) taskSwitchStatus.textContent = t('sharpa.msg_servo_homing');
+    const target = servoHomeTarget(lastState);
+    if (!target || sharpaBusy || servoHoming()) return;
+    const {robot, serial, hand, hand_model: glove_model, glove_port, pid} = lastState;
+    if (target === 'dual' && !confirm(t('sharpa.servo_confirm_dual', {
+      robot: getRobotUi(robot).shortLabel, serial, side: t(`sharpa.side_${hand}`),
+      glove: lastState.hand_model_label || glove_model,
+    }))) return;
+    servoHomeRequest = 'pending';
+    render(lastState, {recordSample: false});
+    if (taskSwitchStatus) taskSwitchStatus.textContent = t(target === 'dual' ? 'sharpa.servo_busy_title' : 'sharpa.msg_servo_homing');
+    let data;
     try {
-      const data = await postSharpa({action: 'servo_home'});
-      if (data?.result?.message) {
-        const msg = translateBackendText(data.result.message);
-        msgEl.textContent = msg;
-        if (taskSwitchStatus) taskSwitchStatus.textContent = msg;
-      } else if (data?.error && taskSwitchStatus) {
-        taskSwitchStatus.textContent = translateBackendText(data.error);
+      const session = target === 'dual' ? {glove_port, pid} : {};
+      data = await postSharpa({action: 'servo_home', target, execute: true, robot, serial, hand, glove_model, ...session});
+      if (target === 'dual' && data?.preflight_rejected !== true &&
+          (data?.ok !== true || data.result?.ok !== true || data.result.mode !== 'dual')) {
+        const error = data?.error ? translateBackendText(data.error) : msgEl.textContent;
+        const warning = t('sharpa.servo_unconfirmed');
+        msgEl.textContent = error?.includes(warning) ? error : [error, warning].filter(Boolean).join(' · ');
+      } else if (data?.result?.message) {
+        msgEl.textContent = translateBackendText(data.result.message);
       }
+      if (taskSwitchStatus) taskSwitchStatus.textContent = msgEl.textContent;
     } finally {
-      btnGlobalServoHome.dataset.active = 'no';
-      btnGlobalServoHome.textContent = t('btn.servo_home');
+      // 请求中断时，后台可能仍在运动。等到下一次有效状态才解除互锁。
+      servoHomeRequest = data?.status ? null : 'unknown';
+      render(lastState, {recordSample: false});
     }
   });
 }
@@ -1079,9 +1137,14 @@ takeoverBtn.addEventListener('click', () => postSharpa({action: 'toggle_takeover
 
 window.addEventListener('keydown', event => {
   if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (event.key === 'Escape' && (servoHoming() || lastState?.running)) {
+    event.preventDefault();
+    emergencyStop();
+    return;
+  }
   const tag = event.target?.tagName;
   if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
-  if (!lastState?.running) return;
+  if (!lastState?.running || servoHoming()) return;
   if (event.code === 'Space' && lastState.can_takeover) {
     event.preventDefault();
     if (lastState.demo_running && !lastState.takeover && !lastState.playback_paused) {
@@ -1089,9 +1152,6 @@ window.addEventListener('keydown', event => {
       return;
     }
     postSharpa({action: 'toggle_takeover'});
-  } else if (event.key === 'Escape') {
-    event.preventDefault();
-    postSharpa({action: 'stop'});
   }
 });
 

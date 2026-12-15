@@ -17,11 +17,31 @@ int main(){
         std::filesystem::remove(file);d.identity.left=false;
         {MotionRecorder out(file,d);JointArray<22>q{};q[21]=1.00004;out.append(1000,q);out.append(2000,q);}
         auto bounded=Motion::load(file,d);
-        if(bounded.at(0)[21]!=1.0)throw std::runtime_error("实际微量越界不应成为非法回放目标");
+        if(bounded.at(0)[21]!=.965)throw std::runtime_error("实测越界时回放目标必须预留安全余量");
         std::ifstream input(file);std::string line;std::getline(input,line);std::getline(input,line);
         auto raw=nlohmann::json::parse(line);
-        if(raw.at("position_rad")[21]!=1.00004||raw.at("target_rad")[21]!=1.0)throw std::runtime_error("实测与回放目标必须分别保留");
+        if(raw.at("position_rad")[21]!=1.00004||raw.at("target_rad")[21]!=.965)throw std::runtime_error("实测与回放目标必须分别保留");
         input.close();std::filesystem::remove(file);
+        d.joint_names[1]="right_thumb_CMC_AA";d.joint_names[3]="right_thumb_MCP_AA";
+        d.lower_rad[1]=d.lower_rad[3]=-.3491;d.upper_rad[1]=d.upper_rad[3]=.3491;
+        auto legacy=[&](double first){
+            std::ofstream out(file);
+            out<<nlohmann::json{{"schema_version",2},{"robot","sharpa"},{"hand","right"},
+                {"joint_names",d.joint_names},{"position_unit","rad"}}.dump()<<'\n';
+            JointArray<22> target{};target[1]=first;target[3]=-.34;
+            out<<nlohmann::json{{"t_ns",0},{"target_rad",target}}.dump()<<'\n';
+            target[1]=0.;
+            out<<nlohmann::json{{"t_ns",1000},{"position_rad",target}}.dump()<<'\n';
+        };
+        legacy(.34);
+        const auto adapted=Motion::load(file,d);
+        const double thumb=std::acos(-1.)/12;
+        if(std::abs(adapted.at(500)[1]-thumb/2)>1e-7||std::abs(adapted.at(1000)[3]+thumb)>1e-7)
+            throw std::runtime_error("旧轨迹应在插值前逐帧收进安全区");
+        legacy(.4);rejected=false;
+        try{Motion::load(file,d);}catch(const std::exception&){rejected=true;}
+        if(!rejected)throw std::runtime_error("超出物理范围的旧轨迹必须拒绝");
+        std::filesystem::remove(file);
         {
             MotionRecorder out(file,d,MotionTargetSource::submitted);
             HandState<22> s;s.received_ns=1000;s.position_rad[21]=.2;

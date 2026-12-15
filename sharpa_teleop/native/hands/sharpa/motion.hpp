@@ -1,5 +1,6 @@
 #pragma once
 #include "common/hand.hpp"
+#include "joint_limits.hpp"
 #include <nlohmann/json.hpp>
 #include <algorithm>
 #include <filesystem>
@@ -12,7 +13,7 @@ class MotionRecorder {
 public:
     MotionRecorder(const std::filesystem::path& path,const HandDescriptor<22>& d,
                    MotionTargetSource target_source = MotionTargetSource::measured)
-        :lower_(d.lower_rad),upper_(d.upper_rad),target_source_(target_source){
+        :limits_(safe_command_limits(d)),target_source_(target_source){
         if(std::filesystem::exists(path))throw std::runtime_error("轨迹文件已存在，拒绝覆盖");
         if(!path.parent_path().empty())std::filesystem::create_directories(path.parent_path());
         out_.open(path);if(!out_)throw std::runtime_error("无法创建轨迹文件");
@@ -46,8 +47,8 @@ private:
         for(double v:q)if(!std::isfinite(v))throw std::invalid_argument("轨迹角度非有限");
         JointArray<22> target{};
         for(int i=0;i<22;++i) {
-            target[i]=submitted ? (*submitted)[i] : std::clamp(q[i],lower_[i],upper_[i]);
-            if(!std::isfinite(target[i])||target[i]<lower_[i]||target[i]>upper_[i])
+            target[i]=submitted ? (*submitted)[i] : std::clamp(q[i],limits_.lower[i],limits_.upper[i]);
+            if(!std::isfinite(target[i])||target[i]<limits_.lower[i]||target[i]>limits_.upper[i])
                 throw std::invalid_argument("已提交的轨迹目标非法");
         }
         if(first_&&source_ns<=last_)return;
@@ -56,7 +57,7 @@ private:
         out_<<row.dump()<<'\n';
         if(!out_)throw std::runtime_error("轨迹写入失败");last_=source_ns;
     }
-    std::ofstream out_;std::uint64_t first_{},last_{};JointArray<22>lower_{},upper_{};
+    std::ofstream out_;std::uint64_t first_{},last_{};JointLimits<22> limits_;
     MotionTargetSource target_source_;
 };
 class Motion {
@@ -71,6 +72,7 @@ public:
         const std::string serial=h.value("serial","");
         if(!serial.empty()&&d.identity.serial.rfind("SIM-",0)!=0&&serial!=d.identity.serial)
             throw std::runtime_error("轨迹设备身份不匹配");
+        const auto limits=safe_command_limits(d);
         Motion result;
         while(std::getline(f,line)){
             if(line.empty())continue;const auto row=nlohmann::json::parse(line);
@@ -81,7 +83,8 @@ public:
             auto q=values.get<JointArray<22>>();
             if((result.times_.empty()&&t!=0)||(!result.times_.empty()&&t<=result.times_.back()))throw std::runtime_error("轨迹时间必须从0严格递增");
             for(int i=0;i<22;++i)if(!std::isfinite(q[i])||q[i]<d.lower_rad[i]||q[i]>d.upper_rad[i])throw std::runtime_error("轨迹角度超出范围");
-            result.times_.push_back(t);result.frames_.push_back(q);
+            // 旧轨迹允许使用原物理区间，在插值之前收紧每一帧的回放目标。
+            result.times_.push_back(t);result.frames_.push_back(limits.project(q));
         }
         if(result.frames_.size()<2)throw std::runtime_error("轨迹至少需要两帧");return result;
     }

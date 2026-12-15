@@ -1,6 +1,9 @@
 #include "common/driver_impedance_config.hpp"
 #include "common/session.hpp"
 #include "encos_driver.hpp"
+#include "hands/wuji/device_adapter.hpp"
+#include "hands/wuji/transport/transport.h"
+#include "hands/wuji/entry_options.hpp"
 #include "hands/wuji/feedback.hpp"
 #include "hands/wuji/wuji_retarget.hpp"
 #include "simulation/fake_glove.hpp"
@@ -19,6 +22,75 @@
 namespace {
 using namespace motorhand::native;
 
+struct IdleHandTransport final : real_hand::Transport {
+    real_hand::Feedback state;
+    std::atomic<bool> cancel{false};
+    bool cancel_before_enable{}, cancel_during_confirmation{};
+    int prepared{}, sent{}, enabled{}, stopped{}, cleared{};
+    real_hand::Identity connect(const RealHandOptions& o) override {
+        real_hand::Identity info{o.model, o.hand, o.serial_number, o.preflight_firmware_version};
+        info.lower.fill(-1.);
+        info.upper.fill(1.);
+        state.complete = true;
+        state.online.fill(1);
+        return info;
+    }
+    real_hand::Feedback feedback() override {
+        state.position_ns = state.diagnostics_ns = real_hand::monotonic_ns();
+        if (cancel_during_confirmation && enabled) cancel = true;
+        return state;
+    }
+    void prepare(const RealHandOptions&) override { ++prepared; }
+    void send(const real_hand::Angles&) override {
+        ++sent;
+        if (cancel_before_enable) cancel = true;
+    }
+    void enable() override { ++enabled; state.enabled.fill(1); }
+    void stop(bool) override { ++stopped; state.enabled.fill(0); }
+    void clear_fault() override { ++cleared; state.errors.fill(0); }
+    void release() override {}
+};
+
+void check_idle_home_preflight() {
+    enum class Case { partial, fault, cancelled, waiting, warning, ordinary };
+    for (auto scenario : {Case::partial, Case::fault, Case::cancelled, Case::waiting, Case::warning, Case::ordinary}) {
+        auto transport = std::make_unique<IdleHandTransport>();
+        auto* f = transport.get();
+        if (scenario == Case::partial) f->state.enabled[17] = 1;
+        if (scenario == Case::fault || scenario == Case::warning || scenario == Case::ordinary)
+            f->state.errors[13] = 1;
+        f->state.warnings[13] = scenario == Case::warning;
+        f->cancel_before_enable = scenario == Case::cancelled;
+        f->cancel_during_confirmation = scenario == Case::waiting;
+        WujiHandDevice hand({"TEST", "fake", "2.13.1", false}, "2.13.1", {},
+                            scenario != Case::ordinary, std::move(transport));
+        hand.connect();
+        if (scenario == Case::partial) {
+            const auto state = hand.read();
+            assert(state.enabled[17] && !state.enabled[0]);
+        }
+        if (scenario == Case::fault) {
+            bool rejected = false;
+            try { hand.read(); } catch (const std::exception&) { rejected = true; }
+            assert(rejected);
+        }
+        bool failed = false;
+        try {
+            if (scenario == Case::ordinary) hand.enable();
+            else hand.enable_for_home(&f->cancel);
+        } catch (const std::exception&) { failed = true; }
+        assert(failed == (scenario != Case::warning && scenario != Case::ordinary));
+        if (!failed) hand.disable();
+        hand.close();
+        assert(f->cleared == (scenario == Case::ordinary ? 1 : 0));
+        if (scenario == Case::partial || scenario == Case::fault)
+            assert(!f->prepared && !f->sent && !f->enabled && !f->stopped);
+        if (scenario == Case::cancelled) assert(f->sent == 1 && !f->enabled);
+        if (scenario == Case::waiting) assert(f->enabled == 1 && f->stopped == 1);
+        if (!failed) assert(f->enabled == 1);
+    }
+}
+
 class RecordingHandDevice final : public HandDevice<20> {
 public:
     RecordingHandDevice(std::unique_ptr<HandDevice<20>> inner, std::vector<std::string>& log, std::mutex& m)
@@ -27,7 +99,11 @@ public:
     HandState<20> read() override { return inner_->read(); }
     const HandDescriptor<20>& descriptor() const override { return inner_->descriptor(); }
     void enable() override { inner_->enable(); }
-    void home(const std::atomic<bool>* stop_requested = nullptr) override { inner_->home(stop_requested); }
+    void home(const std::atomic<bool>* stop_requested = nullptr) override {
+        { std::lock_guard<std::mutex> lock(mutex_); log_.push_back("hand.home"); }
+        inner_->home(stop_requested);
+        { std::lock_guard<std::mutex> lock(mutex_); log_.push_back("hand.homed"); }
+    }
     void send(const JointArray<20>& t, std::uint64_t until) override { inner_->send(t, until); }
     JointArray<20> submit_position(const JointArray<20>& t, std::uint64_t until) override {
         return inner_->submit_position(t, until);
@@ -79,12 +155,97 @@ private:
     std::vector<std::string>& log_;
     std::mutex& mutex_;
 };
+
+enum class ShutdownCase { idle_home, expired_command, external_fault };
+
+void check_shutdown(ShutdownCase scenario, const std::filesystem::path& root,
+                    const HandDescriptor<20>& descriptor,
+                    const std::array<EncosMotorCalibration, 16>& calibration,
+                    ControlOptionsT<16> options) {
+    std::vector<std::string> events;
+    std::mutex mutex;
+    auto hand = std::make_unique<RecordingHandDevice>(
+        std::make_unique<simulation::WujiSimDevice>(root / "assets/wuji-hand2/body", descriptor, false),
+        events, mutex);
+    auto glove = std::make_unique<RecordingGloveDevice>(
+        std::make_unique<simulation::FakeGloveT<16>>(calibration), events, mutex);
+    auto model = std::make_unique<WujiRetarget>(root / "config/retargeting/wuji/right_16dof.yaml", false);
+    options.force_feedback = false;
+    options.driver_impedance_feedback = false;
+    options.glove_output = scenario != ShutdownCase::idle_home;
+    ControlSession<20, 16> session(options, std::move(hand), std::move(model), nullptr, std::move(glove));
+    session.connect();
+    if (scenario == ShutdownCase::idle_home) {
+        session.home_both_and_stop();
+    } else {
+        session.enable();
+        const auto now = std::chrono::duration_cast<std::chrono::nanoseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count();
+        const auto tick = session.step_direct_positions({}, {}, now);
+        assert(tick.hand.enabled[0]);
+        if (scenario == ShutdownCase::external_fault) {
+            // 主循环在会话外遇到异常，直接请求故障停机。
+            session.stop_on_fault();
+        } else {
+            bool rejected = false;
+            try {
+                session.step_direct_positions({}, {}, 0);
+            } catch (const std::runtime_error& e) {
+                rejected = std::string(e.what()).find("stale or future source timestamp") != std::string::npos;
+            }
+            assert(rejected);
+        }
+    }
+    // 入口在异常收尾时可能再次请求停止，不能触发二次动作或关闭。
+    const auto previous_events = events;
+    session.stop();
+    assert(events == previous_events);
+    const auto once = [&](const std::string& event) {
+        assert(std::count(events.begin(), events.end(), event) == 1);
+        return std::find(events.begin(), events.end(), event);
+    };
+    const auto hand_disabled = once("hand.disable");
+    const auto glove_disabled = once("glove.disable");
+    // 仅允许一次机械手回零，故障用例中这一回发生在正常启动时。
+    assert(once("hand.home") < once("hand.homed"));
+    assert(once("hand.homed") < hand_disabled);
+    assert(hand_disabled < once("hand.close"));
+    assert(hand_disabled < once("glove.close"));
+    assert(glove_disabled < once("glove.close"));
+    if (scenario == ShutdownCase::idle_home) {
+        assert(once("glove.home_soft") < glove_disabled);
+    } else {
+        assert(hand_disabled < glove_disabled);
+        assert(std::find(events.begin(), events.end(), "glove.home_soft") == events.end());
+    }
+}
 }  // namespace
 
 int main() {
+    check_idle_home_preflight();
     using namespace motorhand::native;
     namespace wj = motorhand::native::wuji;
     namespace sim = motorhand::native::simulation;
+    const std::vector<std::string> home{"servo-home", "--execute", "--serial", "TEST-SN",
+        "--hand", "right", "--glove-model", "16dof", "--mapping", "test.json", "--approved-firmware", "2.13.1"};
+    const auto real_home = wj::parse_options(home);
+    assert(real_home.execute && !real_home.simulation && !real_home.feedback && real_home.serial == "TEST-SN");
+    const auto fake_home = wj::parse_options({"servo-home", "--simulation", "--fake-glove"});
+    assert(fake_home.simulation && fake_home.fake_glove && !fake_home.execute);
+    const auto reject_home = [](const std::vector<std::string>& args) {
+        try { wj::parse_options(args); }
+        catch (const std::invalid_argument&) { return; }
+        assert(false && "缺少身份信息或混合仿真与硬件的回零请求必须被拒绝");
+    };
+    for (std::size_t i = 1; i < home.size(); i += i == 1 ? 1 : 2) {
+        auto missing = home;
+        missing.erase(missing.begin() + i, missing.begin() + i + (i == 1 ? 1 : 2));
+        reject_home(missing);
+    }
+    reject_home({"servo-home", "--simulation"});
+    reject_home({"servo-home", "--simulation", "--fake-glove", "--loop"});
+    reject_home({"servo-home", "--simulation", "--fake-glove", "--feedback"});
+    reject_home({"servo-home", "--simulation", "--fake-glove", "--trajectory", "foo"});
     const auto root = std::filesystem::current_path();
     const auto mapping16 = root.parent_path() / "hardware/encos_g4_gateway_16dof/config/right_sim_mapping_16dof.json";
     const auto contact_cfg = root / "config/feedback/wuji-contact-impedance-right.json";
@@ -125,6 +286,10 @@ int main() {
     o.home_hand_on_enable = true;
     o.home_glove_on_stop = true;
     o.stop_home_duration_s = 0.2;
+
+    check_shutdown(ShutdownCase::idle_home, root, desc, cal, o);
+    check_shutdown(ShutdownCase::expired_command, root, desc, cal, o);
+    check_shutdown(ShutdownCase::external_fault, root, desc, cal, o);
 
     auto fb = std::make_unique<wj::FeedbackT<16>>(contact_cfg, linear16_cfg, false, cal, desc.load_source, 0);
     ControlSession<20, 16> session(o, std::move(rec_hand), std::move(model), std::move(fb), std::move(rec_glove));

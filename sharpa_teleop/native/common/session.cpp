@@ -1,4 +1,6 @@
 #include "common/session.hpp"
+#include "common/dual_home.hpp"
+#include "common/preflight.hpp"
 
 #include "encos_driver.hpp"
 #include "common/feedback.hpp"
@@ -23,7 +25,7 @@ namespace motorhand::native {
 namespace {
 // 16-DOF GW02 单串口 + Wuji UDP 50Hz(20ms) 主循环下，留足 200ms 传感器鲜度之外的 >=50ms 周期/IK 裕度，
 // 同时严格小于 WujiDevice 500ms 硬件看门狗，真断连时仍在 <=250ms 内立即停机锁存。
-constexpr std::uint64_t timeout_ns = 250'000'000;
+constexpr std::uint64_t timeout_ns = 420'000'000;
 constexpr std::uint64_t inverse_margin_ns = 30'000'000;
 using Clock = std::chrono::steady_clock;
 std::uint64_t now_ns() {
@@ -55,7 +57,10 @@ double smooth(std::uint64_t elapsed, std::uint64_t duration) {
 template<std::size_t N>
 std::array<double, N> blend(const std::array<double, N>& a, const std::array<double, N>& b, double x) {
     std::array<double, N> out{};
-    for (std::size_t i = 0; i < N; ++i) out[i] = a[i] + x * (b[i] - a[i]);
+    for (std::size_t i = 0; i < N; ++i) {
+        // 两端合法时，插值舍入不能越过端点，避免贴边回放或接管误停。
+        out[i] = std::clamp(a[i] + x * (b[i] - a[i]), std::min(a[i], b[i]), std::max(a[i], b[i]));
+    }
     if (!finite(out)) throw std::runtime_error("non-finite transition target");
     return out;
 }
@@ -112,14 +117,15 @@ struct ControlSession<N, G>::Impl {
                 errors += std::string(name) + ": " + describe(std::current_exception());
             }
         };
+        // 故障时不等待手套线程、逆解或文件收尾，先撤掉机械手使能。
+        if (hand && hand_output_started) attempt("机械手失能未确认", [&] { hand->disable(); });
+        hand_output_started = false;
         if (output_worker) {
             attempt("Encos output worker close", [&] { output_worker->close(); });
             output_worker.reset();
         }
         if (glove && glove_output_started) attempt("Encos disable", [&] { glove->disable(); });
         glove_output_started = false;
-        if (hand && hand_output_started) attempt("机械手 disable", [&] { hand->disable(); });
-        hand_output_started = false;
         enabled = false;
         if (hand) attempt("机械手 close", [&] { hand->close(); });
         if (glove) attempt("Encos close", [&] { glove->close(); });
@@ -138,7 +144,8 @@ struct ControlSession<N, G>::Impl {
         auto result = hand->read();
         const auto& descriptor = hand->descriptor();
         validate_hand_state(result, descriptor, now_ns(), require_enabled);
-        lower = descriptor.lower_rad; upper = descriptor.upper_rad;
+        lower = descriptor.command_limits ? descriptor.command_limits->lower : descriptor.lower_rad;
+        upper = descriptor.command_limits ? descriptor.command_limits->upper : descriptor.upper_rad;
         if (options.force_feedback && !result.has_load) throw std::runtime_error("机械手负载反馈不可用");
         return result;
     }
@@ -170,7 +177,8 @@ struct ControlSession<N, G>::Impl {
             }
         }
     }
-    void check_target(const JointArray<N>& target) const {
+    static void check_range(const JointArray<N>& target, const JointArray<N>& lower,
+                            const JointArray<N>& upper) {
         if (!finite(target)) throw std::invalid_argument("non-finite 机械手 target");
         for (std::size_t i = 0; i < N; ++i)
             if (target[i] < lower[i] || target[i] > upper[i])
@@ -178,6 +186,15 @@ struct ControlSession<N, G>::Impl {
                     "机械手 target exceeds joint limits (axis " + std::to_string(i) +
                     " target=" + std::to_string(target[i]) +
                     " range=[" + std::to_string(lower[i]) + ", " + std::to_string(upper[i]) + "])");
+    }
+    void check_target(const JointArray<N>& target) const {
+        check_range(target, lower, upper);
+    }
+    // 旧策略和外部直接目标可以落在安全余量内，物理越界仍是输入错误。
+    JointArray<N> command_target(const JointArray<N>& input) const {
+        const auto& d = hand->descriptor();
+        check_range(input, d.lower_rad, d.upper_rad);
+        return d.command_limits ? d.command_limits->project(input) : input;
     }
     JointArray<N> submit_position(const JointArray<N>& target, std::uint64_t until) {
         require_deadline(until);
@@ -300,6 +317,11 @@ const HandDescriptor<N>& ControlSession<N, G>::connect() {
                 s.options.asset_root, [model = s.retarget.get()] { return model->create_solver(true); }, s.options.left, jac_step);
         s.connected = true;
         return s.hand->descriptor();
+    } catch (const PreflightRejected& error) {
+        s.fault = true;
+        const auto errors = s.cleanup();
+        if (!errors.empty()) throw std::runtime_error(std::string(error.what()) + "，清理失败：" + errors);
+        throw;
     } catch (...) { s.fail(std::current_exception()); }
 }
 
@@ -352,7 +374,7 @@ ControlTick<N, G> ControlSession<N, G>::step_inference(const JointArray<N>& inpu
         if (!s.enabled || s.closed || s.fault || s.requested_takeover) throw std::runtime_error("session is not in inference mode");
         const auto cycle_start = now_ns();
         require_fresh(source_ns, now_ns());
-        JointArray<N> candidate = input; s.check_target(candidate);
+        const auto candidate = s.command_target(input);
         auto h = s.read_hand(true); auto g = s.read_glove(); auto pose = s.pose_for(g);
         if (!s.mode_initialized || s.mode_takeover) {
             s.enter_mode(false, h, g);
@@ -452,8 +474,7 @@ ControlTick<N, G> ControlSession<N, G>::step_direct_positions(const JointArray<N
             throw std::runtime_error("session is not in position mode");
         const auto cycle_start = now_ns();
         require_fresh(source_ns, now_ns());
-        JointArray<N> target = hand_target;
-        s.check_target(target);
+        auto target = s.command_target(hand_target);
         auto h = s.read_hand(true);
         auto g = s.read_glove();
         auto pose = s.pose_for(g);
@@ -519,7 +540,7 @@ ControlTick<N, G> ControlSession<N, G>::step_takeover() {
             s.options.takeover_offset_motion_rad > 0 && !s.options.zero_aligned_start;
         const bool hold_goal = use_motor_motion && s.takeover_has_raw && !s.takeover_input_moved(g);
         JointArray<N> target = hold_goal ? s.takeover_goal : s.retarget->solve(pose.points_m);
-        if (!s.options.zero_aligned_start) s.check_target(target);
+        if (!s.options.zero_aligned_start) target = s.command_target(target);
         std::array<bool, N> saturated{};
         double zero_blend = 1.0;
         if (s.options.zero_aligned_start) {
@@ -634,14 +655,76 @@ ControlTick<N, G> ControlSession<N, G>::step_takeover() {
 }
 
 template <std::size_t N, std::size_t G>
+void ControlSession<N, G>::home_both_and_stop() {
+    auto& s = *impl_;
+    if (!s.connected || s.closed || s.fault) throw std::runtime_error("双端回零需要有效连接");
+    // 本操作负责两端的最终卸力，异常退出不得再走普通停机时的单端回零。
+    s.options.home_glove_on_stop = false;
+    try {
+        if (s.output_worker) {
+            s.output_worker->close();
+            s.output_worker.reset();
+        }
+        if (s.glove_output_started) s.glove->disable();
+        const auto hand = s.read_hand(s.enabled);
+        if (!s.enabled && std::any_of(hand.enabled.begin(), hand.enabled.end(), [](bool on){ return on; }))
+            throw std::runtime_error("机械手已被外部使能，拒绝双端回零");
+        const auto glove = s.read_glove();
+        const auto cal = s.glove->calibration();
+        for (std::size_t i = 0; i < G; ++i) {
+            if (!std::isfinite(cal[i].zero_deg) || cal[i].model_min_rad > 0 || cal[i].model_max_rad < 0 ||
+                std::abs(glove.raw_degrees[i] - cal[i].zero_deg) > 180.)
+                throw std::runtime_error("手套零位或回零行程异常，拒绝双端回零");
+        }
+        if ((s.options.stop_requested && s.options.stop_requested->load()) ||
+            (s.options.force_stop_requested && s.options.force_stop_requested->load()))
+            throw std::runtime_error("双端回零已取消");
+        if (!s.enabled) {
+            s.hand_output_started = true;
+            s.hand->enable_for_home(s.options.stop_requested);
+        }
+        s.glove_output_started = true;
+        run_dual_home([&](const auto& cancel) {
+            s.hand->servo_home(&cancel);
+            // 设备 home 必须收到到位反馈才返回。立即失能，不等另一端耗尽看门狗期限。
+            s.hand->disable();
+            s.hand_output_started = false;
+        }, [&](const auto& cancel) {
+            s.glove->home_soft(2., .045, &cancel);
+            if (!cancel) {
+                const auto measured = s.read_glove();
+                for (std::size_t i = 0; i < G; ++i)
+                    if (std::abs(measured.motor_rad[i]) > .045)
+                        throw std::runtime_error("手套回零未到位，电机 " + std::to_string(cal[i].raw_motor_id));
+            }
+            s.glove->disable();
+            s.glove_output_started = false;
+        }, s.options.stop_requested, s.options.force_stop_requested);
+    } catch (...) { s.fail(std::current_exception()); }
+    const auto errors = s.cleanup();
+    if (!errors.empty()) throw std::runtime_error("双端回零卸力未确认：" + errors);
+}
+
+template <std::size_t N, std::size_t G>
+void ControlSession<N, G>::stop_on_fault() {
+    auto& s = *impl_;
+    if (s.closed) return;
+    s.fault = true;
+    const auto errors = s.cleanup();
+    if (!errors.empty()) throw std::runtime_error("故障停机异常：" + errors);
+}
+
+template <std::size_t N, std::size_t G>
 void ControlSession<N, G>::stop() {
     auto& s = *impl_;
     if (s.closed) return;
     std::string pre_errors;
     if (!s.fault && s.connected && s.glove && s.options.home_glove_on_stop &&
+        !(s.options.force_stop_requested && s.options.force_stop_requested->load()) &&
         std::isfinite(s.options.stop_home_duration_s) && s.options.stop_home_duration_s > 0.0) {
         if (s.output_worker) {
-            try { s.output_worker->close(); } catch (...) {}
+            try { s.output_worker->close(); }
+            catch (...) { pre_errors = "手套输出故障：" + describe(std::current_exception()); }
             s.output_worker.reset();
         }
         // 先安全失能机械手再执行手套 2s 平滑回零，避免回零期间机械手超过 100ms 原始命令期限触发看门狗锁存。
@@ -649,14 +732,16 @@ void ControlSession<N, G>::stop() {
             try {
                 s.hand->disable();
             } catch (...) {
-                pre_errors = "机械手 disable: " + describe(std::current_exception());
+                pre_errors += " 机械手失能未确认：" + describe(std::current_exception());
             }
             s.hand_output_started = false;
         }
-        try {
-            s.glove->home_soft(s.options.stop_home_duration_s, 0.045, s.options.force_stop_requested);
-            s.glove_output_started = true;
-        } catch (...) {}
+        if (pre_errors.empty()) {
+            try {
+                s.glove_output_started = true;
+                s.glove->home_soft(s.options.stop_home_duration_s, 0.045, s.options.force_stop_requested);
+            } catch (...) { pre_errors = "手套回零未完成：" + describe(std::current_exception()); }
+        }
     }
     const auto cleanup_errors = s.cleanup();
     std::string errors = pre_errors;

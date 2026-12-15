@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
+from functools import wraps
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -541,6 +542,35 @@ VALID_MODES = (
 )
 SIM_MODES = {"sim", "sim-teleop"}
 HARDWARE_OUTPUT_MODES = {"force-contact", "force-linear", "teleop", "takeover", "replay"}
+DUAL_HOME_TIMEOUT_S = 10.0
+DUAL_HOME_OK = "MOTORHAND_DUAL_HOME_OK"
+UNCONFIRMED_STOP = "灵巧手失能和手套卸力未确认，请立即现场检查"
+SHARPA_PREFLIGHT_EXIT = 20
+SHARPA_PREFLIGHT_MESSAGE = "Sharpa启动预检未通过，本次未使能或回零"
+
+
+class SharpaPreflightRejected(RuntimeError):
+    """仅用于本次原生启动明确拒绝、尚未进入使能阶段的请求。"""
+
+
+def _control_error_reply(error: Exception, status: dict) -> dict:
+    reply = {"error": str(error), "status": status}
+    if isinstance(error, SharpaPreflightRejected):
+        reply["preflight_rejected"] = True
+    return reply
+
+
+def _exclusive_control(method):
+    """串行化设备操作，状态轮询和急停不等待控制锁。"""
+    @wraps(method)
+    def guarded(self, *args, **kwargs):
+        if not self._operation.acquire(blocking=False):
+            raise ValueError("设备正在执行其他操作，请稍后重试")
+        try:
+            return method(self, *args, **kwargs)
+        finally:
+            self._operation.release()
+    return guarded
 
 
 def _extract_json_from_stdout(stdout: str, expect_type: type):
@@ -587,26 +617,34 @@ def resolve_sharpa_binary(simulation: bool = False) -> Path | None:
 
 
 def build_runtime_mapping(zero_path: Path | None, base_mapping: Path | None = None,
-                          hand_model: str = "12dof") -> Path:
+                          hand_model: str = "12dof", *, require_zero: bool = False) -> Path:
     """将当前标零文件中的 12/16 轴零偏同步叠加到对应型号映射文件，使 WujiHand2 链路复用同一套零位。"""
     spec = get_hand_profile(hand_model)
     source = base_mapping if base_mapping is not None else spec.mapping_path
     data = json.loads(source.read_text(encoding="utf-8"))
+    if require_zero and (zero_path is None or not zero_path.is_file()):
+        raise ValueError(f"未找到 {spec.label} 标零文件，禁止双端回零")
     if zero_path is not None and zero_path.is_file():
         try:
             saved = json.loads(zero_path.read_text(encoding="utf-8"))
             zero_deg = saved.get("zero_deg", {})
             motors = data.get("motors", {})
+            if require_zero and (not isinstance(zero_deg, dict) or set(zero_deg) != set(motors)
+                                 or len(motors) != spec.dof):
+                raise ValueError("手套标零数据与当前型号的轴数或编号不符")
             for key, entry in motors.items():
                 if key in zero_deg:
                     new_zero = float(zero_deg[key])
+                    if require_zero and not math.isfinite(new_zero):
+                        raise ValueError("手套标零角度非有限")
                     old_zero = float(entry["zero_deg"])
                     delta = new_zero - old_zero
                     entry["zero_deg"] = new_zero
                     entry["min_deg"] = float(entry["min_deg"]) + delta
                     entry["max_deg"] = float(entry["max_deg"]) + delta
-        except (OSError, ValueError, KeyError, TypeError):
-            pass
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+            if require_zero:
+                raise ValueError(f"无法使用当前手套标零文件：{exc}") from exc
     out = SHARPA_ROOT / f".cache/runtime_glove_mapping_{spec.model_id}.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.with_suffix(".tmp")
@@ -626,9 +664,19 @@ class SharpaManager:
         self.zero_path = zero_path
         self.binary_override = binary_override
         self._lock = threading.RLock()
+        self._operation = threading.RLock()
+        self._servo_home_busy = False
+        self._servo_cancel = threading.Event()
+        self._dual_home_ok = False
+        self._dual_home_started = threading.Event()
+        self._home_fault = False
+        self._session_simulated = False
+        self._session_fake_glove = False
+        self._stopping = False
         self._robot: str = normalize_robot(robot)
         self._hand_model: str = get_hand_profile(hand_model).model_id
         self._proc: subprocess.Popen | None = None
+        self._preflight_proc: subprocess.Popen | None = None
         self._mode: str = ""
         self._hand: str = "right"
         self._serial: str = ""
@@ -677,6 +725,7 @@ class SharpaManager:
         self._append_log(f"力反馈模式已切换为: {label_cn}")
         return self.status()
 
+    @_exclusive_control
     def set_robot(self, robot: str) -> dict:
         target = normalize_robot(robot)
         if self.is_running():
@@ -702,6 +751,7 @@ class SharpaManager:
             self._append_log(f"切换灵巧手目标: {ROBOT_META[target]['label']}")
         return self.status()
 
+    @_exclusive_control
     def set_hand_model(self, hand_model: str) -> dict:
         spec = get_hand_profile(hand_model)
         if self.is_running():
@@ -833,6 +883,8 @@ class SharpaManager:
         }
         with self._lock:
             self._device_connected = True
+            self._home_fault = False
+            self._hand = hand
             if data.get("serial"):
                 self._serial = str(data["serial"])
             if data.get("firmware"):
@@ -847,12 +899,15 @@ class SharpaManager:
         if self._scene_bridge is not None and preview_frame["joint_names"]:
             self._scene_bridge.update_from_frame(preview_frame)
 
+    @_exclusive_control
     def discover(self, robot: str | None = None, *, auto_connect: bool = True) -> list[dict]:
         if self.is_running():
             raise ValueError("控制会话运行期间不能执行设备发现，请先安全停止")
 
         with self._lock:
             self._discovering = True
+            self._device_connected = False
+            self._last_inspect = None
         try:
             if auto_connect:
                 self._auto_connect_glove_port()
@@ -974,6 +1029,7 @@ class SharpaManager:
             with self._lock:
                 self._discovering = False
 
+    @_exclusive_control
     def clear_link_latch(self, serial: str) -> dict:
         if self.is_running():
             raise ValueError("控制会话运行期间不能执行清除网线锁存，请先安全停止")
@@ -998,6 +1054,7 @@ class SharpaManager:
         self._append_log(f"已清除网线锁存 (0x0907): {data}")
         return data
 
+    @_exclusive_control
     def inspect(self, serial: str, *, hand: str = "right", firmware: str = "", pn: str = "",
                 robot: str | None = None, address: str = "") -> dict:
         if self.is_running():
@@ -1009,6 +1066,9 @@ class SharpaManager:
             raise ValueError(f"请先填写或发现 {meta['short_label']} 序列号 (SN)")
         if hand not in ("right", "left"):
             raise ValueError("手侧必须为 right 或 left")
+        with self._lock:
+            self._device_connected = False
+            self._last_inspect = None
         binary = self._binary(simulation=False)
         cmd = [str(binary), "inspect", "--root", str(SHARPA_ROOT), "--hand", hand]
         if serial and serial.strip():
@@ -1026,6 +1086,13 @@ class SharpaManager:
             self._append_log(f"inspect 失败: {err}")
             raise RuntimeError(err)
         data = _extract_json_from_stdout(proc.stdout, dict)
+        actual_serial = str(data.get("serial") or "").strip()
+        if (data.get("robot") != self._robot or data.get("hand") != hand
+                or not actual_serial or actual_serial.upper().startswith(("SIM-", "AUTO-"))
+                or (serial and serial.strip() != actual_serial) or data.get("simulated")
+                or not data.get("firmware") or (firmware and data.get("firmware") != firmware.strip())
+                or data.get("fault") is not False):
+            raise RuntimeError("真机体检身份不匹配或设备有故障，请重新识别")
         with self._lock:
             self._last_inspect = data
             self._last_error = None
@@ -1066,11 +1133,12 @@ class SharpaManager:
             raise ValueError(f"网口未检测到在线 {meta['short_label']}，请检查网线/供电后重试")
         return "", hand, options
 
+    @_exclusive_control
     def start(self, options: dict) -> dict:
         replace_running = bool(options.get("replace_running", False))
         with self._lock:
             is_running = self._proc is not None and self._proc.poll() is None
-            running_sim = self._mode in SIM_MODES or self._demo_simulated or (self._latest_frame or {}).get("simulated", False)
+            running_sim = self._session_simulated
         if is_running:
             if replace_running and running_sim:
                 self._append_log("自动停止当前离线仿真，切换至新任务…")
@@ -1151,7 +1219,8 @@ class SharpaManager:
         telemetry_port = _free_udp_port()
         control_port = _free_udp_port()
         zero_for_model = self.zero_path if (self.zero_path is not None and glove_model == self._hand_model) else spec.default_zero_path
-        mapping_path = build_runtime_mapping(zero_for_model, hand_model=glove_model)
+        mapping_path = build_runtime_mapping(zero_for_model, hand_model=glove_model,
+                                             require_zero=not simulation and mode in HARDWARE_OUTPUT_MODES)
 
         cmd = [
             str(binary), mode,
@@ -1209,6 +1278,10 @@ class SharpaManager:
             self._hand_model = glove_model
             self._mode = mode
             self._hand = hand
+            self._session_simulated = simulation
+            self._session_fake_glove = mode == "sim" or (simulation and bool(options.get("fake_glove")))
+            self._device_connected = False
+            self._last_inspect = None
             if simulation:
                 self._serial = serial or f"SIM-{self._robot.upper()}-{'LEFT' if hand == 'left' else 'RIGHT'}"
             else:
@@ -1217,7 +1290,6 @@ class SharpaManager:
                     self._firmware = firmware
                 if pn:
                     self._pn = pn
-                self._device_connected = True
             self._latest_frame = None
             self._latest_frame_ts = 0.0
             self._last_error = None
@@ -1256,6 +1328,7 @@ class SharpaManager:
 
         with self._lock:
             self._proc = proc
+            self._preflight_proc = proc if self._robot == "sharpa" and not simulation and mode in HARDWARE_OUTPUT_MODES else None
 
         self._telemetry_thread = threading.Thread(target=self._rx_loop, args=(sock,), daemon=True)
         self._telemetry_thread.start()
@@ -1263,11 +1336,38 @@ class SharpaManager:
         self._log_thread.start()
         return self.status()
 
+    def _check_teleop_fault(self, sock: socket.socket) -> bool:
+        """只监控已开始发布实时状态的真机进程。回零另有独立超时和完成回执。"""
+        with self._lock:
+            if self._telemetry_sock is not sock:
+                return True
+            proc = self._proc
+            if (self._session_simulated or self._mode not in HARDWARE_OUTPUT_MODES
+                    or self._stopping or self._servo_home_busy or not self._latest_frame_ts
+                    or proc is None or proc.poll() is not None):
+                return False
+            fault = (self._latest_frame or {}).get("fault") is True
+            if not fault and time.monotonic() - self._latest_frame_ts <= 0.5:
+                return False
+            # 不以杀进程代替失能。SIGTERM 通知原生控制器直接失能，并保留 SDK 停机工作器。
+            self._home_fault = True
+            self._device_connected = False
+            reason = "灵巧手报告故障" if fault else "遥操反馈中断超过 500 ms"
+            self._last_error = f"{reason}。{UNCONFIRMED_STOP}"
+            try:
+                proc.send_signal(signal.SIGTERM)
+            except OSError as exc:
+                self._last_error += f"（停止请求发送失败，{exc}）"
+            self._append_log(self._last_error)
+            return True
+
     def _rx_loop(self, sock: socket.socket) -> None:
         while not self._stop_rx.is_set():
             try:
                 data, _ = sock.recvfrom(65536)
             except socket.timeout:
+                if self._check_teleop_fault(sock):
+                    return
                 continue
             except OSError:
                 break
@@ -1279,8 +1379,19 @@ class SharpaManager:
                 if frame.get("robot") == "sharpa":
                     frame.setdefault("load_unit", "newton_metre")
                 with self._lock:
+                    if self._telemetry_sock is not sock:
+                        return
+                    self._preflight_proc = None
                     self._latest_frame = frame
                     self._latest_frame_ts = time.monotonic()
+                    if not self._session_simulated and frame.get("simulated") is False:
+                        if self._serial == "AUTO-USB" and frame.get("serial"):
+                            self._serial = str(frame["serial"])
+                        if not self._firmware and frame.get("firmware"):
+                            self._firmware = str(frame["firmware"])
+                        self._device_connected = self._verified_hand(frame)
+                        if self._device_connected and not self._stopping:
+                            self._home_fault = False
                     if self._demo_session:
                         if frame.get("homing_to_stop"):
                             self._demo_stage_index = 0
@@ -1295,31 +1406,62 @@ class SharpaManager:
                             idx, label = demo_stage_for_position(float(frame["playback_position_s"]))
                             self._demo_stage_index = idx
                             self._demo_stage = label
+                if frame.get("fault") is True and self._check_teleop_fault(sock):
+                    return
                 if self._scene_bridge is not None:
                     self._scene_bridge.update_from_frame(frame)
 
+    def _preflight_rejected(self, proc: subprocess.Popen, code: int) -> bool:
+        # 只信当前进程的专用退出码。活动帧、回零开始、停止或急停都会撤销该资格。
+        return (code == SHARPA_PREFLIGHT_EXIT and self._proc is proc
+                and self._preflight_proc is proc and not self._session_simulated and self._robot == "sharpa")
+
     def _log_loop(self, proc: subprocess.Popen) -> None:
         assert proc.stdout is not None
+        error_line = ""
+        preflight_line = ""
         try:
             for line in proc.stdout:
-                self._append_log(line)
-        except OSError:
+                with self._lock:
+                    if self._proc is not proc:
+                        return
+                    if line.strip() in ("MOTORHAND_DUAL_HOME_STARTED", DUAL_HOME_OK) or line.startswith("启动回零"):
+                        self._preflight_proc = None
+                    if SHARPA_PREFLIGHT_MESSAGE in line:
+                        preflight_line = line.strip()
+                    if self._servo_home_busy and line.strip() == DUAL_HOME_OK:
+                        self._dual_home_ok = True
+                    if self._servo_home_busy and line.strip() == "MOTORHAND_DUAL_HOME_STARTED":
+                        self._dual_home_started.set()
+                    if any(word in line for word in ("失败", "错误", "ERROR")):
+                        error_line = line.strip()
+                    self._append_log(line)
+        except (OSError, ValueError):
             pass
         code = proc.wait()
         with self._lock:
+            if self._proc is not proc:
+                return
             self._exit_code = code
-            if self._proc is proc:
-                self._demo_session = False
-                self._demo_simulated = False
-                self._demo_stage = ""
-                self._demo_stage_index = 0
+            self._demo_session = False
+            self._demo_simulated = False
+            self._demo_stage = ""
+            self._demo_stage_index = 0
             bin_name = ROBOT_META[self._robot]["binary"]
-            if code not in (0, -signal.SIGINT, -signal.SIGTERM) and not self._last_error:
-                err_lines = [ln for ln in self._logs if ("失败" in ln or "错误" in ln or "ERROR" in ln)]
-                tail = err_lines[-1] if err_lines else (list(self._logs)[-1] if self._logs else f"进程异常退出 ({code})")
-                self._last_error = tail
+            if code != 0:
+                self._device_connected = False
+                self._last_inspect = None
+                if not self._session_simulated:
+                    self._home_fault = True
+                if self._preflight_rejected(proc, code) and not self._last_error:
+                    self._last_error = preflight_line or error_line or SHARPA_PREFLIGHT_MESSAGE
+                elif not self._last_error:
+                    self._last_error = error_line or f"进程异常退出 ({code})"
+                    if not self._session_simulated:
+                        self._last_error += f"。{UNCONFIRMED_STOP}"
         self._append_log(f"{bin_name} 已退出 (code={code})")
 
+    @_exclusive_control
     def send_control(self, command: str) -> dict:
         if command not in ("toggle", "takeover", "replay", "pause", "resume", "home_stop", "home_takeover", "home_hold", "stop"):
             raise ValueError(f"无效控制命令: {command}")
@@ -1371,6 +1513,7 @@ class SharpaManager:
                 time.sleep(0.012)
         return self.status()
 
+    @_exclusive_control
     def send_demo_axes(self, values: list[float] | None, *, active: bool | None = None) -> dict:
         with self._lock:
             running = self._proc is not None and self._proc.poll() is None
@@ -1395,6 +1538,7 @@ class SharpaManager:
             s.sendto(payload.encode("ascii"), ("127.0.0.1", port))
         return self.status()
 
+    @_exclusive_control
     def start_demo(self, *, hand: str | None = None, simulation: bool = True,
                    fake_glove: bool | None = None, execute: bool = False,
                    serial: str = "", firmware: str = "",
@@ -1453,48 +1597,94 @@ class SharpaManager:
             "demo_session": True,
         })
 
-    def stop(self) -> dict:
+    def stop(self, *, emergency: bool = False) -> dict:
+        with self._lock:
+            if emergency or self._servo_home_busy or self.is_running():
+                self._preflight_proc = None
+            if self._servo_home_busy:
+                self._servo_cancel.set()
+            force_stop = emergency is True or self._servo_home_busy
+            if self._stopping:
+                # 普通停机可能正在做手套回零。后来的急停仍需立即中断它。
+                if force_stop and self._proc is not None and self._proc.poll() is None:
+                    try:
+                        self._proc.send_signal(signal.SIGTERM)
+                    except OSError:
+                        pass
+                return self.status()
+            self._stopping = True
+        try:
+            return self._stop_session(emergency=force_stop)
+        finally:
+            with self._lock:
+                self._stopping = False
+
+    def _stop_session(self, *, emergency: bool = False) -> dict:
         with self._lock:
             proc = self._proc
             port = self._control_port
+            force_stop = emergency or (self._servo_home_busy and self._servo_cancel.is_set())
             self._demo_session = False
             self._demo_simulated = False
             self._demo_stage = ""
             self._demo_stage_index = 0
         if proc is not None and proc.poll() is None:
-            if port:
+            # 原生 UDP stop 和 SIGINT 会走常规停机回零，急停只能直接发 SIGTERM。
+            if port and not force_stop:
                 try:
                     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
                         s.sendto(b"stop", ("127.0.0.1", port))
                 except OSError:
                     pass
             try:
-                proc.send_signal(signal.SIGINT)
+                proc.send_signal(signal.SIGTERM if force_stop else signal.SIGINT)
             except OSError:
                 pass
             try:
-                proc.wait(timeout=6.0)
+                proc.wait(timeout=1.5 if force_stop else 6.0)
             except subprocess.TimeoutExpired:
-                self._append_log("等待优雅停机超时，发送 SIGTERM")
+                msg = "等待原生进程停机超时"
+                if not self._session_simulated:
+                    msg += f"。{UNCONFIRMED_STOP}"
+                with self._lock:
+                    self._last_error = msg
+                    self._device_connected = False
+                    self._last_inspect = None
+                    if not self._session_simulated:
+                        self._home_fault = True
+                self._append_log(msg)
                 try:
                     proc.terminate()
-                    proc.wait(timeout=3.0)
+                    proc.wait(timeout=.5 if force_stop else 3.0)
                 except subprocess.TimeoutExpired:
                     proc.kill()
-                    proc.wait(timeout=2.0)
-        self._stop_rx.set()
+                    try:
+                        proc.wait(timeout=1.0)
+                    except subprocess.TimeoutExpired as exc:
+                        raise RuntimeError(msg) from exc
         with self._lock:
+            if self._proc is not proc:
+                return self.status()
+            self._stop_rx.set()
             sock = self._telemetry_sock
             self._telemetry_sock = None
             self._control_port = 0
             if proc is not None:
                 self._exit_code = proc.poll()
+                if self._exit_code != 0 and not self._session_simulated:
+                    self._device_connected = False
+                    self._last_inspect = None
+                    self._home_fault = True
+                    if not self._last_error:
+                        self._last_error = (SHARPA_PREFLIGHT_MESSAGE if self._preflight_rejected(proc, self._exit_code)
+                                            else f"进程异常退出 ({self._exit_code})。{UNCONFIRMED_STOP}")
                 if proc.stdout is not None:
                     try:
                         proc.stdout.close()
                     except OSError:
                         pass
             self._proc = None
+            self._preflight_proc = None
         if sock is not None:
             try:
                 sock.close()
@@ -1502,19 +1692,154 @@ class SharpaManager:
                 pass
         return self.status()
 
-    def servo_home_glove(self, duration_s: float = 2.0) -> dict:
-        """在第三栏（真机力反馈）手动触发手套 2s 内平滑伺服回零并卸力。"""
-        duration_s = max(0.3, min(float(duration_s), 5.0))
-        was_running_real_glove = False
-        if self.is_running():
-            with self._lock:
-                was_running_real_glove = self._mode != "sim"
-            self._append_log("手动伺服回零：正在停止当前会话并回零…")
-            self.stop()
-            if was_running_real_glove:
-                self._append_log("手动伺服回零：真机链路已通过 2s 伺服回零安全退出并卸力")
-                return {"ok": True, "mode": "session_stop", "message": "已停止真机链路并完成 2s 自动伺服回零"}
+    def _verified_hand(self, frame: dict) -> bool:
+        """真机身份只能来自成功的原生体检或本次进程的有效反馈。"""
+        return bool(
+            self._serial and not self._serial.upper().startswith(("SIM-", "AUTO-"))
+            and self._firmware and frame.get("serial") == self._serial
+            and frame.get("robot") == self._robot and frame.get("hand") == self._hand
+            and frame.get("firmware") == self._firmware and frame.get("fault") is False
+            and not frame.get("simulated")
+        )
 
+    def _servo_home_target(self, running: bool) -> str:
+        # 调用方持有 _lock。根据本次会话的启动参数判定仿真，不能等待第一帧才区分。
+        if self._servo_home_busy or self._stopping or self._discovering or not self.glove_port:
+            return "blocked"
+        frame = self._latest_frame or {}
+        if running:
+            if self._session_simulated:
+                return "blocked" if self._session_fake_glove else "glove"
+            if (self._mode not in HARDWARE_OUTPUT_MODES or not self._control_port
+                    or time.monotonic() - self._latest_frame_ts > 0.5
+                    or frame.get("glove_model") != self._hand_model
+                    or frame.get("simulated") is not False or frame.get("enabled") is not True
+                    or frame.get("homing_to_stop") or frame.get("homing_to_takeover")
+                    or not self._verified_hand(frame)):
+                return "blocked"
+            return "dual"
+        # 失能未确认时不允许下一次点击静默降级成手套单端动作。
+        if self._home_fault:
+            return "blocked"
+        if not self._device_connected:
+            return "glove"
+        inspected = self._last_inspect
+        if self._last_error or not self._verified_hand(inspected or frame):
+            return "blocked"
+        if inspected is not None:
+            return "dual" if inspected.get("enabled") is False else "blocked"
+        return "dual" if self._exit_code == 0 and not self._session_simulated else "blocked"
+
+    @_exclusive_control
+    def servo_home(self, request: dict) -> dict:
+        with self._lock:
+            proc = self._proc if self.is_running() else None
+            target = self._servo_home_target(proc is not None)
+            if target == "blocked" or request.get("target", "glove") != target:
+                raise ValueError("回零目标已变化或尚未就绪，请核对当前连接后重试")
+            if target == "dual":
+                expected = dict(robot=self._robot, hand=self._hand, serial=self._serial,
+                                glove_model=self._hand_model, glove_port=self.glove_port,
+                                pid=proc.pid if proc is not None else None)
+                if request.get("execute") is not True or any(k not in request or request[k] != v for k,v in expected.items()):
+                    raise ValueError("双端回零需要明确确认当前真机和手套型号")
+            self._servo_cancel.clear()
+            self._servo_home_busy = True
+            self._dual_home_ok = False
+            self._dual_home_started.clear()
+        try:
+            if target == "dual":
+                return self._dual_home(proc)
+            if proc is not None:
+                self._stop_session()
+                if self._servo_cancel.is_set() or proc.poll() != 0:
+                    raise RuntimeError("手套回零中断，未确认完成")
+                return {"ok": True, "mode": "session_stop", "message": "已停止仿真并执行手套回零"}
+            return self._servo_home_glove()
+        except (ValueError, RuntimeError, OSError) as exc:
+            with self._lock:
+                self._last_error = str(exc)
+                if target == "dual":
+                    self._home_fault = True
+                    self._device_connected = False
+                    self._last_inspect = None
+            self._append_log(f"伺服回零失败：{exc}")
+            raise
+        finally:
+            with self._lock:
+                self._servo_home_busy = False
+
+    def _dual_home(self, proc: subprocess.Popen | None) -> dict:
+        if proc is None:
+            mapping = build_runtime_mapping(self.zero_path, hand_model=self._hand_model, require_zero=True)
+            cmd = [str(self._binary()), "servo-home", "--execute", "--root", str(SHARPA_ROOT),
+                   "--serial", self._serial, "--hand", self._hand, "--glove-model", self._hand_model,
+                   "--mapping", str(mapping), "--approved-firmware", self._firmware]
+            if self._robot == "sharpa":
+                pn = ROBOT_META[self._robot][f"expected_pn_{self._hand}"]
+                if self._pn and self._pn != pn:
+                    raise ValueError("Sharpa 真机型号与手侧不匹配")
+                cmd += ["--expected-pn", pn]
+            env = dict(os.environ, MOTORHAND_GLOVE_DRIVER="2", MOTORHAND_GLOVE_PORT=self.glove_port)
+            with self._lock:
+                if self._servo_cancel.is_set() or self.is_running():
+                    raise RuntimeError("双端回零已取消或会话已变化")
+                proc = subprocess.Popen(cmd, cwd=str(SHARPA_ROOT), env=env, stdin=subprocess.DEVNULL,
+                                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+                self._proc = proc
+                self._preflight_proc = proc if self._robot == "sharpa" else None
+                self._mode = "servo-home"
+                self._session_simulated = False
+                self._control_port = 0
+                self._log_thread = threading.Thread(target=self._log_loop, args=(proc,), daemon=True)
+                self._log_thread.start()
+        else:
+            # 已运行的原生进程独占两端，不能另开串口或再次连接灵巧手。
+            try:
+                with self._lock:
+                    if self._servo_cancel.is_set() or self._proc is not proc or proc.poll() is not None:
+                        raise RuntimeError("控制会话已退出，双端回零已取消")
+                    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+                        sock.sendto(b"servo_home", ("127.0.0.1", self._control_port))
+            except OSError as exc:
+                self.stop(emergency=True)
+                raise RuntimeError(f"双端回零发送失败。{UNCONFIRMED_STOP}") from exc
+            if not self._dual_home_started.wait(timeout=.5):
+                self.stop(emergency=True)
+                raise RuntimeError(f"双端回零请求未确认。{UNCONFIRMED_STOP}")
+        self._append_log("开始双端伺服回零…")
+        try:
+            code = proc.wait(timeout=DUAL_HOME_TIMEOUT_S)
+        except subprocess.TimeoutExpired as exc:
+            self.stop()
+            raise RuntimeError(f"双端回零超时。{UNCONFIRMED_STOP}") from exc
+        log_thread = self._log_thread
+        if log_thread is not None:
+            log_thread.join(timeout=1.)
+        with self._lock:
+            ok = (self._proc is proc and not self._servo_cancel.is_set()
+                  and code == 0 and self._dual_home_ok)
+            rejected = self._preflight_rejected(proc, code) and not self._servo_cancel.is_set()
+            reason = self._last_error
+        if self._proc is proc:
+            self._stop_session()
+        if not ok:
+            if rejected and not self._servo_cancel.is_set():
+                raise SharpaPreflightRejected(reason or SHARPA_PREFLIGHT_MESSAGE)
+            reason = reason or f"双端回零未完成，进程退出码 {code}"
+            if UNCONFIRMED_STOP not in reason:
+                reason += f"。{UNCONFIRMED_STOP}"
+            raise RuntimeError(reason)
+        with self._lock:
+            # 只能由原生进程完成回执更新使能状态，保留最后一次原始测量和时间戳。
+            if self._latest_frame is not None:
+                self._latest_frame["enabled"] = False
+        message = "双端伺服回零完成，灵巧手已失能，手套已卸力"
+        self._append_log(message)
+        return {"ok": True, "mode": "dual", "message": message}
+
+    def _servo_home_glove(self, duration_s: float = 2.0) -> dict:
+        """未连接灵巧手时沿用原有的手套限流回零。"""
         port = self.glove_port
         if not port:
             raise ValueError("未配置手套串口，无法执行手动伺服回零")
@@ -1599,7 +1924,7 @@ class SharpaManager:
             t0 = time.monotonic()
             if any_far and targets:
                 settled_since = None
-                while True:
+                while not self._servo_cancel.is_set():
                     now = time.monotonic()
                     elapsed = now - t0
                     if elapsed >= duration_s:
@@ -1636,6 +1961,8 @@ class SharpaManager:
                     gw.send(2, bus=bus, length=8, can_id=mid, data=limp_payload, aux=10)
                 gw.drain_frames(0.015)
 
+            if self._servo_cancel.is_set():
+                raise RuntimeError("手套回零已取消")
             elapsed_total = time.monotonic() - t0
             msg = (
                 f"手动伺服回零完成：{len(targets)}/{spec.dof} 轴已归零并卸力（{elapsed_total:.2f}s）"
@@ -1659,7 +1986,7 @@ class SharpaManager:
             homing_to_takeover = bool(running and isinstance(frame, dict) and frame.get("homing_to_takeover"))
             homed_hold = bool(running and isinstance(frame, dict) and frame.get("homed_hold"))
             demo_stage = self._demo_stage if demo_mode else ""
-            simulated = bool(running and (self._mode in SIM_MODES or self._demo_simulated or (frame and frame.get("simulated"))))
+            simulated = bool(running and self._session_simulated)
             show_object = bool(running and simulated and self._with_object)
             contact_fingers: list[str] = []
             wuji_joint_forces: dict[str, float] = {}
@@ -1719,7 +2046,9 @@ class SharpaManager:
                 "demo_axes_joints": demo_axes_joints,
                 "demo_axes_limits": demo_axes_limits,
                 "running": running,
-                "running_simulated": bool(running and (self._mode in SIM_MODES or self._demo_simulated or (frame and frame.get("simulated")))),
+                "running_simulated": bool(running and self._session_simulated),
+                "servo_home_target": self._servo_home_target(running),
+                "servo_home_busy": self._servo_home_busy,
                 "demo_running": demo_running,
                 "demo_simulated": bool(demo_running and self._demo_simulated),
                 "playback_paused": bool(running and frame is not None and frame.get("playback_paused")),
@@ -1738,9 +2067,7 @@ class SharpaManager:
                 "pn": self._pn,
                 "firmware": self._firmware,
                 "device_address": self._device_address,
-                "device_connected": bool(
-                    self._device_connected or (running and not (self._mode in SIM_MODES or self._demo_simulated))
-                ),
+                "device_connected": self._device_connected,
                 "has_scanned": self._has_scanned,
                 "discovering": self._discovering,
                 "can_takeover": bool(running and (self._mode == "takeover" or (frame and frame.get("can_takeover")))),
@@ -1916,6 +2243,7 @@ def run_sharpa_web_host(port: int, web_control, glove_port: str | None,
                 return self.safe_send_error(403)
             if self.headers.get_content_type() != "application/json":
                 return self.safe_send_error(415)
+            acquired = False
             try:
                 size = int(self.headers.get("Content-Length", "0"))
                 if not 0 < size <= 16384:
@@ -1923,6 +2251,10 @@ def run_sharpa_web_host(port: int, web_control, glove_port: str | None,
                 message = json.loads(self.rfile.read(size))
                 if not isinstance(message, dict):
                     raise ValueError("请求必须是对象")
+                if not (self.path == "/api/v1/sharpa" and message.get("action") in ("stop", "stop_demo", "refresh")):
+                    acquired = manager._operation.acquire(blocking=False)
+                    if not acquired:
+                        raise ValueError("设备正在执行其他操作，请稍后重试")
                 if self.path == "/api/v1/motorhand/connect":
                     from motorhand.serial_ports import pick_default_motorhand_port, scan_motorhand_ports
                     if manager.is_running():
@@ -1976,7 +2308,7 @@ def run_sharpa_web_host(port: int, web_control, glove_port: str | None,
                         web_control.command(message)
                         self.reply(HTTPStatus.NO_CONTENT, b"", "text/plain")
                     elif action == "servo_home":
-                        res = manager.servo_home_glove()
+                        res = manager.servo_home(message)
                         self.reply_json(200, {"ok": True, "result": res, "status": manager.status()})
                     else:
                         raise ValueError("真机力反馈模式下请使用当前页面控制台操作")
@@ -2040,10 +2372,10 @@ def run_sharpa_web_host(port: int, web_control, glove_port: str | None,
                         st = manager.stop()
                         self.reply_json(200, {"ok": True, "status": st})
                     elif action == "stop":
-                        st = manager.stop()
+                        st = manager.stop(emergency=message.get("emergency") is True)
                         self.reply_json(200, {"ok": True, "status": st})
                     elif action == "servo_home":
-                        res = manager.servo_home_glove()
+                        res = manager.servo_home(message)
                         self.reply_json(200, {"ok": True, "result": res, "status": manager.status()})
                     elif action == "toggle_takeover":
                         st = manager.send_control("toggle")
@@ -2062,7 +2394,10 @@ def run_sharpa_web_host(port: int, web_control, glove_port: str | None,
                 else:
                     self.safe_send_error(404)
             except (ValueError, RuntimeError, OSError) as exc:
-                self.reply_json(400, {"error": str(exc), "status": manager.status()})
+                self.reply_json(400, _control_error_reply(exc, manager.status()))
+            finally:
+                if acquired:
+                    manager._operation.release()
 
     class Server(ThreadingHTTPServer):
         allow_reuse_address = True

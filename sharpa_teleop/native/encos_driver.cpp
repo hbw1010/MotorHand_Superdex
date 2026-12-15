@@ -36,7 +36,7 @@ using json = nlohmann::json;
 constexpr double pi = 3.14159265358979323846;
 constexpr double half_lsb = 20.0 / 4095.0;
 constexpr double vel_half_lsb = 10.0 / 4095.0;
-constexpr std::uint64_t feedback_age = 200000000;
+constexpr std::uint64_t feedback_age = 380000000;
 template <std::size_t G>
 constexpr auto joint_names_for() {
     if constexpr (G == 12) {
@@ -836,27 +836,27 @@ void EncosDriverT<G>::home_soft(double duration_s, double tolerance_rad,
     if (!std::isfinite(tolerance_rad) || tolerance_rad <= 0.0) tolerance_rad = 0.045;
     auto& d = *impl_;
     std::array<double, Impl::kDof> start_deg{}, target_deg{}, speed_rpm{}, cur_limit{};
-    std::array<bool, Impl::kDof> active{};
     bool any_far = false;
     const double ramp_s = std::max(0.2, duration_s * 0.875);
     {
         std::lock_guard<std::mutex> lock(d.mutex);
-        if (!d.connected || !d.calibrated || !d.running.load() || d.output_latched || !d.channel_error.empty() ||
-            d.submitting)
-            return;
+        d.require_calibrated();
+        d.require_unlatched();
+        d.frame_locked();
+        if (!d.running.load() || d.submitting)
+            throw std::runtime_error("手套伺服回零通道未就绪");
         for (int i = 0; i < Impl::kDof; ++i) {
             const auto& m = d.motors[i];
             const double cur = d.feedback[i].angle;
-            if (!d.feedback[i].stamp || !std::isfinite(cur) || !std::isfinite(m.zero)) continue;
-            if (m.zero < m.min || m.zero > m.max) continue;
+            if (!std::isfinite(m.zero) || m.zero < m.min || m.zero > m.max)
+                throw std::runtime_error("手套标定零位超出软限位");
             const double diff = std::abs(m.zero - cur);
-            if (diff > 180.0) continue;  // 异常超距不盲转
+            if (diff > 180.0) throw std::runtime_error("手套回零行程异常");
             start_deg[i] = cur;
             target_deg[i] = m.zero;
             const double peak_rpm = (0.5 * pi * diff / ramp_s) / 6.0;
             speed_rpm[i] = std::clamp(peak_rpm * 1.5, 8.0, 30.0);
             cur_limit[i] = std::min(d.home_current[i], i == 0 ? 1.2 : 0.8);
-            active[i] = true;
             if (diff * pi / 180.0 > tolerance_rad) any_far = true;
         }
         if (!any_far) return;
@@ -868,20 +868,21 @@ void EncosDriverT<G>::home_soft(double duration_s, double tolerance_rad,
     std::uint64_t settled_since = 0;
     try {
         while (true) {
-            if (abort_requested && abort_requested->load()) break;
+            if (abort_requested && abort_requested->load()) throw std::runtime_error("手套伺服回零已取消");
             const auto now = now_ns();
-            if (now >= end_ns) break;
+            if (now >= end_ns) throw std::runtime_error("手套伺服回零超时，未确认全部到位");
             const double elapsed_s = static_cast<double>(now - begin_ns) * 1e-9;
             const double u = std::clamp(elapsed_s / ramp_s, 0.0, 1.0);
             const double alpha = 0.5 * (1.0 - std::cos(pi * u));
             bool all_arrived = true;
             {
                 std::lock_guard<std::mutex> lock(d.mutex);
-                if (!d.connected || !d.running.load() || d.output_latched || !d.channel_error.empty() || !d.owned)
-                    break;
+                d.require_unlatched();
+                d.frame_locked();
+                if (!d.running.load() || !d.owned)
+                    throw std::runtime_error("手套伺服回零中断");
                 for (int i = 0; i < Impl::kDof; ++i) {
                     auto& c = d.commands[i];
-                    if (!active[i]) { c.enabled = false; continue; }
                     if (std::abs(d.feedback[i].angle - target_deg[i]) * pi / 180.0 > tolerance_rad)
                         all_arrived = false;
                     const double cmd_deg = start_deg[i] + (target_deg[i] - start_deg[i]) * alpha;
@@ -900,8 +901,11 @@ void EncosDriverT<G>::home_soft(double duration_s, double tolerance_rad,
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(20));
         }
-    } catch (...) {}
-    try { disable(); } catch (...) {}
+    } catch (...) {
+        disable();
+        throw;
+    }
+    disable();
 }
 template <std::size_t G>
 void EncosDriverT<G>::mark_homed() {

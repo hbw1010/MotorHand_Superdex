@@ -522,6 +522,17 @@ export const DICT = {
     'sharpa.msg_home_stop_req': 'Running synchronized smooth homing and stopping demo…',
     'sharpa.msg_home_stop_ok': 'Sync homing in progress (~1.8s). Demo will safely stop upon reaching zero.',
     'sharpa.msg_servo_homing': 'Running 2s smooth servo homing on glove…',
+    'sharpa.servo_blocked': 'Servo Home Unavailable',
+    'sharpa.servo_blocked_title': 'Check the glove connection, device status and active session before homing.',
+    'sharpa.servo_glove': 'Glove Servo Home (2s)',
+    'sharpa.servo_dual': 'Dual Servo Home · {robot}',
+    'sharpa.servo_dual_title': 'Home the real {robot} and MotorHand glove, then disable the hand and release torque on the glove.',
+    'sharpa.servo_confirm_dual': 'Home the connected {robot} ({side}, SN {serial}) and MotorHand {glove} glove?\nThis stops the current session and moves both devices to zero. After homing, the system will disable the hand and release torque on the glove.\nClear the workspace before continuing. Press Esc to stop.',
+    'sharpa.servo_busy': 'Servo Homing…',
+    'sharpa.servo_busy_title': 'Homing in progress. Press Esc to stop.',
+    'sharpa.servo_unconfirmed': 'Hand disablement and glove torque release are unconfirmed. Check both devices immediately.',
+    'sharpa.servo_unknown': 'Checking Home Status…',
+    'sharpa.servo_unknown_title': 'Waiting for a device update. Press Esc to stop.',
     'sharpa.msg_rec_saved': 'Recording stopped and saved.',
     'sharpa.msg_select_traj': 'Please record and select a trajectory first.',
     'sharpa.msg_pause_before_space': 'Click "Pause Demo" first to hold pose with torque before pressing Space to take over.',
@@ -1004,6 +1015,17 @@ export const DICT = {
     'sharpa.msg_home_stop_req': '正在执行 WujiHand2 与 MotorHand 双端同步平滑回零并关闭演示…',
     'sharpa.msg_home_stop_ok': '双端正在同步平滑回零（约 1.8 秒），到位后将自动安全关闭演示。',
     'sharpa.msg_servo_homing': '正在执行手套 2s 平滑伺服回零…',
+    'sharpa.servo_blocked': '暂不可伺服回零',
+    'sharpa.servo_blocked_title': '请检查手套连接、灵巧手状态及当前会话。',
+    'sharpa.servo_glove': '手套伺服回零 (2s)',
+    'sharpa.servo_dual': '双端伺服回零 · {robot}',
+    'sharpa.servo_dual_title': '将真机 {robot} 与 MotorHand 手套回零，到位后灵巧手失能，手套卸力。',
+    'sharpa.servo_confirm_dual': '确认让已连接的 {robot} 真机（{side}，序列号 {serial}）和 MotorHand {glove} 手套回零？\n本操作将停止当前会话，驱动两端回到零位，到位后灵巧手失能，手套卸力。\n请先清空运动区域，回零中可按 Esc 急停。',
+    'sharpa.servo_busy': '伺服回零中…',
+    'sharpa.servo_busy_title': '正在伺服回零，可按 Esc 急停。',
+    'sharpa.servo_unconfirmed': '灵巧手失能和手套卸力未确认，请立即现场检查',
+    'sharpa.servo_unknown': '待确认回零状态…',
+    'sharpa.servo_unknown_title': '等待设备状态更新，可按 Esc 急停。',
     'sharpa.msg_rec_saved': '录制已停止并保存。',
     'sharpa.msg_select_traj': '请先录制并选择一条轨迹。',
     'sharpa.msg_pause_before_space': '请先点击「暂停演示」保持当前位姿不失力，再按 Space 开始接管。',
@@ -1316,6 +1338,16 @@ const EXACT_EN = {
   '请输入合法的 IPv4 地址（可选 :端口，默认 5555）': 'Enter a valid IPv4 address (optional :port, default 5555).',
   '请先通过 USB 连接已授权的 Quest 头显，再开启无线 ADB。': 'Connect an authorized Quest headset via USB first before enabling Wireless ADB.',
   // Sharpa / Wuji service messages
+  '回零目标已变化或尚未就绪，请核对当前连接后重试': 'The homing target changed or is not ready. Check the connection and try again.',
+  '双端回零需要明确确认当前真机和手套型号': 'Confirm the connected hand and glove model before homing both devices.',
+  '双端回零已取消或会话已变化': 'Dual homing was cancelled or the session changed.',
+  '控制会话已退出，双端回零已取消': 'The control session ended. Dual homing was cancelled.',
+  '双端回零超时': 'Dual homing timed out',
+  '等待原生进程停机超时': 'Timed out waiting for the controller to stop',
+  '双端伺服回零完成，灵巧手已失能，手套已卸力': 'Dual servo homing completed. The hand is disabled and the glove has released torque.',
+  '已停止仿真并执行手套回零': 'Simulation stopped and glove homing completed.',
+  '手套回零已取消': 'Glove homing cancelled.',
+  '手套回零中断，未确认完成': 'Glove homing was interrupted. Completion was not confirmed.',
   '已停止真机链路并完成 2s 自动伺服回零': 'Hardware session stopped and 2s auto servo homing completed.',
   '缺少 sharpa_teleop/.pixi 或 scene_fk_worker.py': 'Missing sharpa_teleop/.pixi or scene_fk_worker.py',
   '3D FK 工作进程启动无响应': '3D FK worker failed to respond on startup',
@@ -1360,6 +1392,28 @@ export function translateBackendText(text, lang = currentLang) {
   if (DEMO_STAGE_EN[raw]) return DEMO_STAGE_EN[raw];
 
   let m;
+  const unconfirmed = t('sharpa.servo_unconfirmed', null, 'zh');
+  if (raw.endsWith(unconfirmed)) {
+    const cause = raw.slice(0, -unconfirmed.length).replace(/。$/, '');
+    const warning = t('sharpa.servo_unconfirmed', null, 'en');
+    return cause ? `${translateBackendText(cause, lang)}. ${warning}` : warning;
+  }
+  if (raw.startsWith('Sharpa启动预检未通过')) {
+    return raw.replace('Sharpa启动预检未通过，本次未使能或回零', 'Sharpa preflight failed. No enable or homing command was issued')
+      .replace('Sharpa SDK报告报警:', 'Sharpa SDK alarm')
+      .replaceAll('拇指腕掌侧摆', 'thumb CMC abduction/adduction')
+      .replaceAll('拇指掌指侧摆', 'thumb MCP abduction/adduction')
+      .replaceAll('（模型范围 ', ' (model range ').replaceAll(' 至 ', ' to ')
+      .replaceAll('）', ')').replaceAll('，', ', ');
+  }
+  if ((m = raw.match(/^进程异常退出 \((-?\d+)\)$/))) return `Controller exited unexpectedly (${m[1]})`;
+  if ((m = raw.match(/^双端回零未完成，进程退出码 (-?\d+)$/))) return `Dual homing did not finish (exit code ${m[1]})`;
+  if ((m = raw.match(/^手动伺服回零完成：(\d+\/\d+) 轴已归零并卸力（([\d.]+)s）$/))) {
+    return `Servo homing completed. ${m[1]} axes homed and torque released (${m[2]}s).`;
+  }
+  if ((m = raw.match(/^手套已在零位附近（(\d+\/\d+) 轴在线），已确认卸力$/))) {
+    return `Glove already near zero (${m[1]} axes online). Torque release confirmed.`;
+  }
   if ((m = raw.match(/^虚实重合标定已保存！杆臂\s*(.+)$/))) {
     return `AR overlap calibration saved! Lever ${m[1]}`;
   }

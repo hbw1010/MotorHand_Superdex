@@ -4,6 +4,7 @@
 #include "device.hpp"
 #include "feedback.hpp"
 #include "common/session.hpp"
+#include "common/preflight.hpp"
 #include "encos_driver.hpp"
 #include "playback_control.hpp"
 #include "simulation/fake_glove.hpp"
@@ -14,6 +15,7 @@
 #include <atomic>
 #include <chrono>
 #include <csignal>
+#include <cstdlib>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
@@ -136,9 +138,16 @@ void start_sdk_log(const std::filesystem::path& project_root) {
         std::cerr << "Sharpa SDK 日志文件不可用，保留终端日志。" << error.what() << '\n';
     }
 }
+std::filesystem::path retarget_config(const sh::EntryOptions& a) {
+    if (!a.retarget_config.empty() || a.glove_model != "16dof") return a.retarget_config;
+    // 左手没有 16 轴遥操配置，只读检查和实测录制仍可使用默认左手模型。
+    if (a.left && (a.command == "inspect" || a.command == "record")) return {};
+    return a.project_root / "config/retargeting/sharpa" / (a.left ? "left_16dof.yaml" : "right_16dof.yaml");
+}
 HandDescriptor<22> describe(sh::Model& model, const sh::EntryOptions& a) {
     HandDescriptor<22> d; d.identity = {"sharpa", a.serial, a.firmware, a.left};
     d.joint_names = model.joint_names(); d.lower_rad = model.lower_limits(); d.upper_rad = model.upper_limits();
+    d.command_limits = model.command_limits();
     d.load_unit = HandLoadUnit::newton_metre; d.load_source = a.simulation ? sim::sharpa_contact_load_source : sh::torque_source;
     d.online_source = HandStatusSource::complete_state_packet; d.enabled_source = HandStatusSource::device_report;
     if (a.simulation) { d.identity.serial = a.left ? "SIM-SHARPA-LEFT" : "SIM-SHARPA-RIGHT"; d.identity.firmware = "mujoco-4.0.0"; }
@@ -185,7 +194,7 @@ Json state_json(const HandState<22>& s) {
         {"enabled", std::all_of(s.enabled.begin(), s.enabled.end(), [](bool x) { return x; })}};
 }
 int inspect_or_record(const sh::EntryOptions& a) {
-    sh::Model model(a.project_root / "assets/sharpa-hand", a.left, a.retarget_config);
+    sh::Model model(a.project_root / "assets/sharpa-hand", a.left, retarget_config(a));
     auto d = describe(model, a); auto device = create_device(a, d);
     try {
         device->connect(); d = device->descriptor();
@@ -210,15 +219,32 @@ template <std::size_t G>
 int run_for_glove(const sh::EntryOptions& a) {
     constexpr bool is_16dof = (G == 16);
     const bool replay = a.command == "replay" || a.command == "takeover";
-    const bool output_hardware = !a.simulation || (!a.fake_glove && (a.feedback || replay));
+    bool use_fake_glove = a.fake_glove;
+    if (a.simulation && !use_fake_glove && !a.feedback && !replay) {
+        const char* env_port = std::getenv("MOTORHAND_GLOVE_PORT");
+        bool has_hw_glove = false;
+        std::error_code ec;
+        if (env_port && *env_port) {
+            has_hw_glove = std::filesystem::exists(env_port, ec);
+        } else {
+            for (const auto& entry : std::filesystem::directory_iterator("/dev", ec)) {
+                const auto name = entry.path().filename().string();
+                if (name.rfind("ttyUSB", 0) == 0 || name.rfind("ttyACM", 0) == 0) {
+                    has_hw_glove = true;
+                    break;
+                }
+            }
+        }
+        if (!has_hw_glove) {
+            use_fake_glove = true;
+            std::cout << "未检测到物理手套串口，离线仿真自动切换为虚拟手套 (FakeGlove)" << std::endl;
+        }
+    }
+    const bool output_hardware = !a.simulation || (!use_fake_glove && (a.feedback || replay));
     if (output_hardware && !a.execute) throw std::invalid_argument("此入口会控制真实设备；需显式添加--execute");
     if (!a.simulation) start_sdk_log(a.project_root);
 
-    std::filesystem::path retarget_cfg = a.retarget_config;
-    if (retarget_cfg.empty() && is_16dof) {
-        retarget_cfg = a.project_root / "config/retargeting/sharpa" / (a.left ? "left_16dof.yaml" : "right_16dof.yaml");
-    }
-    auto model = std::make_unique<sh::Model>(a.project_root / "assets/sharpa-hand", a.left, retarget_cfg);
+    auto model = std::make_unique<sh::Model>(a.project_root / "assets/sharpa-hand", a.left, retarget_config(a));
     auto descriptor = describe(*model, a); auto device = create_device(a, descriptor);
     auto* simulation = dynamic_cast<sim::SharpaDevice*>(device.get());
     std::optional<sh::Motion> motion;
@@ -238,7 +264,7 @@ int run_for_glove(const sh::EntryOptions& a) {
     const auto calibration = calibration_only.calibration();
     std::unique_ptr<GloveDeviceT<G>> fake;
     sim::FakeGloveT<G>* fake_ptr = nullptr;
-    if (a.fake_glove) {
+    if (use_fake_glove) {
         auto p = std::make_unique<sim::FakeGloveT<G>>(calibration);
         fake_ptr = p.get();
         fake = std::move(p);
@@ -281,6 +307,15 @@ int run_for_glove(const sh::EntryOptions& a) {
     try {
         const auto actual = session.connect();
         std::optional<sh::MotionRecorder> recorder;
+        const auto servo_home = [&] {
+            std::cout << "MOTORHAND_DUAL_HOME_STARTED" << std::endl;
+            session.home_both_and_stop();
+            if (recorder) recorder->finish();
+            if (stopped.load()) throw std::runtime_error("双端回零已取消");
+            std::cout << "MOTORHAND_DUAL_HOME_OK" << std::endl;
+            return 0;
+        };
+        if (a.command == "servo-home") return servo_home();
         if (!a.output.empty()) recorder.emplace(a.output, actual, sh::MotionTargetSource::submitted);
         std::filesystem::path scene_path = a.project_root / "assets/sharpa-hand" / (a.left ? "left.xml" : "right.xml");
         if (simulation) {
@@ -292,7 +327,7 @@ int run_for_glove(const sh::EntryOptions& a) {
         }
         std::cout << "启动回零：" << (a.simulation ? "虚拟Sharpa" : "真实Sharpa")
                   << " (" << (is_16dof ? "16-DOF" : "12-DOF") << ")"
-                  << (o.glove_output ? (a.fake_glove ? "与假手套" : "与真实Motorhand") : "；Motorhand仅输入") << std::endl;
+                  << (o.glove_output ? (use_fake_glove ? "与假手套" : "与真实Motorhand") : (use_fake_glove ? "；虚拟手套输入" : "；Motorhand仅输入")) << std::endl;
         session.enable(); bool takeover = !replay; session.request_takeover(takeover);
         const auto start = Clock::now(); auto last_print = start; bool inverse_ready = false, automatic_takeover = false;
         FeedbackWindowT<G> feedback_window;
@@ -305,13 +340,14 @@ int run_for_glove(const sh::EntryOptions& a) {
         while (!stopped.load()) {
             const auto begin = Clock::now(); const auto ns = now_ns();
             const double elapsed = std::chrono::duration<double>(begin - start).count();
-            bool toggle = false;
+            bool toggle = false, req_servo_home = false;
             for (auto key = keys.read(); key != KeyEvent::none; key = keys.read()) {
                 if (key == KeyEvent::quit) stopped.store(true);
                 if (key == KeyEvent::toggle) toggle = true;
             }
             for (auto cmd = control_rx.poll(); !cmd.empty(); cmd = control_rx.poll()) {
                 if (cmd == "stop" || cmd == "quit") stopped.store(true);
+                else if (cmd == "servo_home" && (!a.simulation || use_fake_glove)) req_servo_home = true;
                 else if (cmd == "toggle") toggle = true;
                 else if (cmd == "takeover" && !takeover) toggle = true;
                 else if (cmd == "replay" && takeover) toggle = true;
@@ -332,6 +368,7 @@ int run_for_glove(const sh::EntryOptions& a) {
                 }
             }
             if (stopped.load()) break;
+            if (req_servo_home) return servo_home();
             if (replay && a.takeover_at_s >= 0 && !automatic_takeover && elapsed >= a.takeover_at_s) {
                 toggle = true; automatic_takeover = true;
             }
@@ -465,7 +502,7 @@ int run_for_glove(const sh::EntryOptions& a) {
         session.stop(); if (recorder) recorder->finish(); return 0;
     } catch (...) {
         auto original = std::current_exception();
-        try { session.stop(); } catch (...) { throw std::runtime_error(failure_text(original) + "；停止未确认：" + failure_text(std::current_exception())); }
+        try { session.stop_on_fault(); } catch (...) { throw std::runtime_error(failure_text(original) + "；停止未确认：" + failure_text(std::current_exception())); }
         std::rethrow_exception(original);
     }
 }
@@ -480,7 +517,8 @@ int main(int argc, char** argv) {
     try {
         auto a = sh::parse_options(std::vector<std::string>(argv + 1, argv + argc));
         if (a.help) {
-            std::cout << "Sharpa: discover | inspect | teleop | force-contact | force-linear | record | replay | takeover | sim | sim-teleop\n"
+            std::cout << "Sharpa: discover | inspect | servo-home | teleop | force-contact | force-linear | record | replay | takeover | sim | sim-teleop\n"
+                      << "双端回零 servo-home --execute --serial SN --approved-firmware VERSION --hand right|left --glove-model 12dof|16dof --mapping FILE，离线用 servo-home --simulation --fake-glove\n"
                       << "--glove-model 12dof|16dof --serial SN --hand right|left --approved-firmware VERSION --execute --feedback --duration 秒 --trajectory 文件 --output 文件 --curves-port 8766\n"
                       << "仿真默认无物体；--with-object可恢复抓握球。sharpa-viewer并排显示Motorhand与Sharpa。\n"
                       << "真机输出需--execute；sim不访问硬件；sim-teleop默认仅读取真实手套。\n";
@@ -520,5 +558,8 @@ int main(int argc, char** argv) {
         }
         if (a.command == "inspect" || a.command == "record") return inspect_or_record(a);
         return run(a);
+    } catch (const PreflightRejected& e) {
+        std::cerr << e.what() << '\n';
+        return PreflightRejected::exit_code;
     } catch (const std::exception& e) { std::cerr << "Sharpa失败：" << e.what() << '\n'; return 1; }
 }

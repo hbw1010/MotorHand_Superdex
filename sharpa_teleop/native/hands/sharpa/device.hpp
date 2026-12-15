@@ -18,7 +18,9 @@ public:
   HandState<22> read() override;
   const HandDescriptor<22> &descriptor() const override { return descriptor_; }
   void enable() override;
+  void enable_for_home(const std::atomic<bool> *stop) override;
   void home(const std::atomic<bool> *stop_requested = nullptr) override;
+  void servo_home(const std::atomic<bool> *stop) override;
   void send(const JointArray<22> &,
             std::uint64_t original_deadline_ns) override;
   JointArray<22> submit_position(const JointArray<22> &,
@@ -28,12 +30,15 @@ public:
   StopStatus stop_status() const noexcept;
 
 private:
+  void home_with_ramp(const std::atomic<bool> *stop, double ramp_s);
   void ready_locked();
+  void check_sdk_fault_locked();
   Packet read_packet_locked();
   HandState<22> read_locked();
+  JointArray<22> write_position_locked(const JointArray<22> &target);
   void disable_locked();
   void fail_locked();
-  void wait_enabled_locked(bool);
+  void wait_enabled_locked(bool, const std::atomic<bool> *stop = nullptr);
   void arm_locked(std::uint64_t source_ns, std::uint64_t received_ns);
   void watchdog();
   void request_stop();

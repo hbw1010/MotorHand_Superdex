@@ -164,10 +164,13 @@ std::unique_ptr<HandDevice<20>> create_device(const wj::EntryOptions& a, const H
     if (a.simulation) return std::make_unique<sim::WujiSimDevice>(a.project_root / "assets/wuji-hand2/body", d, a.object);
     auto identity = inspect_wuji(a.serial, a.left, 1500);
     const std::string approved = a.firmware.empty() ? identity.firmware : a.firmware;
-    return std::make_unique<WujiHandDevice>(identity, approved, d);
+    return std::make_unique<WujiHandDevice>(identity, approved, d,
+                                            a.command == "inspect" || a.command == "servo-home");
 }
 
-Json state_json(const HandState<20>& s) {
+Json state_json(const HandState<20>& s, bool inspecting = false) {
+    // 体检时任何一轴已使能都不能视为整手空闲，运行中仍要求全轴使能。
+    const auto enabled = std::count(s.enabled.begin(), s.enabled.end(), true);
     return Json{
         {"robot", "wuji"}, {"hand", s.identity.left ? "left" : "right"},
         {"serial", s.identity.serial}, {"firmware", s.identity.firmware},
@@ -177,7 +180,7 @@ Json state_json(const HandState<20>& s) {
         {"load_unit", s.load_unit == HandLoadUnit::ampere ? "A" : "Nm"},
         {"load_source", s.load_source}, {"received_ns", s.received_ns},
         {"sequence", s.sequence}, {"fault", s.fault},
-        {"enabled", std::all_of(s.enabled.begin(), s.enabled.end(), [](bool x) { return x; })}
+        {"enabled", inspecting ? enabled != 0 : enabled == 20}
     };
 }
 
@@ -190,7 +193,7 @@ int inspect_or_record(const wj::EntryOptions& a) {
         device->connect();
         d = device->descriptor();
         if (a.command == "inspect") {
-            std::cout << state_json(device->read()).dump() << '\n';
+            std::cout << state_json(device->read(), true).dump() << '\n';
             device->close();
             return 0;
         }
@@ -302,6 +305,15 @@ int run_for_glove(const wj::EntryOptions& a) {
     try {
         const auto actual = session.connect();
         std::optional<wj::MotionRecorder> recorder;
+        const auto servo_home = [&] {
+            std::cout << "MOTORHAND_DUAL_HOME_STARTED" << std::endl;
+            session.home_both_and_stop();
+            if (recorder) recorder->finish();
+            if (stopped.load()) throw std::runtime_error("双端回零已取消");
+            std::cout << "MOTORHAND_DUAL_HOME_OK" << std::endl;
+            return 0;
+        };
+        if (a.command == "servo-home") return servo_home();
         if (!a.output.empty()) recorder.emplace(a.output, actual, wj::MotionTargetSource::submitted);
         std::filesystem::path scene_path = a.project_root / "assets/wuji-hand2/body/mjcf" / (a.left ? "left.xml" : "right.xml");
         if (simulation) {
@@ -336,7 +348,7 @@ int run_for_glove(const wj::EntryOptions& a) {
             const auto begin = Clock::now();
             const auto ns = now_ns();
             const double elapsed = std::chrono::duration<double>(begin - start).count();
-            bool toggle = false;
+            bool toggle = false, req_servo_home = false;
             bool req_pause = false;
             bool req_resume = false;
             bool req_home_stop = false;
@@ -347,6 +359,7 @@ int run_for_glove(const wj::EntryOptions& a) {
             }
             for (auto cmd = control_rx.poll(); !cmd.empty(); cmd = control_rx.poll()) {
                 if (cmd == "stop" || cmd == "quit") stopped.store(true);
+                else if (cmd == "servo_home" && (!a.simulation || a.fake_glove)) req_servo_home = true;
                 else if (cmd == "toggle") toggle = true;
                 else if (cmd == "takeover" && !takeover) toggle = true;
                 else if (cmd == "replay" && takeover) toggle = true;
@@ -371,6 +384,7 @@ int run_for_glove(const wj::EntryOptions& a) {
                 }
             }
             if (stopped.load()) break;
+            if (req_servo_home) return servo_home();
             if (replay && a.takeover_at_s >= 0 && !automatic_takeover && elapsed >= a.takeover_at_s) {
                 toggle = true; automatic_takeover = true;
             }
@@ -583,7 +597,7 @@ int run_for_glove(const wj::EntryOptions& a) {
         return 0;
     } catch (...) {
         auto original = std::current_exception();
-        try { session.stop(); } catch (...) {
+        try { session.stop_on_fault(); } catch (...) {
             throw std::runtime_error(failure_text(original) + "；停止未确认：" + failure_text(std::current_exception()));
         }
         std::rethrow_exception(original);
@@ -602,7 +616,8 @@ int main(int argc, char** argv) {
     try {
         auto a = wj::parse_options(std::vector<std::string>(argv + 1, argv + argc));
         if (a.help) {
-            std::cout << "WujiHand2: discover | inspect | teleop | force-contact | force-linear | record | replay | takeover | sim | sim-teleop\n"
+            std::cout << "WujiHand2: discover | inspect | servo-home | teleop | force-contact | force-linear | record | replay | takeover | sim | sim-teleop\n"
+                      << "双端回零 servo-home --execute --serial SN --approved-firmware VERSION --hand right|left --glove-model 12dof|16dof --mapping FILE，离线用 servo-home --simulation --fake-glove\n"
                       << "--glove-model 12dof|16dof --serial SN --hand right|left --approved-firmware VERSION --execute --feedback --with-object --curves-port 8766\n";
             return 0;
         }

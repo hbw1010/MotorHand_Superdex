@@ -1,5 +1,6 @@
 #include "model.hpp"
 #include "adaptive_retarget.hpp"
+#include "joint_limits.hpp"
 #include <Eigen/Core>
 #include <pinocchio/algorithm/frames.hpp>
 #include <pinocchio/algorithm/jacobian.hpp>
@@ -44,6 +45,7 @@ struct Model::Impl {
  std::unique_ptr<pinocchio::Data> data;
  std::array<std::string,22> names;
  JointArray<22> lower{},upper{},effort{},solve_lower{},solve_upper{};
+ JointLimits<22> command{};
  std::array<int,22> semantic{};
  std::array<pinocchio::FrameIndex,21> frames{};
  std::unique_ptr<AdaptiveRetarget> optimizer;
@@ -118,27 +120,31 @@ struct Model::Impl {
   const std::array<std::string,4> suffix={"MCP_VL","pad_pip","pad_dip","pad_tip"};
   for(int f=0;f<4;++f)for(int k=0;k<4;++k)frames[5+4*f+k]=frame(side+"_"+fingers[f]+"_"+suffix[k]);
   data=std::make_unique<pinocchio::Data>(model);
-  solve_lower=lower;solve_upper=upper;
+  command=safe_command_limits(names,lower,upper);
+  // 配置裕量也从物理端点计算，以较严格的一侧为准，避免重复扣减。
+  if(const auto margins=cfg["retarget"]["joint_bound_margins"]; margins) {
+   if(!margins.IsMap())fail("限位裕度应按关节名配置");
+   for(const auto& item:margins) {
+    const auto n=item.first.as<std::string>();
+    const auto it=std::find(names.begin(),names.end(),n);
+    if(it==names.end())fail("非法限位裕度轴 "+n);
+    const int i=std::distance(names.begin(),it);
+    const auto vals=item.second.as<std::vector<double>>();
+    if(vals.size()!=2 || !std::isfinite(vals[0]) || !std::isfinite(vals[1]) || vals[0]<0 || vals[1]<0)fail("非法限位裕度参数 "+n);
+    command.lower[i]=std::max(command.lower[i],lower[i]+vals[0]);
+    command.upper[i]=std::min(command.upper[i],upper[i]-vals[1]);
+    if(command.lower[i]>0 || command.upper[i]<0 || command.lower[i]>=command.upper[i])fail("限位裕度导致零位或区间无效 "+n);
+   }
+  }
+  solve_lower=command.lower;solve_upper=command.upper;
   std::set<std::string> fixed;
   if(const auto fixed_node=cfg["retarget"]["fixed_joints"]; fixed_node && fixed_node.IsMap()) {
    for(const auto& item:fixed_node) {
     const std::string n=item.first.as<std::string>();auto it=std::find(names.begin(),names.end(),n);
     if(it==names.end() || !fixed.insert(n).second)fail("非法固定轴 "+n);
     const int i=std::distance(names.begin(),it);const double value=item.second.as<double>();
-    if(!std::isfinite(value)||value<lower[i]||value>upper[i])fail("固定轴超出限位 "+n);
+    if(!std::isfinite(value)||value<command.lower[i]||value>command.upper[i])fail("固定轴超出安全命令区间 "+n);
     solve_lower[i]=solve_upper[i]=value;
-   }
-  }
-  if(const auto margin_node=cfg["retarget"]["joint_bound_margins"]; margin_node && margin_node.IsMap()) {
-   for(const auto& item:margin_node) {
-    const std::string n=item.first.as<std::string>();auto it=std::find(names.begin(),names.end(),n);
-    if(it==names.end())fail("非法限位裕度轴 "+n);
-    if(fixed.count(n))continue;
-    const int i=std::distance(names.begin(),it);
-    const auto vals=item.second.as<std::vector<double>>();
-    if(vals.size()!=2 || !std::isfinite(vals[0]) || !std::isfinite(vals[1]) || vals[0]<0 || vals[1]<0)fail("非法限位裕度参数 "+n);
-    solve_lower[i]+=vals[0];solve_upper[i]-=vals[1];
-    if(solve_lower[i]>0 || solve_upper[i]<0 || solve_lower[i]>=solve_upper[i])fail("限位裕度导致零位或区间无效 "+n);
    }
   }
   const bool allow_free_aa = cfg["retarget"]["allow_free_finger_aa"] &&
@@ -211,6 +217,7 @@ Model::~Model()=default;Model::Model(Model&&) noexcept=default;Model& Model::ope
 const std::array<std::string,22>& Model::joint_names()const{return impl_->names;}
 const JointArray<22>& Model::lower_limits()const{return impl_->lower;}
 const JointArray<22>& Model::upper_limits()const{return impl_->upper;}
+const JointLimits<22>& Model::command_limits()const{return impl_->command;}
 const JointArray<22>& Model::effort_limits()const{return impl_->effort;}
 JointArray<22> Model::solve(const Points& p){return impl_->solve(p);}
 Points Model::hand_points(const JointArray<22>& q){impl_->validate_feedback(q);Keypoints p;impl_->kinematics(q,p,nullptr);Points result{};for(int i=0;i<21;++i)for(int k=0;k<3;++k)result[3*i+k]=p[i][k];return result;}

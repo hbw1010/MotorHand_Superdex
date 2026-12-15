@@ -177,6 +177,14 @@ int main(int argc,char**argv){try{
   invalid=q;invalid[0]=3;throws([&]{d.send(invalid,now_ns()+hand_timeout_ns);});
   throws([&]{d.send(q,now_ns()-1);});
   check(d.snapshot().target_rad==q,"非法发送不污染目标");
+  q[1]=-.34;q[3]=.34;q[4]=d.descriptor().upper_rad[4];
+  const auto applied=d.submit_position(q,now_ns()+hand_timeout_ns);
+  check(std::abs(applied[1]+std::acos(-1.)/12)<1e-7 && std::abs(applied[3]-std::acos(-1.)/12)<1e-7,
+        "左右手拇指两个侧摆目标必须限制到正负15度");
+  check(applied==d.snapshot().target_rad && std::abs(applied[4]-(q[4]-.035))<1e-7,
+        "仿真返回实际下发的目标，单向轴上限保留余量");
+  d.send({},now_ns()+hand_timeout_ns);
+  check(d.snapshot().target_rad==JointArray<22>{},"单向轴不能因余量失去零位");
   d.disable();check(!d.read().enabled[0],"disable撤销执行器使能");throws([&]{d.send(q,now_ns()+hand_timeout_ns);});
   d.close();auto stopped=d.snapshot();std::this_thread::sleep_for(std::chrono::milliseconds(15));
   check(d.snapshot().simulation_time==stopped.simulation_time,"close停止仿真线程");check(!d.read().connected,"close连接状态");throws([&]{d.enable();});throws([&]{d.connect();});d.disable();
@@ -187,7 +195,11 @@ int main(int argc,char**argv){try{
  std::reverse(reordered.joint_names.begin(),reordered.joint_names.end());std::reverse(reordered.lower_rad.begin(),reordered.lower_rad.end());std::reverse(reordered.upper_rad.begin(),reordered.upper_rad.end());
  SharpaDevice mapped(assets,reordered,false);mapped.connect();mapped.enable();mapped.home();
  JointArray<22> named_target{};const auto found=std::find(reordered.joint_names.begin(),reordered.joint_names.end(),"left_index_MCP_FE");const int named_index=std::distance(reordered.joint_names.begin(),found);named_target[named_index]=.5;
- run_for(mapped,named_target,500);check(std::abs(mapped.read().position_rad[named_index]-.5)<.15,"描述重排后仍按语义名映射状态与ctrl");mapped.close();
+ run_for(mapped,named_target,500);check(std::abs(mapped.read().position_rad[named_index]-.5)<.15,"描述重排后仍按语义名映射状态与ctrl");
+ named_target[20]=.34;
+ mapped.send(named_target,now_ns()+hand_timeout_ns);
+ check(std::abs(mapped.snapshot().target_rad[20]-std::acos(-1.)/12)<1e-7,"重排后拇指保护应跟随关节名");
+ mapped.close();
  SharpaDevice contact(assets,descriptor(assets,false),true);contact.connect();contact.enable();contact.home();
  JointArray<22> grip{};for(int i:{5,9,13,18})grip[i]=1.0;for(int i:{7,11,15,20})grip[i]=1.1;for(int i:{8,12,16,21})grip[i]=.8;
  run_for(contact,grip,1200);auto blocked=contact.snapshot();

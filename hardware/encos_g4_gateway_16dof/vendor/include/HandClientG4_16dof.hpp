@@ -27,7 +27,7 @@ public:
     static constexpr size_t kMaxAxes = 16;
     static constexpr uint8_t kMaxBus = 3;
     static constexpr size_t kSlotCount = kAxisCount * kMaxBus;
-    static constexpr unsigned kDefaultHz = 150;
+    static constexpr unsigned kDefaultHz = 120;
     static constexpr unsigned kMaxHz = 150;
 
     HandClientG4_16dof() { ResetDefaultBuses(); }
@@ -527,12 +527,15 @@ private:
 
         uint32_t probe_round = 0;
         size_t probe_idx = 0;
+        uint32_t cycle_rot = 0;
 
         while (running_) {
             const auto t0 = std::chrono::steady_clock::now();
             const auto deadline = t0 + cycle;
+            ++cycle_rot;
 
             bool term_err = false;
+            bool published = false;
             if (tail_len > 0) {
                 const int w = serial_.WriteAll(pending_tail.data(), tail_len, 1'500'000, 4'500'000, term_err);
                 if (term_err) { transport_lost_ = true; break; }
@@ -551,19 +554,18 @@ private:
                 std::array<size_t, kMaxBus> bus_counts{};
                 std::array<uint16_t, kAxisCount> offline_ids{};
                 std::array<bool, kAxisCount> offline_seen{};
+                std::array<bool, kAxisCount> discovered_id{};
                 size_t offline_count = 0;
                 size_t total_queued = 0;
-                const auto now_us = gateway::NowUs();
                 {
                     std::lock_guard<std::mutex> lock(cmd_mutex_);
                     for (size_t s = 0; s < kSlotCount; ++s) {
                         if (!active[s]) continue;
                         const auto& route = routes[s];
-                        const bool online = (route.samples > 0) &&
-                            (route.feedback.valid & gateway::Position) &&
-                            now_us >= route.feedback.position_time &&
-                            now_us - route.feedback.position_time <= 300'000;
-                        if (online) {
+                        // SPEC §5.1: 已发现的路由保持在其物理总线上持续周期轮询/下发，
+                        // 即使偶发丢包也不退化为跨总线慢速轮询，下一拍 8.3ms 即可立即自愈恢复。
+                        if (route.samples > 0) {
+                            if (route.id >= 1 && route.id <= kAxisCount) discovered_id[route.id - 1] = true;
                             MotorCommand c;
                             if (!query_only_ && cmd_present_[s]) c = commands_[s];
                             const uint8_t b_idx = static_cast<uint8_t>(route.bus - 1);
@@ -571,13 +573,16 @@ private:
                                 bus_buckets[b_idx][bus_counts[b_idx]++] = gateway::CommandFrame(route.bus, route.id, c);
                                 ++total_queued;
                             }
-                        } else if (route.id >= 1 && route.id <= kAxisCount && !offline_seen[route.id - 1]) {
-                            offline_seen[route.id - 1] = true;
-                            offline_ids[offline_count++] = route.id;
                         }
                     }
                 }
-                // Phase C (SPEC §1.3.3 & §3.2.1): 离线轴每拍每总线最多探测 1 帧 (仅发 E0 01 Query，严禁发控制帧)
+                for (uint16_t id = 1; id <= kAxisCount; ++id) {
+                    if (!discovered_id[id - 1] && !offline_seen[id - 1]) {
+                        offline_seen[id - 1] = true;
+                        offline_ids[offline_count++] = id;
+                    }
+                }
+                // Phase C (SPEC §1.3.3 & §3.2.1): 仅对从未上线的轴每拍每总线最多探测 1 帧 (E0 01 Query)
                 if (offline_count > 0) {
                     if (probe_idx >= offline_count) {
                         probe_idx = 0;
@@ -600,7 +605,7 @@ private:
                         }
                     }
                 }
-                // 按剩余帧数最多且不连续重复总线交错排布 tx_batch，4-4-8 下自动呈 1,2,1,3,... 避免挤爆 FDCAN1 3 槽队列
+                // 按剩余帧数最多且不连续重复总线交错排布 tx_batch，并按周期轮转每总线起始轴顺序避免固定槽位碰撞
                 std::array<GatewayWireFrame, kAxisCount> tx_batch{};
                 std::array<size_t, kMaxBus> bus_read{};
                 size_t tx_count = 0;
@@ -626,29 +631,50 @@ private:
                         }
                     }
                     if (best_b < 0) break;
-                    auto f = bus_buckets[best_b][bus_read[best_b]++];
+                    const size_t rot_idx = (bus_read[best_b]++ + cycle_rot) % bus_counts[best_b];
+                    auto f = bus_buckets[best_b][rot_idx];
                     f.sequence = ++sequence;
                     gateway::Seal(f);
                     tx_batch[tx_count++] = f;
                     last_bus = static_cast<uint8_t>(best_b + 1);
                 }
-                if (tx_count > 0) {
-                    const size_t total = tx_count * sizeof(GatewayWireFrame);
-                    const int w = serial_.WriteAll(tx_batch.data(), total, 1'500'000, 4'500'000, term_err);
-                    if (term_err) { transport_lost_ = true; break; }
+                auto write_sub_batch = [&](size_t start_idx, size_t count) -> bool {
+                    if (count == 0) return true;
+                    const size_t total = count * sizeof(GatewayWireFrame);
+                    const uint8_t* ptr = reinterpret_cast<const uint8_t*>(tx_batch.data() + start_idx);
+                    const int w = serial_.WriteAll(ptr, total, 1'500'000, 4'500'000, term_err);
+                    if (term_err) { transport_lost_ = true; return false; }
                     if (w > 0 && static_cast<size_t>(w) < total) {
                         const size_t sent = static_cast<size_t>(w);
                         const size_t mod = sent % sizeof(GatewayWireFrame);
                         if (mod != 0) {
                             tail_len = sizeof(GatewayWireFrame) - mod;
-                            std::memcpy(pending_tail.data(),
-                                        reinterpret_cast<const uint8_t*>(tx_batch.data()) + sent, tail_len);
+                            std::memcpy(pending_tail.data(), ptr + sent, tail_len);
                         }
+                        return false;
                     }
+                    return w == static_cast<int>(total);
+                };
+                // 超过 8 帧（256 B）时拆成两批下发并在中间排空 CH340 RX 缓冲与 FDCAN1 3 槽队列，消除 512B 突发丢包
+                if (tx_count > 8) {
+                    if (write_sub_batch(0, 8)) {
+                        if (!drain_rx(published)) break;
+                        bool hangup = false;
+                        if (serial_.WaitReadableNs(450'000, hangup)) {
+                            if (!drain_rx(published)) break;
+                        } else if (hangup) {
+                            transport_lost_ = true;
+                            break;
+                        }
+                        (void)write_sub_batch(8, tx_count - 8);
+                    }
+                    if (transport_lost_.load()) break;
+                } else if (tx_count > 0) {
+                    (void)write_sub_batch(0, tx_count);
+                    if (transport_lost_.load()) break;
                 }
             }
 
-            bool published = false;
             if (!drain_rx(published)) break;
 
             while (running_) {

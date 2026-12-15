@@ -1,6 +1,7 @@
 #pragma once
 #include "real_hand.h"
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <memory>
 #include <string>
@@ -45,4 +46,8 @@ public:
     virtual void release() = 0;
 };
 std::unique_ptr<Transport> make_transport();
+// C++ 内部入口，不改变 RealHandOptions、RealHandState 或 C ABI。
+RealHand* create_with_transport(const RealHandOptions&, std::unique_ptr<Transport>);
+int read_checked(RealHand*, RealHandState*, char*, size_t);
+int enable_for_home(RealHand*, const std::atomic<bool>*, char*, size_t);
 }

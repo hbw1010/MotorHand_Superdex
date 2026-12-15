@@ -1,4 +1,5 @@
 #pragma once
+#include "common/servo_home_options.hpp"
 #include <cmath>
 #include <filesystem>
 #include <stdexcept>
@@ -20,7 +21,7 @@ inline EntryOptions parse_options(const std::vector<std::string>& args) {
     if (args.empty() || args[0] == "--help" || args[0] == "help") { o.help = true; return o; }
     o.command = args[0];
     const std::vector<std::string> commands = {
-        "discover", "inspect", "teleop", "force-contact", "force-linear",
+        "discover", "inspect", "servo-home", "teleop", "force-contact", "force-linear",
         "record", "replay", "takeover", "sim", "sim-teleop"
     };
     bool known = false;
@@ -29,8 +30,11 @@ inline EntryOptions parse_options(const std::vector<std::string>& args) {
     o.simulation = (o.command == "sim" || o.command == "sim-teleop");
     o.fake_glove = (o.command == "sim");
     o.feedback = (o.command == "force-contact" || o.command == "force-linear" || o.command == "takeover");
+    ServoHomeOptions home;
+    std::string expected_pn;
     for (std::size_t i = 1; i < args.size(); ++i) {
         const auto& a = args[i];
+        if (o.command == "servo-home") home.add(a);
         auto value = [&]() {
             if (++i >= args.size()) throw std::invalid_argument("参数缺少值: " + a);
             return args[i];
@@ -45,7 +49,7 @@ inline EntryOptions parse_options(const std::vector<std::string>& args) {
         else if (a == "--loop") o.loop = true;
         else if (a == "--help") o.help = true;
         else if (a == "--serial" || a == "--wuji-serial") o.serial = value();
-        else if (a == "--expected-pn") (void)value(); // 兼容公共调用参数
+        else if (a == "--expected-pn") expected_pn = value();
         else if (a == "--approved-firmware") o.firmware = value();
         else if (a == "--feedback-mode") o.feedback_mode = value();
         else if (a == "--glove-model") {
@@ -80,6 +84,11 @@ inline EntryOptions parse_options(const std::vector<std::string>& args) {
         throw std::invalid_argument("反馈模式必须是driver-impedance、torque或linear");
     if ((o.command == "replay" || o.command == "takeover") && o.trajectory.empty())
         throw std::invalid_argument("回放/接管必须提供20轴轨迹");
+    if (o.command == "servo-home") {
+        home.validate(o);
+        if (!expected_pn.empty() && expected_pn != (o.left ? "WujiHand2-L" : "WujiHand2-R"))
+            throw std::invalid_argument("Wuji双端回零的型号与手侧不匹配");
+    }
     return o;
 }
 } // namespace motorhand::native::wuji

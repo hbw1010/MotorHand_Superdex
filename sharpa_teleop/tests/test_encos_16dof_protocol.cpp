@@ -316,6 +316,12 @@ int main() {
     assert(err_msg.find("temp=55.0C") != std::string::npos);
     assert(err_msg.find("cmd=MIT(") != std::string::npos);
 
+    // 故障反馈禁止启动伺服回零，不能被当作正常完成。
+    bool home_rejected = false;
+    try { driver.home_soft(.3, .045); }
+    catch (const std::runtime_error&) { home_rejected = true; }
+    assert(home_rejected);
+
     // Clear fault so disable()/close() can verify MIT-only stop frames cleanly.
     buses[2].fault_code.store(0);
     buses[2].fault_motor_id.store(0);

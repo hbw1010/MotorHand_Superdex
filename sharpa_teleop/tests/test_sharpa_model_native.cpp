@@ -202,14 +202,64 @@ void check_scales(Model& model,const YAML::Node& config) {
   check(std::abs(points[3+axis]/scales[1]-.5*points[6+axis]/scales[2])<1e-12,"逆向目标保持拇指辅助点中点约束");
 }
 void check_solution(Model& model,const YAML::Node& config,const JointArray<22>& solution) {
+ const auto& limits=model.command_limits();
  for(int axis=0;axis<22;++axis)
-  check(std::isfinite(solution[axis])&&solution[axis]>=model.lower_limits()[axis]&&solution[axis]<=model.upper_limits()[axis],"求解输出严格处于机械手命令范围");
+  check(std::isfinite(solution[axis])&&solution[axis]>=limits.lower[axis]&&solution[axis]<=limits.upper[axis],"求解输出严格处于机械手安全命令范围");
  for(const auto& fixed:config["retarget"]["fixed_joints"]) {
   const auto name=fixed.first.as<std::string>();
   const auto& names=model.joint_names();const auto it=std::find(names.begin(),names.end(),name);
   check(it!=names.end(),"固定轴必须属于22轴语义");
   check(solution[std::distance(names.begin(),it)]==fixed.second.as<double>(),"只按当前yaml检查显式固定轴");
  }
+}
+
+void command_limits(const std::filesystem::path& repo) {
+ const auto root=repo/"sharpa_teleop/assets/sharpa-hand";
+ const auto configs=repo/"sharpa_teleop/config/retargeting/sharpa";
+ const double thumb_limit=std::acos(-1.)/12;
+ for(const std::string filename:{"left.yaml","right.yaml","right_16dof.yaml"}) {
+  const bool left=filename=="left.yaml";
+  const auto path=configs/filename;
+  const auto config=YAML::LoadFile(path.string());
+  Model model(root,left,path);
+  const auto& limits=model.command_limits();
+  for(int i=0;i<22;++i) {
+   const bool thumb_aa=i==1||i==3;
+   const double lo=thumb_aa?-thumb_limit:std::min(0.,model.lower_limits()[i]+.035);
+   const double hi=thumb_aa?thumb_limit:std::max(0.,model.upper_limits()[i]-.035);
+   check(std::abs(limits.lower[i]-lo)<1e-7&&std::abs(limits.upper[i]-hi)<1e-7,
+         "安全余量只扣一次，固定轴仅约束求解器，拇指侧摆不超过正负15度");
+   check(limits.lower[i]<=0&&limits.upper[i]>=0&&limits.lower[i]<limits.upper[i],"安全命令区间保留零位");
+  }
+  auto measured=pose(model,.6);
+  measured[1]=-.3902;measured[3]=.3968;
+  auto projected=measured;
+  projected[1]=limits.lower[1];projected[3]=limits.upper[3];
+  check(distance(model.hand_points(measured),model.hand_points(projected))>1e-6,"拇指超限实测角必须保留在反馈几何中");
+  auto reference=model.create_solver();
+  model.seed(measured);reference->seed(projected);
+  const auto target=model.hand_points(measured);
+  const auto solution=model.solve(target);
+  same_joints(solution,reference->solve(target),"拇指超限先验应投影至命令区间");
+  check_solution(model,config,solution);
+ }
+
+ TemporaryDirectory tmp;
+ const auto path=tmp.path/"margins.yaml";
+ auto cfg=YAML::LoadFile((configs/"right_16dof.yaml").string());
+ cfg["optimizer"]["urdf_path"]=(root/"wave_01/right_sharpa_wave/right_sharpa_wave_pad.urdf").string();
+ auto margins=cfg["retarget"]["joint_bound_margins"];
+ margins["right_thumb_CMC_AA"]=std::vector<double>{.15,0.};
+ auto save=[&]{std::ofstream output(path);output<<cfg;check(output.good(),"写入安全裕量测试配置失败");};
+ save();
+ Model stricter(root,false,path);
+ check(std::abs(stricter.command_limits().lower[1]-(stricter.lower_limits()[1]+.15))<1e-7&&
+       std::abs(stricter.command_limits().upper[1]-thumb_limit)<1e-7,"自定义单侧裕量与默认安全区间取交集");
+ cfg["retarget"]["fixed_joints"]["right_thumb_CMC_AA"]=-.22;
+ save();throws([&]{Model unsafe_fixed(root,false,path);});
+ cfg["retarget"]["fixed_joints"]["right_thumb_CMC_AA"]=0.;
+ margins["right_thumb_CMC_AA"]=std::vector<double>{.4,0.};
+ save();throws([&]{Model excludes_zero(root,false,path);});
 }
 
 void optimizer_state(Model& model,const Points& target,const YAML::Node& config) {
@@ -309,6 +359,7 @@ int main(int argc,char** argv) {
   const auto repo=argc>1?std::filesystem::path(argv[1]):std::filesystem::current_path().parent_path();
   const auto root=repo/"sharpa_teleop/assets/sharpa-hand";
   asset_intersections(repo);
+  command_limits(repo);
   Model trailing_separator(std::filesystem::path(root.string()+"/"),false);
   check(trailing_separator.joint_names()[0]=="right_thumb_CMC_FE","资产根路径尾随分隔符");
   double max_solve_ms=0;

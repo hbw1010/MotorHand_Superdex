@@ -6,8 +6,10 @@ namespace motorhand::native {
 class WujiHandDevice final : public HandDevice<20> {
 public:
     WujiHandDevice(const WujiIdentity& identity, const std::string& approved,
-                   HandDescriptor<20> descriptor = {})
-        : device_(identity, approved), descriptor_(std::move(descriptor)) {
+                   HandDescriptor<20> descriptor = {}, bool reject_faults = false,
+                   std::unique_ptr<real_hand::Transport> transport = {})
+        : device_(identity, approved, std::move(transport)), descriptor_(std::move(descriptor)),
+          reject_faults_(reject_faults) {
         descriptor_.identity = {"wuji", identity.serial, identity.firmware, identity.left};
         descriptor_.online_source = descriptor_.enabled_source = HandStatusSource::per_joint;
         descriptor_.load_unit = HandLoadUnit::ampere;
@@ -21,7 +23,7 @@ public:
     void connect() override { device_.connect(); }
     const HandDescriptor<20>& descriptor() const override { return descriptor_; }
     HandState<20> read() override {
-        const auto raw = device_.read();
+        const auto raw = device_.read(reject_faults_);
         HandState<20> s;
         s.identity = descriptor_.identity;
         s.load_unit = descriptor_.load_unit;
@@ -38,13 +40,14 @@ public:
             s.velocity_rad_s[i] = raw.velocities_rad_s[i];
             s.load[i] = raw.effort_a[i];
             s.online[i] = raw.online[i];
-            s.enabled[i] = raw.phase == 2 && raw.enabled[i];
+            s.enabled[i] = raw.enabled[i];
             descriptor_.lower_rad[i] = raw.lower_limits[i];
             descriptor_.upper_rad[i] = raw.upper_limits[i];
         }
         return s;
     }
     void enable() override { device_.enable(); }
+    void enable_for_home(const std::atomic<bool>* stop) override { device_.enable_for_home(stop); }
     void home(const std::atomic<bool>* stop = nullptr) override { device_.home(stop); }
     void send(const Vec20& q, std::uint64_t deadline) override { device_.send(q, deadline); }
     void disable() override { device_.disable(); }
@@ -52,5 +55,6 @@ public:
 private:
     WujiDevice device_;
     HandDescriptor<20> descriptor_;
+    bool reject_faults_;
 };
 } // namespace motorhand::native

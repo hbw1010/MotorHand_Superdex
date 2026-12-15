@@ -16,6 +16,8 @@ public:
     const std::array<std::string,22>& joint_names() const;
     const JointArray<22>& lower_limits() const;
     const JointArray<22>& upper_limits() const;
+    // 取物理限位、设备保护和配置裕量的交集；固定轴只约束求解器。
+    const JointLimits<22>& command_limits() const;
     const JointArray<22>& effort_limits() const;
     JointArray<22> solve(const Points&) override;
     // 实测FK只要求有限角度，保留动力学软限位超调；命令范围由solve保证。

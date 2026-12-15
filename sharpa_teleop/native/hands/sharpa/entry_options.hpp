@@ -1,4 +1,5 @@
 #pragma once
+#include "common/servo_home_options.hpp"
 #include <cmath>
 #include <filesystem>
 #include <stdexcept>
@@ -16,14 +17,16 @@ inline EntryOptions parse_options(const std::vector<std::string>& args) {
     EntryOptions o;
     if (args.empty() || args[0] == "--help" || args[0] == "help") { o.help = true; return o; }
     o.command = args[0];
-    const std::vector<std::string> commands = {"discover", "inspect", "clear-link-latch", "teleop", "force-contact", "force-linear", "record", "replay", "takeover", "sim", "sim-teleop"};
+    const std::vector<std::string> commands = {"discover", "inspect", "clear-link-latch", "servo-home", "teleop", "force-contact", "force-linear", "record", "replay", "takeover", "sim", "sim-teleop"};
     bool known = false; for (const auto& c : commands) known |= c == o.command;
     if (!known) throw std::invalid_argument("未知Sharpa命令");
     o.simulation = o.command == "sim" || o.command == "sim-teleop";
     o.fake_glove = o.command == "sim";
     o.feedback = o.command == "force-contact" || o.command == "force-linear" || o.command == "takeover";
+    ServoHomeOptions home;
     for (std::size_t i = 1; i < args.size(); ++i) {
         const auto& a = args[i];
+        if (o.command == "servo-home") home.add(a);
         auto value = [&]() { if (++i >= args.size()) throw std::invalid_argument("参数缺少值: " + a); return args[i]; };
         if (a == "--execute") o.execute = true;
         else if (a == "--simulation") o.simulation = true;
@@ -64,6 +67,7 @@ inline EntryOptions parse_options(const std::vector<std::string>& args) {
     if (o.feedback_mode != "driver-impedance" && o.feedback_mode != "torque" && o.feedback_mode != "linear")
         throw std::invalid_argument("反馈模式必须是driver-impedance、torque或linear");
     if ((o.command == "replay" || o.command == "takeover") && o.trajectory.empty()) throw std::invalid_argument("回放/接管必须提供22轴轨迹");
+    if (o.command == "servo-home") home.validate(o);
     if (o.pn.empty()) o.pn = o.left ? "WaveSE-L-01" : "WaveSE-R-01";
     return o;
 }

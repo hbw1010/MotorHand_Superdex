@@ -1,7 +1,11 @@
 #include "device.hpp"
+#include "joint_limits.hpp"
+#include "common/preflight.hpp"
 #include <algorithm>
 #include <chrono>
 #include <iostream>
+#include <iomanip>
+#include <sstream>
 #include <limits>
 #include <stdexcept>
 namespace motorhand::native::sharpa {
@@ -48,6 +52,12 @@ Device::Device(DeviceOptions o, HandDescriptor<22> d,
       if (descriptor_.joint_names[i] == descriptor_.joint_names[j])
         throw std::invalid_argument("Sharpa关节名重复");
   }
+  // SDK 按固定索引收发，禁止重排后把拇指保护套在别的关节上。
+  const std::string side = options_.left ? "left_" : "right_";
+  if (descriptor_.joint_names[1] != side + "thumb_CMC_AA" ||
+      descriptor_.joint_names[3] != side + "thumb_MCP_AA")
+    throw std::invalid_argument("Sharpa 拇指侧摆轴顺序与 SDK 不一致");
+  descriptor_.command_limits = safe_command_limits(descriptor_);
   descriptor_.online_source = HandStatusSource::complete_state_packet;
   descriptor_.enabled_source = HandStatusSource::device_report;
   descriptor_.load_unit = HandLoadUnit::newton_metre;
@@ -145,6 +155,35 @@ void Device::connect() {
     throw;
   }
 }
+void Device::check_sdk_fault_locked() {
+  const bool fault = transport_->has_fault();
+  check_permission();
+  if (!fault) return;
+  std::ostringstream detail;
+  detail << "Sharpa SDK报告报警: " << transport_->fault_details();
+  if (have_packet_) {
+    constexpr double deg = 180. / 3.14159265358979323846;
+    for (int i : {1, 3}) {
+      const auto angle = last_packet_.angles[i];
+      if (angle >= descriptor_.lower_rad[i] && angle <= descriptor_.upper_rad[i]) continue;
+      detail << "，J" << i << (i == 1 ? " 拇指腕掌侧摆 " : " 拇指掌指侧摆 ")
+             << std::fixed << std::setprecision(2) << angle * deg << "°"
+             << "（模型范围 " << descriptor_.lower_rad[i] * deg << "° 至 "
+             << descriptor_.upper_rad[i] * deg << "°）";
+    }
+  }
+  if (!owned_ && !active_) {
+    bool enabled;
+    try {
+      enabled = transport_->is_enabled();
+    } catch (const std::exception& e) {
+      throw std::runtime_error(detail.str() + "，使能状态读取失败：" + e.what());
+    }
+    if (!enabled)
+      throw PreflightRejected("Sharpa启动预检未通过，本次未使能或回零，" + detail.str());
+  }
+  throw std::runtime_error(detail.str());
+}
 Packet Device::read_packet_locked() {
   ready_locked();
   auto p = transport_->state();
@@ -197,6 +236,17 @@ Packet Device::read_packet_locked() {
     }
   }
   fresh(received_ns_, now);
+  // 保留缓冲区内的原始反馈。拇指侧摆超出物理界时，即使 SDK 尚未报警也停止。
+  for (int i = 0; i < 22; ++i) {
+    if ((p.angles[i] < descriptor_.lower_rad[i] ||
+         p.angles[i] > descriptor_.upper_rad[i]) &&
+        is_thumb_abduction(descriptor_.joint_names[i])) {
+      check_sdk_fault_locked();
+      throw std::runtime_error("Sharpa拇指侧摆实测角超出物理限位：" +
+                               descriptor_.joint_names[i] + "，实测 " +
+                               std::to_string(p.angles[i]) + " rad");
+    }
+  }
   return p;
 }
 HandState<22> Device::read_locked() {
@@ -206,11 +256,7 @@ HandState<22> Device::read_locked() {
   verify_identity(info, options_);
   bool enabled = transport_->is_enabled();
   check_permission();
-  const bool fault = transport_->has_fault();
-  check_permission();
-  if (fault)
-    throw std::runtime_error("Sharpa SDK报告报警: " +
-                             transport_->fault_details());
+  check_sdk_fault_locked();
   if (active_ && !enabled)
     throw std::runtime_error("Sharpa活动期间报告失能");
   if (!owned_ && enabled)
@@ -249,10 +295,11 @@ HandState<22> Device::read() {
     throw;
   }
 }
-void Device::wait_enabled_locked(bool desired) {
+void Device::wait_enabled_locked(bool desired, const std::atomic<bool> *stop) {
   auto end = transport_->monotonic_ns() + seconds(options_.enable_timeout_s);
   while (true) {
     if (desired) {
+      if (stop && stop->load()) throw std::runtime_error("Sharpa回零使能已取消");
       // 使能 RPC 已在原期限内返回。仅凭新鲜关节包维持确认阶段，
       // 整段等待有独立上限；此处没有位置输出，也不重发使能。
       read_packet_locked();
@@ -282,6 +329,9 @@ void Device::arm_locked(std::uint64_t source, std::uint64_t received_ns) {
   cv_.notify_all();
 }
 void Device::enable() {
+  enable_for_home(nullptr);
+}
+void Device::enable_for_home(const std::atomic<bool> *stop) {
   std::lock_guard<std::mutex> lock(*mutex_);
   Busy busy(safety_->sdk_busy);
   const char *phase = "使能前检查";
@@ -295,6 +345,7 @@ void Device::enable() {
     if (transport_->is_enabled())
       throw std::runtime_error("Sharpa外部已使能");
     const auto initial = read_locked();
+    if (stop && stop->load()) throw std::runtime_error("Sharpa回零使能已取消");
     armed_ns = transport_->monotonic_ns();
     feedback_age_ns = armed_ns - initial.received_ns;
     arm_locked(armed_ns + hand_timeout_ns, initial.received_ns);
@@ -309,6 +360,7 @@ void Device::enable() {
       read_locked();
     }
     phase = info.position_mode ? "SDK显式使能" : "切换SDK位置模式";
+    if (stop && stop->load()) throw std::runtime_error("Sharpa回零使能已取消");
     if (info.position_mode) {
       transport_->set_enabled(true);
     } else {
@@ -318,10 +370,11 @@ void Device::enable() {
     enable_return_ns = transport_->monotonic_ns();
     check_permission();
     phase = "读取SDK使能确认";
-    wait_enabled_locked(true);
+    wait_enabled_locked(true, stop);
     phase = "确认使能后读取状态";
     // 已取得使能确认。用新的原始关节包进入就绪状态；home 会在发目标前再验身份和故障。
     read_packet_locked();
+    if (stop && stop->load()) throw std::runtime_error("Sharpa回零使能已取消");
     active_ = true;
     homed_ = false;
     arm_locked(transport_->monotonic_ns() + hand_timeout_ns, received_ns_);
@@ -343,7 +396,29 @@ void Device::enable() {
     throw;
   }
 }
+JointArray<22> Device::write_position_locked(const JointArray<22> &target) {
+  // 回零和常规发令共用最后一道限位，返回值与实际交给 SDK 的目标一致。
+  const auto& limits = *descriptor_.command_limits;
+  auto applied = limits.project(target);
+  // SDK 只接收 float。端点舍入向外时，向零收回一个可表示值。
+  for (std::size_t i = 0; i < applied.size(); ++i) {
+    float wire = static_cast<float>(applied[i]);
+    if (wire < limits.lower[i] || wire > limits.upper[i])
+      wire = std::nextafter(wire, 0.f);
+    applied[i] = wire;
+  }
+  check_permission();
+  transport_->set_positions(applied);
+  check_permission();
+  return applied;
+}
 void Device::home(const std::atomic<bool> *stop) {
+  home_with_ramp(stop, options_.transition_duration_s);
+}
+void Device::servo_home(const std::atomic<bool> *stop) {
+  home_with_ramp(stop, 1.75);
+}
+void Device::home_with_ramp(const std::atomic<bool> *stop, double ramp_s) {
   std::lock_guard<std::mutex> lock(*mutex_);
   Busy busy(safety_->sdk_busy);
   try {
@@ -354,10 +429,7 @@ void Device::home(const std::atomic<bool> *stop) {
       if (descriptor_.lower_rad[i] > 0 || descriptor_.upper_rad[i] < 0)
         throw std::runtime_error("Sharpa模型零位超限");
     auto s = read_locked();
-    JointArray<22> start{};
-    for (int i = 0; i < 22; ++i)
-      start[i] = std::clamp(s.position_rad[i], descriptor_.lower_rad[i],
-                            descriptor_.upper_rad[i]);
+    const auto start = descriptor_.command_limits->project(s.position_rad);
     auto started = transport_->monotonic_ns(),
          end = started + seconds(options_.home_timeout_s);
     std::uint64_t issued = 0;
@@ -370,15 +442,13 @@ void Device::home(const std::atomic<bool> *stop) {
         throw std::runtime_error("Sharpa回零超时");
       if (!issued) {
         double t = std::clamp(
-            (now - started) * 1e-9 / options_.transition_duration_s, 0., 1.);
+            (now - started) * 1e-9 / ramp_s, 0., 1.);
         double w = t * t * t * (10 + t * (-15 + 6 * t));
         JointArray<22> q;
         for (int i = 0; i < 22; ++i)
           q[i] = start[i] * (1 - w);
         arm_locked(end, s.received_ns);
-        check_permission();
-        transport_->set_positions(q);
-        check_permission();
+        write_position_locked(q);
         if (transport_->monotonic_ns() >= deadline_ns_)
           throw std::runtime_error("Sharpa回零发送跨越期限");
         if (t >= 1)
@@ -418,19 +488,18 @@ JointArray<22> Device::submit_position(const JointArray<22> &q,
       if (!std::isfinite(q[i]) || q[i] < descriptor_.lower_rad[i] ||
           q[i] > descriptor_.upper_rad[i])
         throw std::runtime_error("Sharpa目标无效或超限");
+    const auto target = descriptor_.command_limits->project(q);
     auto s = read_locked();
     auto now = transport_->monotonic_ns();
     JointArray<22> output;
     double step = options_.max_velocity_rad_s * (now - last_send_ns_) * 1e-9;
     for (int i = 0; i < 22; ++i) {
-      const auto delta = q[i] - last_target_[i];
-      output[i] = std::abs(delta) <= step ? q[i] :
+      const auto delta = target[i] - last_target_[i];
+      output[i] = std::abs(delta) <= step ? target[i] :
           last_target_[i] + std::copysign(step, delta);
     }
     arm_locked(source, s.received_ns);
-    check_permission();
-    transport_->set_positions(output);
-    check_permission();
+    output = write_position_locked(output);
     if (transport_->monotonic_ns() >= deadline_ns_)
       throw std::runtime_error("Sharpa发送跨越原始期限");
     last_target_ = output;

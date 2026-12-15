@@ -26,6 +26,7 @@ public:
     void enable() override;
     void home(const std::atomic<bool>* stop_requested=nullptr) override;
     void send(const JointArray<22>&,std::uint64_t original_deadline_ns) override;
+    JointArray<22> submit_position(const JointArray<22>&,std::uint64_t original_deadline_ns) override;
     void disable() override;
     void close() override;
     SharpaSnapshot snapshot() const;

@@ -208,7 +208,7 @@ FeedbackT<G>::FeedbackT(const std::filesystem::path& path,
     jac_pose_delta_ = nonnegative(motor, "jacobian_max_pose_delta_rad");
     if (gain_ <= 0 || gain_ > 1 || reflection_ <= 0 || reflection_ > 10 ||
         ramp_ <= 0 || filter_hz_ <= 0 ||
-        feedback_age_ <= 0 || feedback_age_ > .2 || jac_age_ <= 0 ||
+        feedback_age_ <= 0 || feedback_age_ > .45 || jac_age_ <= 0 ||
         jac_pose_delta_ <= 0)
         throw std::invalid_argument("Sharpa反馈公共参数无效");
     const auto raw_cap = array<G>(j, "glove_max_output_torque_nm");
