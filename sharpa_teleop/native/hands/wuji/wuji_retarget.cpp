@@ -13,6 +13,7 @@
 #include <array>
 #include <cmath>
 #include <exception>
+#include <optional>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -84,6 +85,14 @@ struct WujiRetarget::Impl {
     std::array<std::array<V3, 3>, 5> target_full{};
     std::array<double, 5> alpha{};
     std::array<double, 4> pinch_s{};
+    struct PinchSample {
+        std::array<double, 4> distance_cm{};
+        std::array<V3, 3> thumb{};
+    };
+    std::array<PinchSample, 32> pinch_history{};
+    int window{}, cursor{}, samples{};
+    double thumb_step{};
+    std::optional<std::array<double, 4>> last_thumb;
     std::array<double, 5> pad_normal_sign{1.0, 1.0, 1.0, 1.0, 1.0};
     std::exception_ptr callback_error;
 
@@ -357,6 +366,37 @@ struct WujiRetarget::Impl {
         return total;
     }
 
+    double pinch_distance(int finger, double cm) {
+        if (!window) return cm;
+        pinch_history[cursor].distance_cm[finger] = cm;
+        double sum = 0.;
+        const int count = std::min(samples + 1, window);
+        for (int k = 0; k < count; ++k) sum += pinch_history[k].distance_cm[finger];
+        // 真正拉开或合拢时，权重对应距离最多落后 3 mm。
+        return std::clamp(sum / count, cm - .30, cm + .30);
+    }
+
+    void stabilize_thumb(std::array<V3, 21>& p, double opposition) {
+        // 只稳定对指区的拇指任务点。三个点共用同一插值比例，避免放大指腹朝向抖动。
+        std::array<V3, 3> move;
+        const int count = std::min(samples + 1, window);
+        double displacement = 0.;
+        for (int i = 0; i < 3; ++i) {
+            auto& sample = pinch_history[cursor].thumb[i];
+            sample = p[i + 2] - p[0];
+            V3 sum = V3::Zero();
+            for (int k = 0; k < count; ++k) sum += pinch_history[k].thumb[i];
+            move[i] = sum / count - sample;
+            displacement = std::max(displacement, move[i].norm());
+        }
+        // 大动作不累积整窗延迟，完全分开时直接跟随。输入与手套回读保持原样。
+        const double u = std::min(1., opposition / .15);
+        const double weight = u * u * (3. - 2. * u) * std::min(1., .003 / (displacement + eps));
+        for (int i = 0; i < 3; ++i) p[i + 2] += weight * move[i];
+        cursor = (cursor + 1) % window;
+        samples = count;
+    }
+
     Vec20 solve(const Points& points) {
         std::array<V3, 21> p;
         for (int i = 0; i < 21; ++i) {
@@ -368,7 +408,7 @@ struct WujiRetarget::Impl {
         std::array<double, 4> pinch_u{};
         double s_max = 0.0;
         for (int i = 1; i < 5; ++i) {
-            const double distance = 100.0 * (p[4 + 4*i] - p[4]).norm();
+            const double distance = pinch_distance(i-1, 100.0 * (p[4 + 4*i] - p[4]).norm());
             const double t = std::clamp((d2[i-1] - distance) / (d2[i-1] - d1[i-1] + eps), 0.0, 1.0);
             const double s = t * t * (3.0 - 2.0 * t);
             alpha[i] = std::min(t, pinch_weight_max);
@@ -378,6 +418,7 @@ struct WujiRetarget::Impl {
             pinch_u[i-1] = pinch_close_gain * s;
         }
         alpha[0] = *std::max_element(alpha.begin() + 1, alpha.end());
+        if (window) stabilize_thumb(p, alpha[0]);
         for (int i = 0; i < 5; ++i) {
             const int base = 4*i;
             target_tip[i] = 100.0 * scaling * (p[base+4] - p[0]);
@@ -434,6 +475,20 @@ struct WujiRetarget::Impl {
         for (int i = 0; i < 20; ++i) output[i] = next[semantic[i]];
         last = next;
         has_last = true;
+        if (thumb_step > 0.) {
+            // 和真机跟踪限速一致。按最大分量等比缩小拇指步长，避免各轴独立截断改变对指方向。
+            // 优化器仍以上一次解作先验，限速只影响发出的目标。
+            if (last_thumb) {
+                double step = 0.;
+                for (int i = 0; i < 4; ++i)
+                    step = std::max(step, std::abs(output[i] - (*last_thumb)[i]));
+                if (step > thumb_step) {
+                    for (int i = 0; i < 4; ++i)
+                        output[i] = (*last_thumb)[i] + thumb_step / step * (output[i] - (*last_thumb)[i]);
+                }
+            }
+            last_thumb = {output[0], output[1], output[2], output[3]};
+        }
         return output;
     }
 
@@ -461,15 +516,26 @@ struct WujiRetarget::Impl {
     }
 };
 
-WujiRetarget::WujiRetarget(const std::filesystem::path& yaml_path, bool left)
-    : yaml_path_(yaml_path), left_(left), impl_(std::make_unique<Impl>(yaml_path, left)) {}
+WujiRetarget::WujiRetarget(const std::filesystem::path& yaml_path, bool left, int pinch_rate_hz)
+    : yaml_path_(yaml_path), left_(left),
+      impl_(std::make_unique<Impl>(yaml_path, left)) {
+    if (pinch_rate_hz < 0 || pinch_rate_hz > 200)
+        throw std::invalid_argument("对指控制频率超出范围");
+    // 现场抖动约 6.2 Hz，取一个周期。50 Hz 控制时使用 8 帧。
+    impl_->window = static_cast<int>(std::lround(.16 * pinch_rate_hz));
+    if (pinch_rate_hz) impl_->thumb_step = 4.0 / pinch_rate_hz;
+}
 WujiRetarget::~WujiRetarget() = default;
 WujiRetarget::WujiRetarget(WujiRetarget&&) noexcept = default;
 WujiRetarget& WujiRetarget::operator=(WujiRetarget&&) noexcept = default;
 Vec20 WujiRetarget::solve(const Points& points) { return impl_->solve(points); }
 Points WujiRetarget::hand_points(const Vec20& actual) { return impl_->hand_points(actual, true); }
 Points WujiRetarget::physical_hand_points(const Vec20& actual) { return impl_->hand_points(actual, false); }
-void WujiRetarget::reset() { impl_->has_last = false; }
+void WujiRetarget::reset() {
+    impl_->has_last = false;
+    impl_->cursor = impl_->samples = 0;
+    impl_->last_thumb.reset();
+}
 const std::array<std::string, 20>& WujiRetarget::joint_names() const { return impl_->semantic_names; }
 const Vec20& WujiRetarget::lower_limits() const { return impl_->semantic_lower; }
 const Vec20& WujiRetarget::upper_limits() const { return impl_->semantic_upper; }
@@ -481,6 +547,8 @@ std::array<double, 21> WujiRetarget::task_scales() const {
     return scales;
 }
 void WujiRetarget::seed(const Vec20& joint_rad) {
+    impl_->cursor = impl_->samples = 0;
+    impl_->last_thumb.reset();
     for (int i = 0; i < 20; ++i) {
         if (!std::isfinite(joint_rad[i])) throw std::invalid_argument("non-finite retarget seed");
         const int k = impl_->semantic[i];
@@ -508,6 +576,7 @@ void WujiRetarget::set_initial_hint(const Vec20* hint) {
 
 namespace motorhand::native {
 std::unique_ptr<HandModel<20>> WujiRetarget::create_solver(bool differentiation) const {
+    // 逆解和力投影都采用原静态映射，微分的每一列不带控制线程的时间历史。
     auto solver=std::make_unique<WujiRetarget>(yaml_path_,left_);
     if(differentiation)solver->configure_differentiation();
     return solver;

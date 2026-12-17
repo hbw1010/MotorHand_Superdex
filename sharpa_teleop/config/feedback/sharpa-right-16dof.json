@@ -35,10 +35,10 @@
     7.0, 7.0, 7.0, 7.0
   ],
   "motor_gain": [
-    2.80, 2.95, 2.28, 1.76,
-    1.0, 1.0, 1.0, 1.0,
-    1.0, 1.0, 1.0, 1.0,
-    2.60, 2.60, 2.60, 2.60
+    2.5667, 2.95, 2.09, 1.6133,
+    0.9167, 0.9167, 0.9167, 0.9167,
+    0.9167, 0.9167, 0.9167, 0.9167,
+    2.1667, 2.1667, 2.1667, 2.1667
   ],
   "max_torque_slew_nm_s": [
     75.0, 70.0, 70.0, 60.0,
@@ -46,10 +46,11 @@
     55.0, 55.0, 55.0, 55.0,
     60.0, 60.0, 60.0, 60.0
   ],
-  "gain": 0.78,
+  "gain": 0.936,
   "reflection_gain": 1.0,
   "ramp_duration_s": 0.2,
   "torque_filter_hz": 18.0,
+  "fixed_wrist_flexion": true,
   "anti_rebound": {
     "enabled": true,
     "auto_baseline": true,
@@ -66,6 +67,7 @@
     "free_speed_load_exempt": 2.0,
     "capacity_floor": 0.65,
     "finger_local_projection": true,
+    "abduction_load_gain": 1.80,
     "l2_capacity_norm": true,
     "thumb_pinch_assist": true,
     "zero_limit_margin_rad": 0.21,

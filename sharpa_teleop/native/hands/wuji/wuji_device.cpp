@@ -58,8 +58,8 @@ WujiDevice::WujiDevice(const WujiIdentity& identity, const std::string& approved
     options.enable_timeout = 5.0;
     options.transition_duration = 1.5;
     options.effort_limit = -1.0;
-    options.mit_kp = 3.0;
-    options.mit_kd = 0.05;
+    options.mit_kp = 5.0;
+    options.mit_kd = 0.1;
     options.timeout_ms = 1000;
     options.auto_home = 0;
     Error error{};

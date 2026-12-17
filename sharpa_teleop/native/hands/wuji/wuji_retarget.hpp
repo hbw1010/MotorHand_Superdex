@@ -11,7 +11,8 @@ namespace motorhand::native {
 // Stateful, single-threaded official Hand2 optimizer. Angles are radians.
 class WujiRetarget : public HandModel<20> {
 public:
-    WujiRetarget(const std::filesystem::path& yaml_path, bool left);
+    // 非零值仅供真机 16 轴电流前馈，按控制频率稳定对指权重。
+    WujiRetarget(const std::filesystem::path& yaml_path, bool left, int pinch_rate_hz = 0);
     ~WujiRetarget();
     WujiRetarget(WujiRetarget&&) noexcept;
     WujiRetarget& operator=(WujiRetarget&&) noexcept;

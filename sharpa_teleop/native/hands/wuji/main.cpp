@@ -99,6 +99,8 @@ template <std::size_t G>
 struct FeedbackWindowT {
     std::size_t ticks{}, geometry_ticks{};
     std::array<double, G> peak_nm{}, peak_kp{}, peak_pd_nm{};
+    std::array<double, 4> side_sum{};
+    std::array<std::optional<double>, 4> side_peak_current{};
     double sum_nm{};
     void observe(const ControlTick<20, G>& tick, bool impedance) {
         ++ticks;
@@ -107,6 +109,19 @@ struct FeedbackWindowT {
             const double nm = std::abs(tick.glove_target[i]);
             peak_nm[i] = std::max(peak_nm[i], nm);
             sum_nm += nm;
+            if constexpr (G == 16) {
+                if (i >= 12) {
+                    side_sum[i - 12] += nm;
+                    // 电流独立于位置采样。两个峰值属于同一时间窗，不一定来自同一帧。
+                    const auto stamp = tick.glove.current_received_ns[i];
+                    const auto now = tick.cycle_completed_ns;
+                    const double current = std::abs(tick.glove.measured_current_a[i]);
+                    if (stamp && stamp <= now && now - stamp <= 60'000'000 && std::isfinite(current)) {
+                        auto& peak = side_peak_current[i - 12];
+                        peak = std::max(peak.value_or(0.), current);
+                    }
+                }
+            }
             if (impedance) {
                 peak_kp[i] = std::max(peak_kp[i], tick.glove_driver_kp[i]);
                 peak_pd_nm[i] = std::max(peak_pd_nm[i], std::abs(tick.glove_driver_pd_nm[i]));
@@ -123,13 +138,85 @@ struct FeedbackWindowT {
         out << label << " J" << i + 1 << " " << std::setprecision(2) << peak_nm[i] << " Nm";
         if (peak_kp[i] > 0) out << " (Kp " << std::setprecision(1) << peak_kp[i] << " PD " << std::setprecision(2) << peak_pd_nm[i] << ")";
     }
+    void print_abduction(std::ostream& out) const {
+        if (!ticks) return;
+        out << " | 侧摆 指令峰/均/手套峰A" << std::fixed << std::setprecision(2);
+        for (std::size_t i = 12; i < G; ++i) {
+            out << " J" << i + 1 << "=" << peak_nm[i] << "/" << side_sum[i - 12] / ticks << "/";
+            if (side_peak_current[i - 12]) out << *side_peak_current[i - 12];
+            else out << "--";
+        }
+    }
     Json summary() const {
         Json axes = Json::array();
-        for (std::size_t i = 0; i < G; ++i)
+        for (std::size_t i = 0; i < G; ++i) {
             axes.push_back({{"轴", static_cast<int>(i) + 1}, {"峰值Nm", peak_nm[i]}, {"峰值Kp", peak_kp[i]}, {"峰值PD_Nm", peak_pd_nm[i]}});
+            if (i >= 12 && ticks) {
+                axes.back()["平均绝对指令"] = side_sum[i - 12] / ticks;
+                const auto& current = side_peak_current[i - 12];
+                axes.back()["手套峰值电流A"] = current ? Json(*current) : Json(nullptr);
+            }
+        }
         return {{"帧数", ticks}, {"几何有效帧", geometry_ticks},
                 {"全手平均绝对Nm", ticks ? sum_nm / (double(ticks) * double(G)) : 0.},
                 {"全手峰值轴", peak_axis(0, static_cast<int>(G)) + 1}, {"电机", axes}};
+    }
+};
+
+// 输出线程异步提交。只比较连续请求的已提交指令，距离取观测时的手套姿态。
+struct PinchJumpLog {
+    struct Jump {
+        double delta{}, before{}, after{}, elapsed{}, interval_ms{}, distance_mm{};
+        int axis{}, finger{};
+        void print(std::ostream& out) const {
+            static constexpr const char* fingers[] = {"食指", "中指", "无名指", "小指"};
+            out << "J" << axis << " Δ" << std::fixed << std::setprecision(2) << delta
+                << " MIT " << fingers[finger] << "约" << std::lround(distance_mm) << "mm";
+        }
+    } window, peak;
+    std::array<double, 4> previous{};
+    std::uint64_t request{}, submitted{};
+
+    void observe(const ControlTick<20, 16>& tick, double elapsed) {
+        if (!tick.takeover || !tick.force_commanded || !tick.feedback_request_id ||
+            tick.glove_submit_ns <= submitted || tick.feedback_request_id <= request) return;
+        const double dt = (tick.glove_submit_ns - submitted) * 1e-6;
+        const bool adjacent = request && tick.feedback_request_id == request + 1;
+        for (int i = 0; i < 4; ++i) {
+            const double raw = tick.glove_target[i];
+            const double value = std::abs(raw) <= encos_mit_torque_half_lsb + 1e-12 ? 0. : raw;
+            const double delta = std::abs(value - previous[i]);
+            if (adjacent && (!window.axis || delta > window.delta)) {
+                const auto& p = tick.glove_pose.points_m;
+                window = {delta, previous[i], value, elapsed, dt, 0., i + 1, 0};
+                for (int f = 0; f < 4; ++f) {
+                    const int k = 24 + 12 * f;
+                    const double mm = 1000. * std::hypot(p[12] - p[k], p[13] - p[k + 1], p[14] - p[k + 2]);
+                    if (f == 0 || mm < window.distance_mm) {
+                        window.finger = f;
+                        window.distance_mm = mm;
+                    }
+                }
+                if (!peak.axis || delta > peak.delta) peak = window;
+            }
+            previous[i] = value;
+        }
+        request = tick.feedback_request_id;
+        submitted = tick.glove_submit_ns;
+    }
+
+    void print_window(std::ostream& out) {
+        if (!window.axis) return;
+        out << " | 拇指跳变 ";
+        window.print(out);
+        window = {};
+    }
+    void print_peak(std::ostream& out) const {
+        if (!peak.axis) return;
+        out << "本次拇指最大跳变 t=" << std::fixed << std::setprecision(2) << peak.elapsed << "s ";
+        peak.print(out);
+        out << " " << peak.before << "→" << peak.after << " 间隔" << std::lround(peak.interval_ms)
+            << "ms" << std::endl;
     }
 };
 
@@ -229,7 +316,10 @@ int run_for_glove(const wj::EntryOptions& a) {
     const bool output_hardware = !a.simulation || (!a.fake_glove && (a.feedback || replay));
     if (output_hardware && !a.execute) throw std::invalid_argument("此入口会控制真实设备；需显式添加--execute");
 
-    auto model = std::make_unique<WujiRetarget>(retarget_yaml_for(a, is_16dof), a.left);
+    const bool linear = (a.command == "force-linear" || a.feedback_mode == "linear");
+    const bool stabilize_pinch = is_16dof && !a.left && !a.simulation && !replay && a.feedback && linear;
+    auto model = std::make_unique<WujiRetarget>(retarget_yaml_for(a, is_16dof), a.left,
+                                                stabilize_pinch ? a.rate : 0);
     auto descriptor = describe(*model, a);
     auto device = create_device(a, descriptor);
     auto* simulation = dynamic_cast<sim::WujiSimDevice*>(device.get());
@@ -245,7 +335,6 @@ int run_for_glove(const wj::EntryOptions& a) {
     const auto contact_path = fb_dir / "wuji-contact-impedance-right.json";
     const auto linear_path = fb_dir / (is_16dof ? "wuji-max-torque-linear-right-16dof.json"
                                                 : "wuji-max-torque-linear-right.json");
-    const bool linear = (a.command == "force-linear" || a.feedback_mode == "linear");
     EncosDriverT<G> calibration_only(mapping.string(), linear_path.string());
     const auto calibration = calibration_only.calibration();
     std::unique_ptr<GloveDeviceT<G>> fake;
@@ -294,7 +383,8 @@ int run_for_glove(const wj::EntryOptions& a) {
     std::unique_ptr<HandFeedback<20, G>> feedback;
     if (a.feedback) {
         feedback = std::make_unique<wj::FeedbackT<G>>(
-            contact_path, linear_path, linear, calibration, descriptor.load_source, replay ? 0 : o.transition_ns, a.hardness);
+            contact_path, linear_path, linear, calibration, descriptor.load_source,
+            replay ? 0 : o.transition_ns, a.hardness, stabilize_pinch);
     }
     ControlSession<20, G> session(o, std::move(device), std::move(model), std::move(feedback), std::move(fake));
     Publisher publisher(a.port);
@@ -302,6 +392,7 @@ int run_for_glove(const wj::EntryOptions& a) {
     TerminalKeys keys;
     bool manual_demo_axes_active = false;
     GloveVec<G> manual_demo_axes{};
+    PinchJumpLog pinch_jumps;
     try {
         const auto actual = session.connect();
         std::optional<wj::MotionRecorder> recorder;
@@ -311,6 +402,7 @@ int run_for_glove(const wj::EntryOptions& a) {
             if (recorder) recorder->finish();
             if (stopped.load()) throw std::runtime_error("双端回零已取消");
             std::cout << "MOTORHAND_DUAL_HOME_OK" << std::endl;
+            if (stabilize_pinch) pinch_jumps.print_peak(std::cout);
             return 0;
         };
         if (a.command == "servo-home") return servo_home();
@@ -503,6 +595,9 @@ int run_for_glove(const wj::EntryOptions& a) {
             inverse_ready = tick.inverse_fresh;
             if (recorder) recorder->append(tick.hand, tick.hand_target);
             if (tick.takeover && tick.force_commanded) feedback_window.observe(tick, o.driver_impedance_feedback);
+            if constexpr (G == 16) {
+                if (stabilize_pinch) pinch_jumps.observe(tick, elapsed);
+            }
 
             auto j = state_json(tick.hand);
             j["schema_version"] = 2;
@@ -570,8 +665,13 @@ int run_for_glove(const wj::EntryOptions& a) {
                     j["feedback_window"] = feedback_window.summary();
                     status << " | 几何 " << feedback_window.geometry_ticks << '/' << feedback_window.ticks
                            << " 帧 | 名义峰值 J" << peak + 1 << " "
-                           << std::setprecision(2) << feedback_window.peak_nm[peak] << " Nm";
+                           << std::setprecision(2) << feedback_window.peak_nm[peak] << " MIT";
+                    if constexpr (G == 16) {
+                        if (!a.simulation && o.linear_force_feedback)
+                            feedback_window.print_abduction(status);
+                    }
                 }
+                if (stabilize_pinch) pinch_jumps.print_window(status);
                 feedback_window = {};
                 std::cout << status.str() << std::endl;
                 last_print = begin;
@@ -586,6 +686,7 @@ int run_for_glove(const wj::EntryOptions& a) {
             std::this_thread::sleep_until(begin + std::chrono::nanoseconds(1000000000 / a.rate));
         }
         session.stop();
+        if (stabilize_pinch) pinch_jumps.print_peak(std::cout);
         if (recorder) recorder->finish();
         return 0;
     } catch (...) {
@@ -593,6 +694,7 @@ int run_for_glove(const wj::EntryOptions& a) {
         try { session.stop_on_fault(); } catch (...) {
             throw std::runtime_error(failure_text(original) + "；停止未确认：" + failure_text(std::current_exception()));
         }
+        if (stabilize_pinch) pinch_jumps.print_peak(std::cout);
         std::rethrow_exception(original);
     }
 }

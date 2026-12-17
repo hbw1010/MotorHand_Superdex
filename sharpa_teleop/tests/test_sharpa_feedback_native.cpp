@@ -1,3 +1,4 @@
+#include "flexion_cases.hpp"
 #include "hands/sharpa/feedback.hpp"
 #include <cassert>
 #include <cmath>
@@ -684,48 +685,57 @@ void abduction_16dof_j13_to_j16_amplifies_lateral_force_without_flexion_dilution
   h.load_unit = HandLoadUnit::newton_metre;
   h.load_source = torque_source;
   for (int i = 0; i < 16; ++i) p.motor_jacobian[i * 16 + i] = 1.0;
-  // Realistic 4-bar abduction ratio (0.45) + flexion cross-talk (0.35) on J13 (row=12)
-  jac[6 * 16 + 12] = 0.45;  // right_index_MCP_AA <-> J13
-  jac[5 * 16 + 12] = 0.35;  // right_index_MCP_FE cross-talk
-
-  auto step_once = [&]() {
-    h.received_ns = g.oldest_ns = now;
-    g.received_ns.fill(now);
-    auto res = f.step(target, h, g, p, jac, ref, now, now);
-    f.acknowledge_torque(res.model_motor_nm);
-    return res;
+  // 食、中、无名、小指。每个侧摆电机同时带有同指屈伸的交叉项。
+  constexpr std::array<int, 4> aa{6, 10, 14, 19};
+  for (int i = 0; i < 4; ++i) {
+    jac[aa[i] * 16 + 12 + i] = .45;
+    jac[(aa[i] - 1) * 16 + 12 + i] = .35;
+  }
+  auto settle = [&](int joint, double load) {
+    h.load.fill(0.);
+    h.load[joint] = load;
+    FeedbackResult<22, 16> r{};
+    for (int k = 0; k < 16; ++k) {
+      now += 20'000'000ULL;
+      h.received_ns = g.oldest_ns = now;
+      g.received_ns.fill(now);
+      r = f.step(target, h, g, p, jac, ref, now, now);
+      f.acknowledge_torque(r.model_motor_nm);
+      for (int row = 12; row < 16; ++row)
+        assert(std::abs(r.model_motor_nm[row]) <= 7.);
+    }
+    return r;
   };
 
-  for (int k = 0; k < 10; ++k) {
-    now += 20'000'000ULL;
-    step_once();
-  }
+  for (int i = 0; i < 4; ++i) {
+    const int row = 12 + i;
+    for (double sign : {-1., 1.}) {
+      g.motor_rad.fill(0.);
+      p.motor_rad.fill(0.);
+      f.reset(now);
+      settle(aa[i], 0.);
+      const auto noise = settle(aa[i], sign * .035);
+      assert(!noise.contact[aa[i]] && noise.model_contact_nm[row] == 0.);
 
-  // 1) Free-air splay noise (0.035 Nm) stays strictly 0 with no false contact.
-  h.load[6] = 0.035;
-  FeedbackResult<22, 16> r{};
-  for (int k = 0; k < 5; ++k) {
-    now += 20'000'000ULL;
-    r = step_once();
-  }
-  assert(r.model_contact_nm[12] == 0.0);
-  assert(!r.contact[6]);
+      const auto lateral = settle(aa[i], sign * .25);
+      const auto firm = settle(aa[i], sign * .48);
+      const auto flex = settle(aa[i] - 1, sign * .25);
+      std::cout << "J" << row + 1 << " 侧向中载 " << lateral.model_contact_nm[row]
+                << " 高载 " << firm.model_contact_nm[row]
+                << " 纯屈伸交叉项 " << flex.model_contact_nm[row] << std::endl;
+      // 0.25 N·m 输入的基准反馈为 3.22571 个 MIT 指令单位，原来的 1.50 倍再提高 20%。
+      constexpr double baseline = 3.22571;
+      assert(std::abs(-sign * lateral.model_contact_nm[row] / baseline - 1.80) < .005);
+      assert(-sign * firm.model_contact_nm[row] > 6.95);
+      assert(std::abs(-sign * flex.model_contact_nm[row] - .181) < .002);
+      for (int other = 12; other < 16; ++other)
+        if (other != row) assert(lateral.model_contact_nm[other] == 0.);
 
-  // 2) Moderate lateral push (~3 N -> 0.25 Nm on index_MCP_AA) produces clear > 3.0 MIT torque on J13.
-  h.load[6] = 0.25;
-  for (int k = 0; k < 6; ++k) {
-    now += 20'000'000ULL;
-    r = step_once();
+      // 位于端点时不继续向外推。
+      p.motor_rad[row] = g.motor_rad[row] = sign > 0 ? lo[row] : hi[row];
+      assert(settle(aa[i], sign * .25).model_motor_nm[row] == 0.);
+    }
   }
-  assert(r.model_contact_nm[12] < -3.0);
-
-  // 3) Firm lateral push (~5.5 N -> 0.48 Nm) ramps cleanly above 6.5 MIT (up to 8.5 MIT cap).
-  h.load[6] = 0.48;
-  for (int k = 0; k < 8; ++k) {
-    now += 20'000'000ULL;
-    r = step_once();
-  }
-  assert(r.model_contact_nm[12] < -6.5);
 }
 } // namespace
 int main(int argc, char **argv) {
@@ -741,6 +751,13 @@ int main(int argc, char **argv) {
   stale_geometry_releases(path);
   absolute_start_waits_for_position_transition(path);
   anti_rebound_16dof_suppresses_rebound_and_free_space_bias();
+  const auto mapping = "../hardware/encos_g4_gateway_16dof/config/right_sim_mapping_16dof.json";
+  const auto profile = "config/feedback/sharpa-right-16dof.json";
+  const auto cal = EncosDriver16(mapping, profile).calibration();
+  for (double hardness : {1., .35, 0.}) {
+    Feedback16 feedback(profile, wuji_config_dir, true, cal, torque_source, 0, hardness);
+    test::check_finger_flexion(feedback, torque_source, false, hardness);
+  }
   thumb_16dof_pinch_sensitivity_and_zero_limit_window();
   free_space_friction_comp_16dof_assists_motion_and_fades_on_contact();
   phantom_baseline_and_fast_free_air_chasing_never_trigger_false_contact();

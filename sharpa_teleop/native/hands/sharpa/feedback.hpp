@@ -1,5 +1,6 @@
 #pragma once
 #include "common/feedback.hpp"
+#include "common/flexion_response.hpp"
 #include "encos_driver.hpp"
 #include "identity.hpp"
 #include <filesystem>
@@ -21,6 +22,7 @@ struct LinearAntiReboundConfig {
     double free_speed_load_exempt = 0.28;
     double capacity_floor = 0.65;
     bool finger_local_projection = false;
+    double abduction_load_gain = 1.0;
     bool l2_capacity_norm = false;
     bool thumb_pinch_assist = false;
     double zero_limit_margin_rad = 0.0;
@@ -78,6 +80,7 @@ private:
     VecG glove_vel_{}, glove_prev_pos_{};
     std::array<std::uint64_t, G> glove_stamp_{};
     LinearAntiReboundConfig anti_rebound_{};
+    FlexionResponse flexion_;
     LinearFrictionCompConfig friction_comp_{};
     double hardness_{1.0};
     double gain_{}, reflection_{}, ramp_{}, dwell_{}, release_dwell_{},

@@ -34,7 +34,7 @@ namespace {
 using Clock = std::chrono::steady_clock;
 using json = nlohmann::json;
 constexpr double pi = 3.14159265358979323846;
-constexpr double half_lsb = 20.0 / 4095.0;
+constexpr double half_lsb = encos_mit_torque_half_lsb;
 constexpr double vel_half_lsb = 10.0 / 4095.0;
 constexpr std::uint64_t feedback_age = 380000000;
 template <std::size_t G>

@@ -9,7 +9,7 @@
 namespace motorhand::native::sharpa {
 namespace {
 using Json = nlohmann::json;
-constexpr double half_lsb = 10. / 4095.;
+constexpr double half_lsb = encos_mit_torque_half_lsb;
 constexpr double full_turn = 6.283185307179586;
 template <class T> bool finite(const T& x) {
     for (double v : x) if (!std::isfinite(v)) return false;
@@ -154,6 +154,8 @@ FeedbackT<G>::FeedbackT(const std::filesystem::path& path,
             anti_rebound_.free_speed_load_exempt = ar.value("free_speed_load_exempt", anti_rebound_.free_speed_load_exempt);
             anti_rebound_.capacity_floor = ar.value("capacity_floor", anti_rebound_.capacity_floor);
             anti_rebound_.finger_local_projection = ar.value("finger_local_projection", anti_rebound_.finger_local_projection);
+            if (ar.contains("abduction_load_gain"))
+                anti_rebound_.abduction_load_gain = nonnegative(ar, "abduction_load_gain");
             anti_rebound_.l2_capacity_norm = ar.value("l2_capacity_norm", anti_rebound_.l2_capacity_norm);
             anti_rebound_.thumb_pinch_assist = ar.value("thumb_pinch_assist", anti_rebound_.thumb_pinch_assist);
             anti_rebound_.zero_limit_margin_rad = std::clamp(ar.value("zero_limit_margin_rad", anti_rebound_.zero_limit_margin_rad), 0.0, 0.45);
@@ -211,6 +213,11 @@ FeedbackT<G>::FeedbackT(const std::filesystem::path& path,
         feedback_age_ <= 0 || feedback_age_ > .45 || jac_age_ <= 0 ||
         jac_pose_delta_ <= 0)
         throw std::invalid_argument("Sharpa反馈公共参数无效");
+    if constexpr (G == 16) {
+        if (linear_ && anti_rebound_.enabled)
+            flexion_.configure(motor, expected_source_ == torque_source ? FlexionResponse::Source::torque
+                                                                       : FlexionResponse::Source::simulation);
+    }
     const auto raw_cap = array<G>(j, "glove_max_output_torque_nm");
     const auto raw_slew = array<G>(slew_src, "max_torque_slew_nm_s");
     VecG raw_motor_gain{};
@@ -234,6 +241,12 @@ FeedbackT<G>::FeedbackT(const std::filesystem::path& path,
         ack_cap_[model] = raw_cap[raw] / factor;
         slew_[model] = raw_slew[raw] / factor;
         motor_gain_[model] = raw_motor_gain[raw];
+        if constexpr (G == 16) {
+            if (model >= 12 && anti_rebound_.enabled &&
+                (anti_rebound_.abduction_load_gain <= 0. ||
+                 motor_gain_[model] * anti_rebound_.abduction_load_gain > 4.))
+                throw std::invalid_argument("Sharpa 侧摆合成增益需大于 0 且不超过 4");
+        }
         friction_coulomb_model_[model] = raw_fric_coulomb[raw] / factor;
         friction_max_model_[model] = std::min(cap_[model], raw_fric_max[raw] / factor);
         if (!std::isfinite(cap_[model]) || !std::isfinite(ack_cap_[model]) ||
@@ -253,6 +266,7 @@ void FeedbackT<G>::set_motor_limits(const VecG& lo, const VecG& hi) {
 }
 template <std::size_t G>
 void FeedbackT<G>::clear_contact() {
+    flexion_.reset();
     for (int i = 0; i < 22; ++i) clear_axis(i);
 }
 template <std::size_t G>
@@ -368,7 +382,9 @@ FeedbackResult<22, G> FeedbackT<G>::step(const JointArray<22>& target, const Han
         }
     }
     JointArray<22> effective_fraction{};
-    JointArray<22> raw_load_mag{};
+    FlexionSample<22> flexion_sample{effective_fraction};
+    if (geometry) flexion_.begin_frame(hand.received_ns, glove.oldest_ns, now, has_velocity);
+    JointArray<22> raw_load_mag{}, lateral_fraction{};
     const double load_alpha = -std::expm1(-full_turn * filter_hz_ * (linear_ ? hand_dt : dt));
     const double output_alpha = -std::expm1(-full_turn * output_filter_hz_ * dt);
     for (int i = 0; i < 22; ++i) {
@@ -391,14 +407,13 @@ FeedbackResult<22, G> FeedbackT<G>::step(const JointArray<22>& target, const Han
                 baseline_[i] += b_alpha * (corrected - baseline_[i]);
             }
         }
+        const bool shape_mcp = flexion_.enabled() && (i == 5 || i == 9 || i == 13 || i == 18);
         double sample_for_filter = corrected;
         if (use_anti_rebound && has_velocity &&
             anti_rebound_.free_speed_end_rad_s > anti_rebound_.free_speed_start_rad_s) {
             const double raw_base_pre = is_sim_source ? 0.0 : baseline_[i];
-            const double eff_base_pre = (corrected * raw_base_pre > 0.0)
-                ? std::copysign(std::min(std::abs(raw_base_pre), std::abs(corrected)), raw_base_pre)
-                : 0.0;
-            const double delta_pre = corrected - eff_base_pre;
+            const double delta_pre = remove_load_bias(corrected, raw_base_pre);
+            const double eff_base_pre = corrected - delta_pre;
             const double s_pre = (delta_pre >= 0.0) ? 1.0 : -1.0;
             const double min_db_pre = is_sim_source ? std::min(0.012, anti_rebound_.deadband_min_load)
                                                     : anti_rebound_.deadband_min_load;
@@ -406,7 +421,9 @@ FeedbackResult<22, G> FeedbackT<G>::step(const JointArray<22>& target, const Han
             const double db_pre = std::clamp(anti_rebound_.deadband_fraction * reference_[i], min_db_pre, max_db_pre);
             const double raw_mag_pre = std::max(0.0, std::abs(delta_pre) - db_pre) / std::max(1e-6, reference_[i] - db_pre);
             const double along_v_pre = s_pre * velocity[i];
-            if (along_v_pre > anti_rebound_.free_speed_start_rad_s &&
+            if (shape_mcp) {
+                sample_for_filter = eff_base_pre + delta_pre * FlexionResponse::moving_weight(along_v_pre, delta_pre);
+            } else if (along_v_pre > anti_rebound_.free_speed_start_rad_s &&
                 raw_mag_pre < anti_rebound_.free_speed_load_exempt) {
                 const double denom = anti_rebound_.free_speed_end_rad_s - anti_rebound_.free_speed_start_rad_s;
                 const double u_v = std::clamp((along_v_pre - anti_rebound_.free_speed_start_rad_s) / denom, 0.0, 1.0);
@@ -427,14 +444,16 @@ FeedbackResult<22, G> FeedbackT<G>::step(const JointArray<22>& target, const Han
         if (use_anti_rebound) {
             // 零边界静偏置扣除：静置回归 0.000 时绝不反向扣出幽灵负载，同时完整扣除真实常值偏置。
             const double raw_base = is_sim_source ? 0.0 : baseline_[i];
-            const double eff_base = (filtered_[i] * raw_base > 0.0)
-                ? std::copysign(std::min(std::abs(raw_base), std::abs(filtered_[i])), raw_base)
-                : 0.0;
-            const double load_used = filtered_[i] - eff_base;
+            const double load_used = remove_load_bias(filtered_[i], raw_base);
+            const double live = remove_load_bias(corrected, raw_base);
+            flexion_sample.observe(i, live, load_used, target[i] - hand.position_rad[i]);
             const double min_db = is_sim_source ? std::min(0.012, anti_rebound_.deadband_min_load)
                                                 : anti_rebound_.deadband_min_load;
             const double max_db = std::min(0.55 * reference_[i], std::max(min_db, anti_rebound_.deadband_max_load));
-            const double db = std::clamp(anti_rebound_.deadband_fraction * reference_[i], min_db, max_db);
+            double db = std::clamp(anti_rebound_.deadband_fraction * reference_[i], min_db, max_db);
+            if (shape_mcp)
+                db = flexion_.mcp_deadband_nm(db, load_used, flexion_sample.error[i], velocity[i]);
+            flexion_sample.deadband[i] = db;
             const double span = std::max(1e-6, reference_[i] - db);
             const double raw_mag = std::max(0.0, std::abs(load_used) - db) / span;
             const double u_on = anti_rebound_.onset_span_fraction > 1e-6
@@ -472,7 +491,9 @@ FeedbackResult<22, G> FeedbackT<G>::step(const JointArray<22>& target, const Han
                 }
             }
 
-            eff *= w_brake * w_free;
+            // MCP 直接屈伸在滤波前已处理速度。侧摆的交叉项仍保留空挥抑制。
+            lateral_fraction[i] = eff * w_brake * w_free;
+            eff *= w_brake * (shape_mcp ? 1. : w_free);
             if (anti_rebound_.thumb_pinch_assist && i < 5) {
                 if (i == 3) {
                     // 无手套对应自由度的拇指侧摆轴 right_thumb_MCP_AA 在空载对指时易由 w_pad_oppose 扭出内力，抑制其 load_fraction 误亮
@@ -589,6 +610,7 @@ FeedbackResult<22, G> FeedbackT<G>::step(const JointArray<22>& target, const Han
                         continue;
                     }
                     double p_rc = projection(row, col);
+                    double load_fraction = effective_fraction[col];
                     if (use_anti_rebound && anti_rebound_.thumb_pinch_assist && row < 4 && col < 5) {
                         // Sharpa 第 4 轴 right_thumb_MCP_AA (col=3) 在 4-DOF 手套拇指上无对应自由度，
                         // 对指区间内主要由 w_pad_oppose 指腹对置约束驱动扭转，抑制其伪雅可比幅值以防反向翻号或稀释容量。
@@ -621,9 +643,12 @@ FeedbackResult<22, G> FeedbackT<G>::step(const JointArray<22>& target, const Han
                     }
                     if constexpr (G == 16) {
                         if (use_anti_rebound && row >= 12 && row < 16) {
+                            load_fraction = lateral_fraction[col];
                             constexpr std::array<int, 4> finger_aa_col{6, 10, 14, 19};
                             const int aa_col = finger_aa_col[row - 12];
                             if (col == aa_col) {
+                                // 只增强同指侧摆负载，不改变雅可比归一化、屈伸及小指掌根的权重。
+                                load_fraction *= anti_rebound_.abduction_load_gain;
                                 if (std::abs(p_rc) > 1e-4) {
                                     p_rc = std::copysign(std::max(std::abs(p_rc), 0.70), p_rc);
                                 }
@@ -635,15 +660,20 @@ FeedbackResult<22, G> FeedbackT<G>::step(const JointArray<22>& target, const Han
                     }
                     capacity += std::abs(p_rc);
                     capacity_sq += p_rc * p_rc;
-                    projected += p_rc * effective_fraction[col];
+                    projected += p_rc * load_fraction;
                 }
                 if (use_anti_rebound) {
                     const double raw_cap_norm = anti_rebound_.l2_capacity_norm ? std::sqrt(capacity_sq) : capacity;
                     const double denom = std::max(raw_cap_norm, std::max(1e-6, anti_rebound_.capacity_floor));
+                    const double net = projected;
                     projected = raw_cap_norm > 1e-8
                         ? -gain_ * hardness_ * motor_gain_[row] * cap_[row] * std::clamp(projected / denom, -1., 1.)
                         : 0.0;
                     projected = std::clamp(projected, -cap_[row], cap_[row]);
+                    if constexpr (G == 16) {
+                        projected = flexion_.apply(row, projected, net, projection.row(row).data(), flexion_sample,
+                                                   velocity, gain_ * motor_gain_[row], hardness_, cap_[row]);
+                    }
                     if (std::abs(projected) > 1e-6) {
                         const double s_r = (projected > 0.0) ? 1.0 : -1.0;
                         const double dq = std::clamp(glove_vel_[row], -4.0, 4.0);
@@ -678,7 +708,7 @@ FeedbackResult<22, G> FeedbackT<G>::step(const JointArray<22>& target, const Han
                 contact_wanted = 0.0;
             } else if (std::abs(contact_wanted) >= std::abs(prev_contact)) {
                 const double rise_rate = slew_[row] * (1.0 + std::clamp(press_speed / 0.6, 0.0, 1.5));
-                contact_wanted = std::copysign(std::min(std::abs(contact_wanted), std::abs(prev_contact) + rise_rate * history_dt), contact_wanted);
+                contact_wanted = std::copysign(std::min(std::abs(contact_wanted), std::abs(prev_contact) + rise_rate * flexion_.rise_dt(row, history_dt)), contact_wanted);
                 if (anti_rebound_.output_filter_hz > 0.0 && history_dt > 0.0) {
                     const double out_a = -std::expm1(-full_turn * anti_rebound_.output_filter_hz * history_dt);
                     contact_wanted = prev_contact + out_a * (contact_wanted - prev_contact);

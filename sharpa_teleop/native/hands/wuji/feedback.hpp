@@ -1,5 +1,6 @@
 #pragma once
 #include "common/feedback.hpp"
+#include "common/flexion_response.hpp"
 #include "encos_driver.hpp"
 #include <filesystem>
 #include <string>
@@ -24,6 +25,7 @@ struct LinearAntiReboundConfig {
     double free_speed_load_exempt = 0.28;
     double capacity_floor = 0.65;
     bool finger_local_projection = false;
+    double abduction_load_gain = 1.0;
     bool l2_capacity_norm = false;
     double zero_limit_margin_rad = 0.0;
     double glove_velocity_filter_hz = 20.0;
@@ -47,7 +49,8 @@ public:
               const std::array<EncosMotorCalibration, G>& cal,
               std::string expected_source = current_load_source,
               std::uint64_t startup_delay_ns = 0,
-              double hardness = 1.0);
+              double hardness = 1.0,
+              bool stabilize_pinch = false);
     void set_motor_limits(const VecG&, const VecG&) override;
     void reset(std::uint64_t now_ns) override;
     FeedbackResult<20, G> step(const JointArray<20>&, const HandState<20>&,
@@ -59,6 +62,23 @@ public:
 private:
     void clear_axis(int);
     void clear_contact();
+    struct ThumbMotion {
+        double extreme{};
+        int direction{};
+        std::uint64_t stamp{}, last_turn{};
+    };
+    std::array<ThumbMotion, 4> thumb_motion_{};
+    std::uint64_t vibration_ns_{};
+    bool stabilize_pinch_{};
+    struct PinchResponse {
+        std::array<double, 5> near{}, gain{1., 1., 1., 1., 1.};
+    };
+    std::array<double, 4> pinch_distance_{}, pinch_micromotion_{};
+    std::array<double, 5> pinch_reduction_{};
+    std::array<std::uint64_t, 5> pinch_moving_ns_{};
+    std::uint64_t pinch_stamp_{};
+    bool pinch_near_{};
+    PinchResponse pinch_response(const GloveFrameT<G>&, const GlovePoseT<G>&, std::uint64_t now);
     JointArray<20> reference_{}, bias_{}, sign_{}, on_{}, off_{}, error_on_{},
         error_off_{}, stalled_{}, stiffness_{}, damping_{}, load_scale_{};
     JointArray<20> filtered_{}, baseline_{}, last_position_{}, last_target_{}, contact_output_{};
@@ -70,6 +90,7 @@ private:
     VecG glove_vel_{}, glove_prev_pos_{};
     std::array<std::uint64_t, G> glove_stamp_{};
     LinearAntiReboundConfig anti_rebound_{};
+    FlexionResponse flexion_;
     double hardness_{1.0};
     double gain_{}, reflection_{}, ramp_{}, dwell_{}, release_dwell_{},
         filter_hz_{}, feedback_age_{}, jac_age_{}, jac_pose_delta_{},

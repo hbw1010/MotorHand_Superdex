@@ -9,6 +9,10 @@
 
 namespace motorhand::native {
 
+// G4 的 MIT 力矩为 12 位、范围 ±20。零指令落在相邻两个编码之间。
+// 驱动与反馈控制器必须使用相同的半步长，避免卸力后误判换向。
+inline constexpr double encos_mit_torque_half_lsb = 20.0 / 4095.0;
+
 // Indexed in GLOVE_JOINTS order; torque caps are nominal, not measured output.
 struct EncosMotorCalibration {
     int raw_motor_id{};

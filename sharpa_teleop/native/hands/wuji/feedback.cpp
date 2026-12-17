@@ -10,7 +10,7 @@
 namespace motorhand::native::wuji {
 namespace {
 using Json = nlohmann::json;
-constexpr double half_lsb = 10. / 4095.;
+constexpr double half_lsb = encos_mit_torque_half_lsb;
 constexpr double full_turn = 6.283185307179586;
 
 // 官方 WujiHand2 MJCF actuatorfrcrange (Nm) 名义参考力矩（用于仿真接触力矩归一化）
@@ -78,8 +78,9 @@ FeedbackT<G>::FeedbackT(const std::filesystem::path& contact_path,
                         const std::array<EncosMotorCalibration, G>& cal,
                         std::string expected_source,
                         std::uint64_t startup_delay_ns,
-                        double hardness)
-    : hardness_(std::clamp(hardness, 0.0, 1.0)),
+                        double hardness, bool stabilize_pinch)
+    : stabilize_pinch_(stabilize_pinch && G == 16 && linear && expected_source == current_load_source),
+      hardness_(std::clamp(hardness, 0.0, 1.0)),
       expected_source_(std::move(expected_source)),
       linear_(linear),
       startup_delay_ns_(startup_delay_ns) {
@@ -140,6 +141,10 @@ FeedbackT<G>::FeedbackT(const std::filesystem::path& contact_path,
         anti_rebound_.free_speed_load_exempt = ar.value("free_speed_load_exempt", anti_rebound_.free_speed_load_exempt);
         anti_rebound_.capacity_floor = ar.value("capacity_floor", anti_rebound_.capacity_floor);
         anti_rebound_.finger_local_projection = ar.value("finger_local_projection", anti_rebound_.finger_local_projection);
+        if constexpr (G == 16) {
+            if (ar.contains("abduction_load_gain"))
+                anti_rebound_.abduction_load_gain = nonnegative(ar, "abduction_load_gain");
+        }
         anti_rebound_.l2_capacity_norm = ar.value("l2_capacity_norm", anti_rebound_.l2_capacity_norm);
         anti_rebound_.zero_limit_margin_rad = std::clamp(ar.value("zero_limit_margin_rad", anti_rebound_.zero_limit_margin_rad), 0.0, 0.45);
         anti_rebound_.glove_velocity_filter_hz = ar.value("glove_velocity_filter_hz", anti_rebound_.glove_velocity_filter_hz);
@@ -168,6 +173,12 @@ FeedbackT<G>::FeedbackT(const std::filesystem::path& contact_path,
         feedback_age_ <= 0 || feedback_age_ > 0.2 || jac_age_ <= 0 || jac_pose_delta_ <= 0)
         throw std::invalid_argument("Wuji反馈公共参数无效");
 
+    if constexpr (G == 16) {
+        if (linear_ && anti_rebound_.enabled) {
+            const auto source = is_sim ? FlexionResponse::Source::simulation : FlexionResponse::Source::current;
+            flexion_.configure_wuji(motor, source, anti_rebound_.abduction_load_gain);
+        }
+    }
     const auto raw_cap = array<G>(motor, "glove_max_output_torque_nm");
     const auto raw_slew = array<G>(motor, "max_torque_slew_nm_s");
     VecG raw_motor_gain{};
@@ -191,6 +202,12 @@ FeedbackT<G>::FeedbackT(const std::filesystem::path& contact_path,
         ack_cap_[model] = raw_cap[raw] / factor;
         slew_[model] = raw_slew[raw] / factor;
         motor_gain_[model] = raw_motor_gain[raw];
+        if constexpr (G == 16) {
+            if (model >= 12 && anti_rebound_.enabled &&
+                (anti_rebound_.abduction_load_gain <= 0. ||
+                 motor_gain_[model] * anti_rebound_.abduction_load_gain > 4.))
+                throw std::invalid_argument("Wuji 侧摆合成增益需大于 0 且不超过 4");
+        }
     }
 }
 
@@ -206,7 +223,109 @@ void FeedbackT<G>::set_motor_limits(const VecG& lo, const VecG& hi) {
 
 template <std::size_t G>
 void FeedbackT<G>::clear_contact() {
+    flexion_.reset();
+    thumb_motion_ = {};
+    vibration_ns_ = pinch_stamp_ = 0;
+    pinch_reduction_ = {};
+    pinch_moving_ns_ = {};
+    pinch_distance_ = {};
+    pinch_micromotion_ = {};
+    pinch_near_ = false;
     for (int i = 0; i < 20; ++i) clear_axis(i);
+}
+
+// 在手套指尖即将靠拢时就限制建力，不能依赖振动已经发生。
+// 手套闭链任务点按拇指、食指、中指、无名指、小指排列，单位为米。
+template <std::size_t G>
+auto FeedbackT<G>::pinch_response(const GloveFrameT<G>& glove, const GlovePoseT<G>& pose,
+                                 std::uint64_t now) -> PinchResponse {
+    const auto smooth = [](double value, double start, double end) {
+        const double x = std::clamp((value - start) / (end - start), 0., 1.);
+        return x * x * (3. - 2. * x);
+    };
+    PinchResponse response;
+    const auto stamp = glove.oldest_ns;
+    const double dt = pinch_stamp_ && stamp > pinch_stamp_ ? (stamp - pinch_stamp_) * 1e-9 : 0.;
+    std::array<double, 5> speed{}, motion{}, fine_motion{};
+    for (std::size_t row = 0; row < G; ++row) {
+        const int finger = glove_finger_index<G>(row);
+        if (finger >= 0) speed[finger] = std::max(speed[finger], std::abs(glove_vel_[row]));
+    }
+    double nearest = 1.;
+    for (int f = 1; f <= 4; ++f) {
+        double d2 = 0.;
+        for (int j = 0; j < 3; ++j) {
+            const double delta = pose.points_m[12+j] - pose.points_m[12+f*12+j];
+            d2 += delta * delta;
+        }
+        const double distance = std::sqrt(d2);
+        nearest = std::min(nearest, distance);
+        const double proximity = 1. - smooth(distance, .032, .050);
+        response.near[f] = proximity;
+        response.near[0] = std::max(response.near[0], proximity);
+        const double closing = dt > 0. && dt <= .060 ? (pinch_distance_[f-1] - distance) / dt : 0.;
+        if (stamp > pinch_stamp_) {
+            pinch_distance_[f-1] = distance;
+            // 将碰未碰时，相对微动比单个电机速度更敏感。按距离变化的绝对值
+            // 积累，避免往复抵消。截断快速运动的输入，避免停住后延长减力。
+            double& micro = pinch_micromotion_[f-1];
+            if (dt > .060) micro = 0.;
+            else micro += -std::expm1(-dt / .040) * (std::min(.006, std::abs(closing)) - micro);
+        }
+        fine_motion[f] = proximity * .72 * smooth(pinch_micromotion_[f-1], .0008, .0032);
+        fine_motion[0] = std::max(fine_motion[0], fine_motion[f]);
+        const double approach = smooth(closing, .012, .055);
+        motion[f] = proximity * std::max(approach, smooth(speed[f], .12, .55));
+        motion[0] = std::max(motion[0], proximity * std::max(approach, smooth(speed[0], .12, .55)));
+    }
+    // 进出区间留出迟滞，防止边界附近的细小往复清掉换向记录。
+    pinch_near_ = nearest < (pinch_near_ ? .048 : .038);
+    for (int i = 0; i < 4; ++i) {
+        auto& m = thumb_motion_[i];
+        const auto sample = glove.received_ns[i];
+        const double q = glove.motor_rad[i];
+        if (!pinch_near_ || !m.stamp || sample < m.stamp || sample - m.stamp > 60'000'000) {
+            m = {q, 0, sample, 0};
+            continue;
+        }
+        if (sample == m.stamp) continue;
+        m.stamp = sample;
+        const double delta = q - m.extreme;
+        if (m.direction * delta > 0.) {
+            m.extreme = q;
+        } else if (std::abs(delta) >= (m.direction ? .0035 : .00175)) {
+            // 首帧可能恰在摆动中心，先用半个行程确定方向，后续换向仍需完整行程。
+            if (m.direction) {
+                if (m.last_turn && sample - m.last_turn <= 160'000'000) vibration_ns_ = now;
+                m.last_turn = sample;
+            }
+            m.direction = delta > 0. ? 1 : -1;
+            m.extreme = q;
+        }
+    }
+    // 仅限制防抖倍率的变化，绝不对电流、卸载或反向指令做保持。
+    if (stamp > pinch_stamp_) {
+        pinch_stamp_ = stamp;
+        const double elapsed = std::min(.020, dt);
+        for (int f = 0; f < 5; ++f) {
+            if (std::max(motion[f], fine_motion[f]) > .20) pinch_moving_ns_[f] = stamp;
+            const double peak = f == 0 ? .84 : .72;
+            double reduction = peak * motion[f];
+            if (f == 0 && vibration_ns_) {
+                const double restore = smooth((now - vibration_ns_) * 1e-9, .16, .36);
+                reduction = std::max(reduction, .90 * (1. - restore));
+            }
+            // 慢速微动只允许每 20 ms 渐降 4 个百分点，防止保护本身引起反冲。
+            // 快速碰撞或持续换向仍允许每 20 ms 降 20 个百分点。
+            const double fine = std::min(peak * fine_motion[f], pinch_reduction_[f] + 2. * elapsed);
+            reduction = std::max(reduction, fine);
+            // 静稳 60 ms 后再恢复，避免速度在零点附近反复开关大增益。
+            const double recovery = stamp - pinch_moving_ns_[f] < 60'000'000 ? 0. : elapsed / .22;
+            pinch_reduction_[f] += std::clamp(reduction - pinch_reduction_[f], -recovery, 10. * elapsed);
+        }
+    }
+    for (int f = 0; f < 5; ++f) response.gain[f] = 1. - pinch_reduction_[f];
+    return response;
 }
 
 template <std::size_t G>
@@ -252,7 +371,7 @@ FeedbackResult<20, G> FeedbackT<G>::step(const JointArray<20>& target, const Han
         (hand.has_velocity && !finite(hand.velocity_rad_s)) ||
         !finite(glove.motor_rad) || !finite(pose.motor_rad) ||
         !finite(pose.joint_rad) || !finite(pose.motor_jacobian) || !finite(jac) ||
-        !finite(jac_reference))
+        (stabilize_pinch_ && !finite(pose.points_m)) || !finite(jac_reference))
         stop();
 
     bool geometry = fresh(jac_ns, now, jac_age_) && jac_ns <= glove.oldest_ns &&
@@ -305,6 +424,7 @@ FeedbackResult<20, G> FeedbackT<G>::step(const JointArray<20>& target, const Han
     if (!geometry) clear_contact();
     const bool use_anti_rebound = linear_ && anti_rebound_.enabled;
     const bool is_sim_source = (expected_source_ == sim_contact_load_source);
+    const bool small_gap = flexion_.small_gap_current();
     if (use_anti_rebound) {
         for (std::size_t row = 0; row < G; ++row) {
             const auto t = glove.received_ns[row];
@@ -323,6 +443,8 @@ FeedbackResult<20, G> FeedbackT<G>::step(const JointArray<20>& target, const Han
         }
     }
     JointArray<20> effective_fraction{};
+    FlexionSample<20> flexion_sample{effective_fraction};
+    if (geometry) flexion_.begin_frame(hand.received_ns, glove.oldest_ns, now, has_velocity);
     const double load_alpha = -std::expm1(-full_turn * filter_hz_ * (linear_ ? hand_dt : dt));
     const double output_alpha = -std::expm1(-full_turn * output_filter_hz_ * dt);
     for (int i = 0; i < 20; ++i) {
@@ -340,20 +462,38 @@ FeedbackResult<20, G> FeedbackT<G>::step(const JointArray<20>& target, const Han
                 baseline_count_[i] < anti_rebound_.baseline_frames) {
                 const double spd = has_velocity ? std::abs(velocity[i]) : 0.0;
                 const double err = std::abs(target[i] - hand.position_rad[i]);
-                if (std::abs(corrected) <= anti_rebound_.baseline_max_load && spd < 0.25 && err < 0.035) {
+                const bool continuous = !small_gap || (has_velocity && hand_dt <= max_gap_);
+                if (continuous && std::abs(corrected) <= anti_rebound_.baseline_max_load && spd < 0.25 && err < 0.035) {
                     const int n = ++baseline_count_[i];
                     baseline_[i] += (corrected - baseline_[i]) / static_cast<double>(n);
                 } else {
-                    baseline_count_[i] = anti_rebound_.baseline_frames;
+                    // 启动已有负载或运动时，只保留基础反馈。下次静止时重新连续采集空载。
+                    if (small_gap) {
+                        baseline_count_[i] = 0;
+                        baseline_[i] = 0.;
+                    } else {
+                        baseline_count_[i] = anti_rebound_.baseline_frames;
+                    }
                 }
             }
-            const double load_used = filtered_[i] - (is_sim_source ? 0.0 : baseline_[i]);
+            const double raw_base = is_sim_source ? 0. : baseline_[i];
+            const double load_used = remove_load_bias(filtered_[i], raw_base);
+            const double live = remove_load_bias(corrected, raw_base);
+            flexion_sample.observe(i, live, load_used, target[i] - hand.position_rad[i]);
+            flexion_sample.baseline[i] = raw_base;
+            flexion_sample.baseline_pending[i] = small_gap && anti_rebound_.auto_baseline &&
+                                                 baseline_count_[i] < anti_rebound_.baseline_frames;
             const double min_db = is_sim_source ? std::min(0.012, anti_rebound_.deadband_min_load)
                                                 : anti_rebound_.deadband_min_load;
             const double max_db = std::min(0.55 * reference_[i], std::max(min_db, anti_rebound_.deadband_max_load));
-            const double db = std::clamp(anti_rebound_.deadband_fraction * reference_[i], min_db, max_db);
+            double db = std::clamp(anti_rebound_.deadband_fraction * reference_[i], min_db, max_db);
+            if (flexion_.enabled() && is_sim_source && i >= 4 && i % 4 == 0)
+                db = flexion_.mcp_deadband_nm(db, load_used, flexion_sample.error[i], velocity[i]);
+            flexion_sample.deadband[i] = db;
             const double span = std::max(1e-6, reference_[i] - db);
-            const double raw_mag = std::max(0.0, std::abs(load_used) - db) / span;
+            // 建力仍经低通；松手时用同向瞬时值限制基础反射，避免滤波尾值拖住手指。
+            const double reflected = small_gap ? flexion_sample.load[i] : load_used;
+            const double raw_mag = std::max(0.0, std::abs(reflected) - db) / span;
             const double u_on = anti_rebound_.onset_span_fraction > 1e-6
                 ? std::clamp(raw_mag / anti_rebound_.onset_span_fraction, 0.0, 1.0)
                 : (raw_mag > 0.0 ? 1.0 : 0.0);
@@ -456,7 +596,12 @@ FeedbackResult<20, G> FeedbackT<G>::step(const JointArray<20>& target, const Han
     const double x = std::clamp((now - reset_ns_) * 1e-9 / ramp_, 0., 1.);
     const double ramp = x * x * x * (10 + x * (-15 + 6 * x));
     const double history_dt = (now - history_ns_) * 1e-9;
+    const auto pinch = stabilize_pinch_ && geometry ? pinch_response(glove, pose, now) : PinchResponse{};
     for (std::size_t row = 0; row < G; ++row) {
+        const bool thumb = stabilize_pinch_ && row < 4;
+        const int row_finger = glove_finger_index<G>(row);
+        const double pinch_scale = row_finger >= 0 ? pinch.gain[row_finger] : 1.;
+        const double proximity = row_finger >= 0 ? pinch.near[row_finger] : 0.;
         double projected = 0;
         double press_speed = 0.0;
         double retreat_speed = 0.0;
@@ -464,7 +609,6 @@ FeedbackResult<20, G> FeedbackT<G>::step(const JointArray<20>& target, const Han
             if (linear_) {
                 double capacity = 0;
                 double capacity_sq = 0;
-                const int row_finger = glove_finger_index<G>(row);
                 for (int col = 0; col < 20; ++col) {
                     if (use_anti_rebound && anti_rebound_.finger_local_projection &&
                         row_finger >= 0 && wuji_finger_index(col) != row_finger) {
@@ -473,15 +617,28 @@ FeedbackResult<20, G> FeedbackT<G>::step(const JointArray<20>& target, const Han
                     const double p_rc = projection(row, col);
                     capacity += std::abs(p_rc);
                     capacity_sq += p_rc * p_rc;
-                    projected += p_rc * effective_fraction[col];
+                    // 每指 S2 为侧摆，仅增强同指侧向负载，保留原雅可比和屈伸交叉项。
+                    double fraction = effective_fraction[col];
+                    if constexpr (G == 16) {
+                        if (use_anti_rebound && row >= 12 && col == 4 * row_finger + 1)
+                            fraction *= anti_rebound_.abduction_load_gain;
+                    }
+                    projected += p_rc * fraction;
                 }
                 if (use_anti_rebound) {
                     const double raw_cap_norm = anti_rebound_.l2_capacity_norm ? std::sqrt(capacity_sq) : capacity;
                     const double denom = std::max(raw_cap_norm, std::max(1e-6, anti_rebound_.capacity_floor));
+                    const double net = projected;
                     projected = raw_cap_norm > 1e-8
                         ? -gain_ * hardness_ * motor_gain_[row] * cap_[row] * std::clamp(projected / denom, -1., 1.)
                         : 0.0;
                     projected = std::clamp(projected, -cap_[row], cap_[row]);
+                    if constexpr (G == 16) {
+                        const double travel = projected < 0. ? pose.motor_rad[row] - lower_[row]
+                                                            : upper_[row] - pose.motor_rad[row];
+                        projected = flexion_.apply(row, projected, net, projection.row(row).data(), flexion_sample,
+                                                   velocity, gain_ * motor_gain_[row], hardness_, cap_[row], travel);
+                    }
                     if (std::abs(projected) > 1e-6) {
                         const double s_r = (projected > 0.0) ? 1.0 : -1.0;
                         const double dq = std::clamp(glove_vel_[row], -4.0, 4.0);
@@ -495,6 +652,11 @@ FeedbackResult<20, G> FeedbackT<G>::step(const JointArray<20>& target, const Han
                             damped /= (1.0 + retreat_speed / anti_rebound_.retreat_speed_scale_rad_s);
                         }
                         projected = (damped * projected > 0.0) ? damped : 0.0;
+                        if (thumb) {
+                            // 不让回退速度在 0.12 rad/s 附近来回切换整段反力。
+                            const double fade = std::clamp((retreat_speed - .08) / .27, 0., 1.);
+                            projected *= 1. - fade * fade * (3. - 2. * fade);
+                        }
                     }
                 } else {
                     projected = capacity > 0 ? -gain_ * cap_[row] * std::clamp(projected / capacity, -1., 1.) : 0;
@@ -504,6 +666,7 @@ FeedbackResult<20, G> FeedbackT<G>::step(const JointArray<20>& target, const Han
                     projected += gain_ * reflection_ * projection(row, col) * out.virtual_hand_nm[col];
             }
         }
+        projected *= pinch_scale;
         if (!std::isfinite(projected)) stop();
         out.projected_motor_nm[row] = projected;
         double wanted = std::clamp(projected * ramp, -cap_[row], cap_[row]);
@@ -513,8 +676,10 @@ FeedbackResult<20, G> FeedbackT<G>::step(const JointArray<20>& target, const Han
             if (history_[row] * wanted < 0.0) {
                 wanted = 0.0;
             } else if (std::abs(wanted) >= std::abs(history_[row])) {
-                const double rise_rate = slew_[row] * (1.0 + std::clamp(press_speed / 0.6, 0.0, 1.5));
-                wanted = std::copysign(std::min(std::abs(wanted), std::abs(history_[row]) + rise_rate * history_dt), wanted);
+                // 近距离压入取消随速度加快的爬升倍率，限制瞬态建力而不限制卸力。
+                const double fast = 1. + std::clamp(press_speed / .6, 0., 1.5);
+                const double rise_rate = slew_[row] * (fast + proximity * (.50 - fast));
+                wanted = std::copysign(std::min(std::abs(wanted), std::abs(history_[row]) + rise_rate * flexion_.rise_dt(row, history_dt)), wanted);
                 if (anti_rebound_.output_filter_hz > 0.0 && history_dt > 0.0) {
                     const double out_a = -std::expm1(-full_turn * anti_rebound_.output_filter_hz * history_dt);
                     wanted = history_[row] + out_a * (wanted - history_[row]);
@@ -522,7 +687,10 @@ FeedbackResult<20, G> FeedbackT<G>::step(const JointArray<20>& target, const Han
             } else {
                 const double fall_rate = slew_[row] * std::max(1.0, anti_rebound_.unload_slew_multiplier);
                 const double decayed = std::max(0.0, std::abs(history_[row]) - fall_rate * history_dt);
-                if (retreat_speed > 0.12 || std::abs(wanted) < 1e-4) {
+                if ((thumb && retreat_speed > .08) || pinch_scale < 1.) {
+                    // 已按方向和速度连续减力，直接采用减小后的值，不再叠加历史下限或强制清零。
+                    if (std::abs(wanted) < 1e-4) wanted = 0.;
+                } else if (retreat_speed > 0.12 || std::abs(wanted) < 1e-4) {
                     wanted = (std::abs(wanted) < 1e-4 && retreat_speed > 0.05)
                         ? 0.0
                         : std::copysign(std::min(std::abs(wanted), decayed), history_[row]);
@@ -558,6 +726,11 @@ FeedbackResult<20, G> FeedbackT<G>::step(const JointArray<20>& target, const Han
                 const double u = (eff_hi - pose.motor_rad[row]) / (0.35 * hi_margin);
                 wanted *= u * u * (3.0 - 2.0 * u);
             }
+        }
+        if (small_gap) {
+            // 基础反射、增强与运动阻尼合并后也遵循所选硬度，并给 MIT 舍入留半步。
+            const double limit = std::max(0., cap_[row] - (1. - hardness_) * ack_cap_[row]);
+            wanted = std::clamp(wanted, -limit, limit);
         }
         out.model_motor_nm[row] = wanted;
         if (use_anti_rebound && std::abs(wanted) > 0.03 && anti_rebound_.local_kd_max > 0.0) {
