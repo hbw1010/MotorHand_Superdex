@@ -37,12 +37,13 @@ public:
     using ImpedanceSub = DriverImpedanceSubmissionT<G>;
 
     explicit EncosDriverT(const std::string& mapping_path,
-                          const std::string& force_limits_path = {});
+                          const std::string& force_limits_path = {},
+                          const std::string& limits_key = {});
 #ifdef MOTORHAND_ENCOS_OFFLINE_TEST
     // Explicit PTY-only injection, unavailable in production builds.
     struct OfflineTestPorts { std::array<std::string, 3> paths; };
     EncosDriverT(const std::string& mapping_path, const std::string& force_limits_path,
-                 const OfflineTestPorts& ports);
+                 const OfflineTestPorts& ports, const std::string& limits_key = {});
 #endif
     ~EncosDriverT();
     EncosDriverT(const EncosDriverT&) = delete;

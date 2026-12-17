@@ -214,12 +214,31 @@ void check_quantized_release(const std::filesystem::path& contact, const std::fi
             assert(std::abs(second[i] - neutral[i]) < .01);
             assert(oppose * small[i] > std::abs(neutral[i]) + 1.);
             assert(oppose * medium[i] > oppose * small[i]);
-            assert(oppose * blocked[i] > oppose * medium[i]);
+            if (i < 12) assert(oppose * blocked[i] > oppose * medium[i]);
+            else assert(oppose * medium[i] > 6.98 && std::abs(blocked[i] - medium[i]) < .01);
             assert(oppose * blocked[i] > (i >= 12 ? 4. : 6.));
             assert(std::abs(released[i]) < .05 && idle[i] == 0.);
             assert(oppose * light[i] > .9);
             assert(withdrawing[i] == 0.);
         }
+        // 真机电流前馈下，四指确认持续侧推后应能到达 G4 的最高合法码。
+        for (int f = 1; f <= 4; ++f) pose.points_m[12 + 12*f] = .10;
+        settle(0., 0.);
+        const auto early_side = settle(sign * .15, sign * .02);
+        const auto full_side = settle(sign * .22, sign * .03);
+        for (int i = 12; i < 16; ++i) {
+            assert(sign * early_side[i] > 2.0 && sign * early_side[i] < 5.);
+            assert(sign * full_side[i] > 6.98 && sign * full_side[i] < 7.);
+        }
+        const auto side_release = step(0.);
+        for (int i = 12; i < 16; ++i) assert(side_release[i] == 0.);
+        // 食指对指时，小指等未参与指的保持电流不能触发新增强档。
+        pose.points_m[24] = .020;
+        const auto opposed = settle(sign * .22, sign * .03);
+        assert(sign * opposed[12] > 6.98);
+        for (int i = 13; i < 16; ++i)
+            assert(sign * opposed[i] > 0. && sign * opposed[i] <= 5.);
+        assert(step(0.)[12] == 0.);
         // 两个指尖将碰未碰。保持拇指电机静止，仅让食指以 2 mm/s 缓慢接近。
         // 近区微动时先抑制可能的保持电流，稳定压入后允许原幅恢复。
         pose.points_m = {};
@@ -759,7 +778,16 @@ int main() {
     auto device = std::make_unique<sim::WujiSimDevice>(root / "assets/wuji-hand2/body", desc, true);
     EncosDriverT<16> cal_only(mapping16.string(), linear16_cfg.string());
     const auto cal = cal_only.calibration();
-    for (double hardness : {1., .35}) check_quantized_release(contact_cfg, linear16_cfg, cal, hardness);
+    EncosDriver16 real_driver(mapping16.string(), linear16_cfg.string(), wj::real_current_limits);
+    const auto real_cal = real_driver.calibration();
+    for (int i = 0; i < 16; ++i) {
+        if (i < 12) assert(real_cal[i].raw_torque_limit_nm == cal[i].raw_torque_limit_nm);
+        else {
+            assert(cal[i].raw_torque_limit_nm == 5.);
+            assert(real_cal[i].raw_torque_limit_nm == 7.);
+        }
+    }
+    for (double hardness : {1., .35}) check_quantized_release(contact_cfg, linear16_cfg, real_cal, hardness);
     check_pinch_stability(root);
     check_abduction(contact_cfg, linear16_cfg, cal);
     for (double hardness : {1., .35, 0.}) {

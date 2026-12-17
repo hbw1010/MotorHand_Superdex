@@ -7,6 +7,7 @@
 
 namespace motorhand::native::wuji {
 inline constexpr const char* current_load_source = "wuji-current";
+inline constexpr const char* real_current_limits = "real_current_glove_limits";
 inline constexpr const char* sim_contact_load_source = "wuji-mujoco-contact-joint-torque";
 
 struct LinearAntiReboundConfig {
@@ -86,7 +87,7 @@ private:
     std::array<bool, 20> contact_{}, candidate_{}, releasing_{};
     std::array<int, 20> direction_{}, candidate_direction_{};
     std::array<std::uint64_t, 20> candidate_ns_{}, release_ns_{};
-    VecG cap_{}, ack_cap_{}, slew_{}, motor_gain_{}, lower_{}, upper_{}, history_{}, pending_output_{};
+    VecG base_cap_{}, cap_{}, ack_cap_{}, slew_{}, motor_gain_{}, lower_{}, upper_{}, history_{}, pending_output_{};
     VecG glove_vel_{}, glove_prev_pos_{};
     std::array<std::uint64_t, G> glove_stamp_{};
     LinearAntiReboundConfig anti_rebound_{};

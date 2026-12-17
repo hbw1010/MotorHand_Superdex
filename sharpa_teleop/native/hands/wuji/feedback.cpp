@@ -179,7 +179,9 @@ FeedbackT<G>::FeedbackT(const std::filesystem::path& contact_path,
             flexion_.configure_wuji(motor, source, anti_rebound_.abduction_load_gain);
         }
     }
-    const auto raw_cap = array<G>(motor, "glove_max_output_torque_nm");
+    const auto base_cap = array<G>(motor, "glove_max_output_torque_nm");
+    const auto raw_cap = stabilize_pinch_ && motor.contains(real_current_limits)
+        ? array<G>(motor, real_current_limits) : base_cap;
     const auto raw_slew = array<G>(motor, "max_torque_slew_nm_s");
     VecG raw_motor_gain{};
     raw_motor_gain.fill(1.0);
@@ -193,11 +195,13 @@ FeedbackT<G>::FeedbackT(const std::filesystem::path& contact_path,
         double factor = std::abs(c.sign * c.scale);
         if (raw < 0 || raw >= static_cast<int>(G) || used[raw] || !std::isfinite(factor) ||
             factor <= 0 || !c.has_torque_limit || !std::isfinite(c.raw_torque_limit_nm) ||
-            raw_cap[raw] <= half_lsb || raw_cap[raw] > 20.0 ||
+            base_cap[raw] <= half_lsb || raw_cap[raw] < base_cap[raw] || raw_cap[raw] > 20.0 ||
+            (model < 12 && raw_cap[raw] != base_cap[raw]) ||
             raw_cap[raw] > c.raw_torque_limit_nm + 1e-12 || raw_slew[raw] <= 0 ||
             raw_motor_gain[raw] <= 0 || raw_motor_gain[raw] > 4.0)
             throw std::invalid_argument("Wuji反馈Encos绑定/限额无效");
         used[raw] = true;
+        base_cap_[model] = std::nextafter(base_cap[raw] - half_lsb, 0.) / factor;
         cap_[model] = std::nextafter(raw_cap[raw] - half_lsb, 0.) / factor;
         ack_cap_[model] = raw_cap[raw] / factor;
         slew_[model] = raw_slew[raw] / factor;
@@ -630,21 +634,26 @@ FeedbackResult<20, G> FeedbackT<G>::step(const JointArray<20>& target, const Han
                     const double denom = std::max(raw_cap_norm, std::max(1e-6, anti_rebound_.capacity_floor));
                     const double net = projected;
                     projected = raw_cap_norm > 1e-8
-                        ? -gain_ * hardness_ * motor_gain_[row] * cap_[row] * std::clamp(projected / denom, -1., 1.)
+                        ? -gain_ * hardness_ * motor_gain_[row] * base_cap_[row] * std::clamp(projected / denom, -1., 1.)
                         : 0.0;
-                    projected = std::clamp(projected, -cap_[row], cap_[row]);
+                    projected = std::clamp(projected, -base_cap_[row], base_cap_[row]);
                     if constexpr (G == 16) {
                         const double travel = projected < 0. ? pose.motor_rad[row] - lower_[row]
                                                             : upper_[row] - pose.motor_rad[row];
+                        // 另一指正与拇指对指时，远指的保持电流不能推高侧摆档位。
+                        // 对指保护仍在减力时同样保留原档，恢复后才允许进入高档。
+                        const double side_weight = std::min(1. - pinch.near[0] + proximity,
+                                                            (pinch_scale - .85) / .15);
                         projected = flexion_.apply(row, projected, net, projection.row(row).data(), flexion_sample,
-                                                   velocity, gain_ * motor_gain_[row], hardness_, cap_[row], travel);
+                                                   velocity, gain_ * motor_gain_[row], hardness_, base_cap_[row],
+                                                   travel, cap_[row], side_weight);
                     }
                     if (std::abs(projected) > 1e-6) {
                         const double s_r = (projected > 0.0) ? 1.0 : -1.0;
                         const double dq = std::clamp(glove_vel_[row], -4.0, 4.0);
                         retreat_speed = std::max(0.0, s_r * dq);
                         press_speed = std::max(0.0, -s_r * dq);
-                        const double load_blend = std::clamp(std::abs(projected) / (0.22 * cap_[row] + 1e-6), 0.0, 1.0);
+                        const double load_blend = std::clamp(std::abs(projected) / (0.22 * base_cap_[row] + 1e-6), 0.0, 1.0);
                         const double b_soft = (press_speed > 0.0) ? anti_rebound_.press_damping_nm_s_per_rad
                                                                   : anti_rebound_.retreat_damping_nm_s_per_rad;
                         double damped = projected - load_blend * b_soft * dq;

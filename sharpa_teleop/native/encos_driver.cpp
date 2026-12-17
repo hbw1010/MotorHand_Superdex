@@ -259,7 +259,7 @@ struct EncosDriverT<G>::Impl {
     double position_kp = 45.0;             // set_position_kp, under mutex
     std::string channel_error;
 
-    Impl(const std::string& mapping_path, const std::string& limits_path) {
+    Impl(const std::string& mapping_path, const std::string& limits_path, const std::string& limits_key = {}) {
         auto cfg = load_json(mapping_path);
         calibrated = cfg.value("calibrated", false) &&
                      cfg.value("id_order_confirmed", false) &&
@@ -320,7 +320,8 @@ struct EncosDriverT<G>::Impl {
         }
         if (!limits_path.empty()) {
             auto limits = load_json(limits_path);
-            if (limits.is_object() && limits.contains("glove_max_output_torque_nm")) limits = limits.at("glove_max_output_torque_nm");
+            if (!limits_key.empty() && limits.contains(limits_key)) limits = limits.at(limits_key);
+            else if (limits.is_object() && limits.contains("glove_max_output_torque_nm")) limits = limits.at("glove_max_output_torque_nm");
             else if (limits.is_object() && limits.contains("force_torque_limits_nm")) limits = limits.at("force_torque_limits_nm");
             if ((!limits.is_array() && !limits.is_object()) || limits.size() != G)
                 throw std::runtime_error("Encos force limits must cover " + std::to_string(kDof) + " raw axes");
@@ -628,13 +629,14 @@ struct EncosDriverT<G>::Impl {
 };
 
 template <std::size_t G>
-EncosDriverT<G>::EncosDriverT(const std::string& mapping_path, const std::string& force_limits_path)
-    : impl_(std::make_unique<Impl>(mapping_path, force_limits_path)) {}
+EncosDriverT<G>::EncosDriverT(const std::string& mapping_path, const std::string& force_limits_path,
+                             const std::string& limits_key)
+    : impl_(std::make_unique<Impl>(mapping_path, force_limits_path, limits_key)) {}
 #ifdef MOTORHAND_ENCOS_OFFLINE_TEST
 template <std::size_t G>
 EncosDriverT<G>::EncosDriverT(const std::string& mapping_path, const std::string& force_limits_path,
-                              const OfflineTestPorts& ports)
-    : impl_(std::make_unique<Impl>(mapping_path, force_limits_path)) {
+                              const OfflineTestPorts& ports, const std::string& limits_key)
+    : EncosDriverT(mapping_path, force_limits_path, limits_key) {
     for (const auto& path : ports.paths) {
         const std::string prefix = "/dev/pts/";
         if (path.compare(0, prefix.size(), prefix) != 0 || path.size() == prefix.size() ||

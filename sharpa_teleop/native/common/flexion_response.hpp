@@ -186,7 +186,8 @@ public:
     template <std::size_t N>
     double apply(std::size_t row, double original, double net, const double* projection,
                  const FlexionSample<N>& sample, const JointArray<N>& velocity,
-                 double gain, double hardness, double cap, double travel_rad = 1.) {
+                 double gain, double hardness, double cap, double travel_rad = 1.,
+                 double side_cap = 0., double side_weight = 1.) {
         static_assert(N == 20 || N == 22);
         if (!handles(row)) return original;
 
@@ -218,8 +219,18 @@ public:
         const bool confirmed = contact.direction == direction && contact.samples >= 3 &&
                                hand_ns_ - contact.since >= dwell_ns;
         double evidence = current && !side_current && !confirmed && lag < .060 ? 0. : stalled;
+        double side_boost = 0.;
         if (small_gap_current_) {
             evidence = slow * current_evidence(contact, lag, magnitude, sample.baseline[joint], lateral);
+            if (side_current && side_cap > cap && contact.sustained_since && confirmed) {
+                // 满档只给持续的同向侧推。保持电流、启动预载、近区减振时不抬高反馈。
+                const double age = (hand_ns_ - contact.sustained_since) * 1e-9;
+                const double stable = blend(age, .04, .14) * blend(side_weight, 0., 1.) *
+                                      (1. - blend(std::abs(sample.baseline[joint]), .06, .10));
+                const double supported = stable * blend(lag, .004, .030);
+                evidence += (slow - evidence) * supported * blend(magnitude, .13, .17);
+                side_boost = stable * blend(magnitude, .13, std::max(.17, current_knots[1]));
+            }
         } else if (simulated_) {
             evidence = 1.;
         } else if (!current) {
@@ -274,6 +285,7 @@ public:
         double requested = std::min(cap, gain * (resistance + press) * current_scale);
         if (lateral) {
             requested = soften_at_limit(gain * abduction_load_gain_ * (mapped + press) * current_scale, cap);
+            requested += side_boost * (side_cap - requested);
         } else if (small_gap_current_) {
             requested = soften_at_limit(gain * (mapped + press) * current_scale, cap);
         } else if (leverage_gain > 1.) {

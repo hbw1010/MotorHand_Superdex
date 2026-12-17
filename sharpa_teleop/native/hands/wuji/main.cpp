@@ -335,14 +335,17 @@ int run_for_glove(const wj::EntryOptions& a) {
     const auto contact_path = fb_dir / "wuji-contact-impedance-right.json";
     const auto linear_path = fb_dir / (is_16dof ? "wuji-max-torque-linear-right-16dof.json"
                                                 : "wuji-max-torque-linear-right.json");
-    EncosDriverT<G> calibration_only(mapping.string(), linear_path.string());
-    const auto calibration = calibration_only.calibration();
-    std::unique_ptr<GloveDeviceT<G>> fake;
+    // 普通真机电流前馈的标定和实发共用同一驱动，避免实发仍截在默认侧摆限额。
+    EncosDriverT<G> driver(mapping.string(), linear_path.string(), stabilize_pinch ? wj::real_current_limits : "");
+    const auto calibration = driver.calibration();
+    std::unique_ptr<GloveDeviceT<G>> glove;
     sim::FakeGloveT<G>* fake_ptr = nullptr;
     if (a.fake_glove) {
         auto p = std::make_unique<sim::FakeGloveT<G>>(calibration);
         fake_ptr = p.get();
-        fake = std::move(p);
+        glove = std::move(p);
+    } else if (stabilize_pinch) {
+        glove = std::make_unique<EncosGloveT<G>>(driver);
     }
 
     ControlOptionsT<G> o;
@@ -386,7 +389,7 @@ int run_for_glove(const wj::EntryOptions& a) {
             contact_path, linear_path, linear, calibration, descriptor.load_source,
             replay ? 0 : o.transition_ns, a.hardness, stabilize_pinch);
     }
-    ControlSession<20, G> session(o, std::move(device), std::move(model), std::move(feedback), std::move(fake));
+    ControlSession<20, G> session(o, std::move(device), std::move(model), std::move(feedback), std::move(glove));
     Publisher publisher(a.port);
     ControlListener control_rx(a.control_port);
     TerminalKeys keys;

@@ -339,6 +339,36 @@ int main() {
     assert(disable_frames >= 16);
 
     driver.close();
+    // 同一映射下，选用真机电流前馈限额。仅向上面的三条伪串口发送，
+    // 正反向都必须能超过旧的 6.0，且实际 MIT 码不越过 7.0。
+    EncosDriver16 current(mapping16.string(), linear16.string(), ports, "real_current_glove_limits");
+    current.set_slot(std::chrono::microseconds(600));
+    current.connect();
+    current.mark_homed();
+    current.enable_force();
+    const auto cal = current.calibration();
+    for (const double direction : {-1., 1.}) {
+        for (auto& bus : buses) bus.take_captured();
+        GloveVec<16> commands{};
+        for (int i = 12; i < 16; ++i) commands[i] = direction * 8.;
+        const auto applied = current.write_torque_damped(commands, {}, now_ns() + 80'000'000ULL);
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        std::array<bool, 16> observed{};
+        for (auto& bus : buses) {
+            for (const auto& frame : bus.take_captured()) {
+                if (frame.id < 13 || frame.id > 16) continue;
+                const int i = frame.id - 1;
+                const double torque = (bytes_to_u64(frame.data) & 0xfff) * 40. / 4095. - 20.;
+                assert(std::abs(torque) <= 7.);
+                const double model = torque / (cal[i].sign * cal[i].scale);
+                if (direction * model > 6.98 && std::abs(model - applied[i]) < 1e-9)
+                    observed[i] = true;
+            }
+        }
+        for (int i = 12; i < 16; ++i) assert(observed[i]);
+    }
+    current.disable();
+    current.close();
     for (auto& bus : buses) bus.stop();
     std::cout << "encos_16dof_protocol_test PASS\n";
     return 0;
